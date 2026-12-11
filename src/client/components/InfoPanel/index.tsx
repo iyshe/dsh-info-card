@@ -5,6 +5,7 @@ import { cardAnchor, CORNERS, effectiveAnchor, SLOT_META } from '../../app/const
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { metricIdsOf } from '../../app/cards.ts';
 import { ArcoProvider } from '../../ui/arco.tsx';
 import { CardModal } from '../CardModal/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
@@ -110,7 +111,7 @@ export function InfoPanel({
           ...(box.width === undefined ? {} : {
             width: box.width
           })
-        }}><CardView card={card} metrics={card.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} box={box} fillParentWidth={box.width !== undefined} store={store} t={t} now={now} index={0} count={1} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
+        }}><CardView card={card} metrics={metricIdsOf(card).map(id => snapshot.metrics.find(metric => metric.id === id))} box={box} fillParentWidth={box.width !== undefined} store={store} t={t} now={now} index={0} count={1} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
             ...current,
             cards: current.cards.filter(entry => entry.id !== id)
           }))} onEdit={(trigger: any) => store.openCardEditor?.(card.id, trigger)} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {
@@ -121,5 +122,5 @@ export function InfoPanel({
       top: rect.top,
       width: rect.width,
       height: rect.height
-    }}><span className={css.slotTag} data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active && drag.mode === 'pin' ? <div className={css.draghint}>{t('dragHint')}</div> : null}<CardEditorHost ctx={ctx} store={store} state={state} t={t} active={active} />{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
+    }}><span className={css.slotTag} data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active && drag.mode === 'pin' ? <div className={css.draghint}>{t('dragHint')}</div> : null}<CardEditorHost ctx={ctx} store={store} state={state} t={t} active={active} />{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={metricIdsOf(popoverCard).map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
 }

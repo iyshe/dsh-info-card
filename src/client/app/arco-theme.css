@@ -60,7 +60,8 @@
   border-bottom: 0.5px solid var(--dsw-alias-border-l1);
 }
 
-.dsh-ip-arco .arco-modal-body {
-  max-height: min(62vh, 640px);
-  overflow: auto;
+/* The three editors: the modal never exceeds 80% of the viewport. The inner
+   .dialog owns the scrollbar, so the title and footer stay on screen. */
+.dsh-ip-arco .arco-modal.dsh-ip-dialog {
+  max-height: 80vh;
 }

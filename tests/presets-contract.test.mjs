@@ -4,7 +4,7 @@ import { createPresets } from '../src/host/presets/index.ts'
 
 test('every preset satisfies the adapter contract', () => {
   const presets = createPresets()
-  assert.deepEqual(presets.map(preset => preset.id), ['deepseek', 'volcengine', 'qianfan', 'system', 'custom'])
+  assert.deepEqual(presets.map(preset => preset.id), ['deepseek', 'volcengine', 'qianfan', 'system'])
 
   const ids = new Set()
   for (const preset of presets) {
@@ -14,6 +14,7 @@ test('every preset satisfies the adapter contract', () => {
     assert.equal(typeof preset.label.en, 'string')
     assert.equal(typeof preset.label.zh, 'string')
     assert.ok(['ready', 'unverified'].includes(preset.status))
+    assert.equal(preset.builtin, true)
     assert.ok(Array.isArray(preset.interfaces) && preset.interfaces.length > 0)
 
     const interfaceIds = new Set()
@@ -32,7 +33,6 @@ test('every preset satisfies the adapter contract', () => {
       preset: preset.id,
       interface: preset.interfaces[0].id,
       fields: {},
-      request: { url: 'https://example.test/' },
       link: { url: 'https://example.test/usage' },
     }
     assert.equal(typeof preset.sourceKey(def), 'string')
@@ -40,5 +40,5 @@ test('every preset satisfies the adapter contract', () => {
     assert.equal(typeof preset.read, 'function')
     if (preset.probe !== undefined) assert.equal(typeof preset.probe, 'function')
   }
-  assert.equal(presets.filter(preset => preset.probe !== undefined).map(preset => preset.id).join(','), 'custom')
+  assert.equal(presets.filter(preset => preset.probe !== undefined).length, 0, 'built-in adapters expose no declarative probe')
 })

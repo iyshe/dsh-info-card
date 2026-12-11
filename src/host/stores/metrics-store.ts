@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { quarantine, readJsonFile, writeJsonFile } from '../core/atomic.ts'
 
 export const DEFAULT_SETTINGS = {
-  refreshMinIntervalMs: 180_000,
   timeoutMs: 8000,
   maxResponseBytes: 262_144,
   allowHttp: false,
@@ -22,7 +21,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 1, settings: { ...DEFAULT_SETTINGS }, defs: [], secretRefs: [], seeded: false }
+  return { version: 2, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false }
 }
 
 function normalizeState(raw) {
@@ -34,15 +33,16 @@ function normalizeState(raw) {
     }
   }
   const defs = Array.isArray(raw.defs) ? raw.defs.filter(def => def !== null && typeof def === 'object' && !Array.isArray(def)) : []
-  const state = { version: 1, settings, defs, secretRefs: [], seeded: raw.seeded === true }
+  const platforms = Array.isArray(raw.platforms) ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry)) : []
+  const state = { version: Number.isInteger(raw.version) ? raw.version : 1, settings, platforms, defs, secretRefs: [], seeded: raw.seeded === true }
   state.secretRefs = collectRefs(state)
   return state
 }
 
 function collectRefs(state) {
   const refs = new Set()
-  for (const def of state.defs) {
-    const ref = def?.request?.auth?.ref
+  for (const platform of state.platforms ?? []) {
+    const ref = platform?.auth?.secretRef
     if (typeof ref === 'string') refs.add(ref)
   }
   return [...refs].sort()
@@ -65,7 +65,6 @@ export function mergeSettings(patch, base) {
     }
     next[key] = patch[key]
   }
-  integer('refreshMinIntervalMs', 60_000, 3_600_000)
   integer('timeoutMs', 1000, 30_000)
   integer('maxResponseBytes', 1024, 1_048_576)
   if (patch.allowHttp !== undefined) {
@@ -116,6 +115,10 @@ export class MetricsStore {
     return this.load().defs
   }
 
+  get platforms() {
+    return this.load().platforms
+  }
+
   get settings() {
     return this.load().settings
   }
@@ -164,6 +167,34 @@ export class MetricsStore {
     return { removed: id }
   }
 
+  /** @param {Record<string, any>} platform */
+  definePlatform(platform) {
+    const state = this.load()
+    state.platforms.push(platform)
+    this.persist()
+    return platform
+  }
+
+  /** @param {string} id @param {Record<string, any>} platform */
+  updatePlatform(id, platform) {
+    const state = this.load()
+    const index = state.platforms.findIndex(entry => entry.id === id)
+    if (index < 0) throw new StoreError('missing-id', 'id', 'platform does not exist')
+    state.platforms[index] = platform
+    this.persist()
+    return platform
+  }
+
+  /** @param {string} id */
+  removePlatform(id) {
+    const state = this.load()
+    const next = state.platforms.filter(entry => entry.id !== id)
+    if (next.length === state.platforms.length) throw new StoreError('missing-id', 'id', 'platform does not exist')
+    state.platforms = next
+    this.persist()
+    return { removed: id }
+  }
+
   /** @param {unknown} patch */
   setSettings(patch) {
     const state = this.load()
@@ -174,6 +205,6 @@ export class MetricsStore {
 
   toJSON() {
     const state = this.load()
-    return { version: 1, settings: state.settings, defs: state.defs, secretRefs: state.secretRefs, seeded: state.seeded }
+    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, secretRefs: state.secretRefs, seeded: state.seeded }
   }
 }

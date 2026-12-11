@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeT, DICT, statusLabel } from '../src/client/app/i18n.ts'
-import { attentionDefs, cardSummary, compact, countdown, isRowActivation, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
+import { attentionDefs, compact, countdown, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
-import { previewScale, sizeLabel } from '../src/client/components/scale.ts'
+import { previewScale } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
+import { cardRows, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
+import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
   assert.equal(makeT('zh')( 'cards'), '卡片')
@@ -62,12 +64,11 @@ test('card size resolution keeps unit semantics and explicit priority', () => {
   assert.deepEqual(ALIGN_X, { left: 'flex-start', center: 'center', right: 'flex-end' })
 })
 
-test('an explicit height survives a pill-shaped card', () => {
+test('an explicit height survives on a single-cell card', () => {
   const card = { layout: 'inline', metrics: ['m1'], width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }
   const box = resolveCardBox(card, PLACEMENT_PRESETS['shell.bottom'])
   assert.equal(box.width, '320px')
   assert.equal(box.height, '96px')
-  assert.equal(box.shape, 'inline')
   assert.equal(box.explicitHeight, true)
 })
 
@@ -78,12 +79,6 @@ test('grid previews scale down but never up', () => {
   assert.deepEqual(previewScale(240, 88, 0), { scale: 1, height: 88 })
   assert.deepEqual(previewScale(0, 88, 120), { scale: 1, height: 88 })
   assert.deepEqual(previewScale(Number.NaN, 88, 120), { scale: 1, height: 88 })
-})
-
-test('grid size labels show the stored units', () => {
-  assert.equal(sizeLabel({ width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }, 'auto'), '320px × 96px')
-  assert.equal(sizeLabel({ width: { unit: '%', value: 50 }, height: { unit: 'auto' } }, 'auto'), '50% × auto')
-  assert.equal(sizeLabel({}, 'auto'), 'auto × auto')
 })
 
 test('anchor helpers migrate legacy zones and fall back when a slot is unavailable', () => {
@@ -150,18 +145,58 @@ test('row activation keys match a click', () => {
   assert.equal(isRowActivation(undefined), false)
 })
 
-test('card summaries read count, size and placement in one line', () => {
-  const card = { width: { unit: 'px', value: 320 }, height: { unit: 'auto' }, anchor: { kind: 'floating', zone: 'top-right' } }
-  assert.equal(cardSummary(card, 3, makeT('en')), '3 items · 320px × Auto · Top right')
-  assert.equal(cardSummary({ ...card, anchor: { kind: 'slot', slot: 'shell.bottom', order: 0 } }, 1, makeT('zh')), '1 项 · 320px × 自动 · 底栏')
+test('legacy cards map to rows losslessly', () => {
+  assert.deepEqual(cardRows({ layout: 'rows', metrics: ['a', 'b'] }), [{ cells: [{ metric: 'a' }] }, { cells: [{ metric: 'b' }] }])
+  assert.deepEqual(cardRows({ layout: 'inline', metrics: ['a', 'b'] }), [{ cells: [{ metric: 'a' }, { metric: 'b' }] }])
+  assert.deepEqual(cardRows({ rows: [{ cells: [{ metric: 'a' }, { metric: 'b' }] }] }), [{ cells: [{ metric: 'a' }, { metric: 'b' }] }])
+  assert.deepEqual(cardRows({}), [])
+  assert.equal(cellCount({ layout: 'inline', metrics: ['a', 'b'] }), 2)
+  assert.deepEqual(metricIdsOf({ rows: [{ cells: [{ metric: 'a' }, { metric: 'a' }] }] }), ['a', 'a'])
+})
+
+test('the row editor knows its limits and completeness', () => {
+  let rows = setCellMetric([{ cells: [{ metric: undefined }] }], 0, 0, 'a')
+  assert.equal(isComplete(rows), true)
+  assert.equal(totalCells(rows), 1)
+  rows = addCell(rows, 0)
+  assert.equal(rows[0].cells.length, 2)
+  assert.equal(isComplete(rows), false, 'a new cell starts empty')
+  rows = setCellMetric(rows, 0, 1, 'b')
+  assert.equal(isComplete(rows), true)
+  assert.deepEqual(trimmedRows(rows), [{ cells: [{ metric: 'a' }, { metric: 'b' }] }])
+
+  let four = [{ cells: [{ metric: 'a' }] }]
+  for (let index = 0; index < 3; index += 1) four = addCell(four, 0)
+  assert.equal(four[0].cells.length, 4)
+  assert.equal(addCell(four, 0)[0].cells.length, 4, 'a row stops at four cells')
+
+  const eight = [{ cells: Array.from({ length: MAX_CELLS }, () => ({ metric: 'a' })) }]
+  assert.equal(addCell(eight, 0)[0].cells.length, MAX_CELLS, 'the card stops at eight cells')
+  assert.equal(isComplete(eight), false, 'a row over the cell limit is incomplete')
+
+  let many = [{ cells: [{ metric: 'a' }] }]
+  while (many.length < MAX_ROWS) many = addRow(many)
+  assert.equal(many.length, MAX_ROWS)
+  assert.equal(addRow(many).length, MAX_ROWS)
+  assert.equal(removeRow(many, 0).length, MAX_ROWS - 1)
+  assert.equal(moveRow(many, 0, 1)[1].cells.length, 1)
+  assert.equal(moveRow(many, 0, 1)[0].cells.length, 1)
 })
 
 test('settings dirtiness compares the draft with the stored policy', () => {
-  const settings = { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: false }
-  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: false }), false)
-  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 240000, timeoutMs: 8000, allowHttp: false }), true)
-  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 9000, allowHttp: false }), true)
-  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: true }), true)
+  const settings = { timeoutMs: 8000, allowHttp: false }
+  assert.equal(settingsDirty(settings, { timeoutMs: 8000, allowHttp: false }), false)
+  assert.equal(settingsDirty(settings, { timeoutMs: 9000, allowHttp: false }), true)
+  assert.equal(settingsDirty(settings, { timeoutMs: 8000, allowHttp: true }), true)
+  assert.equal(settingsDirty(settings, { timeoutMs: 8000, allowHttp: false, refreshMinIntervalMs: 10 }), false, 'the retired global interval is ignored')
+})
+
+test('the client refresh delay is clamped to five through sixty seconds', () => {
+  assert.equal(nextRefreshDelay(undefined, 1000), 30_000)
+  assert.equal(nextRefreshDelay(Number.NaN, 1000), 30_000)
+  assert.equal(nextRefreshDelay(1000, 1000), 5_000)
+  assert.equal(nextRefreshDelay(1000 + 20_000, 1000), 20_000)
+  assert.equal(nextRefreshDelay(1000 + 600_000, 1000), 60_000)
 })
 
 test('insertion honours the container axis and ignores the dragged card', () => {

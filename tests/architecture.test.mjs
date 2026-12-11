@@ -11,11 +11,14 @@ const PURE = new Set([
   'src/client/app/i18n.ts',
   'src/client/app/format.ts',
   'src/client/app/placement-presets.ts',
+  'src/client/app/cards.ts',
+  'src/client/app/card-editor.ts',
+  'src/client/app/platform.ts',
   'src/client/app/styles.ts',
   'src/client/components/style.ts',
   'src/client/ui/preview.ts',
 ])
-const ADAPTERS = new Set(['deepseek', 'system', 'custom', 'volcengine', 'qianfan'])
+const ADAPTERS = new Set(['deepseek', 'system', 'volcengine', 'qianfan'])
 const stem = file => file.split('/').pop().replace(/\.[^.]+$/, '')
 const pageOf = file => file.startsWith('src/client/pages/') ? file.split('/')[3] : undefined
 

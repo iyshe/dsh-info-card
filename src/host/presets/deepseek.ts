@@ -10,6 +10,16 @@ export const deepseek = {
   id: 'deepseek',
   label: { en: 'DeepSeek', zh: 'DeepSeek' },
   status: 'ready',
+  builtin: true,
+  async statusHook(env) {
+    try {
+      const account = env.getAccount?.()
+      const state = await account?.getState?.()
+      return state?.status === 'credential-stored' ? 'signed-in' : 'signed-out'
+    } catch {
+      return 'unknown'
+    }
+  },
   interfaces: [{
     id: 'account-balance',
     label: { en: 'Account balance', zh: '账户余额' },

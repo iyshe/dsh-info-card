@@ -1,23 +1,39 @@
-/** Read-only card rendering shared by the editor preview and the cards grid. */
+/** Read-only card rendering shared by the editor preview and the cards grid: the same cells the live card uses. */
 import * as React from 'react';
 import { PLACEMENT_TOKENS, presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { cardRows } from '../../app/cards.ts';
+import { CellRow } from '../Metric/index.tsx';
 import { cardCustomStyle } from '../style.ts';
 import kit from '../CardKit/kit.module.css';
+
+function placeholder(id) {
+  return {
+    id,
+    label: id,
+    text: '—',
+    status: 'ok',
+    display: { type: 'text' },
+    format: {}
+  };
+}
+
 export function CardPreview({
   card,
   metrics,
   emptyHint,
   preset,
-  referenceWidth = PLACEMENT_TOKENS.previewWidth
+  referenceWidth = PLACEMENT_TOKENS.previewWidth,
+  t = key => key,
+  now = Date.now()
 }) {
-  const ids = card.metrics ?? [];
+  const rows = cardRows(card);
+  const byId = new Map<string, any>((metrics ?? []).filter(Boolean).map(metric => [metric.id, metric]));
   const resolved = resolveCardBox(card, preset ?? presetFor(undefined), {
     referenceWidth,
     single: true
   });
-  const labelOf = index => metrics?.[index]?.label ?? ids[index];
-  const textOf = index => metrics?.[index]?.text ?? '—';
-  return <div className={kit.card} data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} style={{
+  const total = rows.reduce((count, row) => count + row.cells.length, 0);
+  return <div className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} style={{
     pointerEvents: 'none',
     cursor: 'default',
     ...(resolved.width === undefined ? {} : {
@@ -27,5 +43,8 @@ export function CardPreview({
       height: resolved.height
     }),
     ...cardCustomStyle(card)
-  }}>{ids.length === 0 ? <span className={kit.hint}>{emptyHint}</span> : resolved.shape !== 'rows' ? <span className={kit.inline}>{ids.map((id, index) => <React.Fragment key={id}>{index > 0 ? <span className={kit.sep}>·</span> : null}<span className={kit.label}>{labelOf(index)}</span><span className={kit.value}>{textOf(index)}</span></React.Fragment>)}</span> : ids.map((id, index) => <span key={id} className={kit.row}><span className={kit.label}>{labelOf(index)}</span><span className={kit.value}>{textOf(index)}</span></span>)}</div>;
+  }}>{total === 0 ? <span className={kit.hint}>{emptyHint}</span> : <span className={kit.rows}>{rows.map((row, rowIndex) => {
+      const rowMetrics = row.cells.map(cell => byId.get(cell.metric) ?? placeholder(cell.metric));
+      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} prefixOf={total === 1 && card.label ? () => card.label : undefined} />;
+    })}</span>}</div>;
 }

@@ -7,8 +7,9 @@
 /* Card: tinted-glass layer, one hairline and two neutral shadows — the brand
    colour is near-black in light and near-white in dark, so it never glows. */
 .card{--dsh-ip-surface: color-mix(in srgb, var(--dsh-ip-card-bg, var(--dsw-alias-bg-layer-2)) 88%, transparent);
-  display:flex;flex:none;
+  display:flex;flex:none;flex-direction:column;gap:4px;
   width:max-content;max-width:100%;min-width:0;height:auto;
+  padding:8px 10px;
   border-radius:var(--dsw-radius-md, 12px);
   background:var(--dsh-ip-surface);
   border:0.5px solid var(--dsw-alias-border-l2);
@@ -19,11 +20,17 @@
   backdrop-filter:blur(10px) saturate(120%);
   transition:box-shadow .16s ease;}
 
-.card[data-shape="rows"]{flex-direction:column;gap:4px;padding:8px 10px;border-radius:var(--dsw-radius-md, 12px)}
+.rows{display:flex;flex-direction:column;gap:4px;min-width:0}
 
-.card[data-shape="inline"],.card[data-shape="pill"]{flex-direction:row;align-items:center;justify-content:center;gap:8px;padding:0 10px;min-height:var(--dsh-ip-chip-min-height, 28px);border-radius:999px}
+.rowgrid{display:flex;align-items:stretch;min-width:0}
 
-.card[data-shape="pill"]{gap:0}
+.cell{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0;flex:1 1 0;padding:0 8px}
+
+.cell:first-child{padding-left:0}
+
+.cell:last-child{padding-right:0}
+
+.cell+.cell{border-left:1px solid var(--dsw-alias-border-l2)}
 
 .card[data-explicit-width]{max-width:none}
 

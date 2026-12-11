@@ -9,6 +9,8 @@ export const system = {
   id: 'system',
   label: { en: 'System', zh: '系统' },
   status: 'ready',
+  builtin: true,
+  statusHook: () => 'no-credentials',
   interfaces: [
     {
       id: 'clock',

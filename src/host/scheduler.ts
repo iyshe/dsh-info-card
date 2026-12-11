@@ -1,5 +1,21 @@
-/** Per-source scheduling: single-flight, minimum interval, backoff, shared results. */
+/** Per-source scheduling: single-flight, per-metadata interval, backoff, shared results. */
 const DEFAULT_BACKOFF = [60_000, 120_000, 240_000, 480_000, 900_000]
+const DEFAULT_INTERVAL_MS = 300_000
+const MIN_INTERVAL_MS = 30_000
+const MAX_INTERVAL_MS = 86_400_000
+
+function intervalMsOf(def) {
+  const seconds = def?.refresh?.intervalSec
+  if (!Number.isInteger(seconds)) return DEFAULT_INTERVAL_MS
+  return Math.max(MIN_INTERVAL_MS, Math.min(MAX_INTERVAL_MS, seconds * 1000))
+}
+
+/** A source is due at the fastest interval any of its metadata items asks for. */
+function minIntervalOf(defs) {
+  let interval = DEFAULT_INTERVAL_MS
+  for (const def of defs) interval = Math.min(interval, intervalMsOf(def))
+  return interval
+}
 
 function blankLoading(def) {
   return {
@@ -18,20 +34,13 @@ function blankLoading(def) {
 export class Scheduler {
   now: () => number
   backoffMs: number[]
-  minIntervalMs: number
   entries: Map<string, any>
 
-  /** @param {{now?: () => number, minIntervalMs?: number, backoffMs?: number[]}} [options] */
-  constructor(options: { now?: () => number, minIntervalMs?: number, backoffMs?: number[] } = {}) {
+  /** @param {{now?: () => number, backoffMs?: number[]}} [options] */
+  constructor(options: { now?: () => number, backoffMs?: number[] } = {}) {
     this.now = options.now ?? (() => Date.now())
     this.backoffMs = options.backoffMs ?? DEFAULT_BACKOFF
-    this.minIntervalMs = options.minIntervalMs ?? 180_000
     this.entries = new Map()
-  }
-
-  /** @param {number} value - minimum upstream interval in milliseconds. */
-  setMinInterval(value) {
-    if (Number.isInteger(value) && value > 0) this.minIntervalMs = value
   }
 
   entryFor(key, presetId) {
@@ -41,6 +50,19 @@ export class Scheduler {
       this.entries.set(key, entry)
     }
     return entry
+  }
+
+  /** Group definitions the way a fetch does: one entry per platform + interface + parameters. */
+  groups(defs, presetsById) {
+    const groups = new Map()
+    for (const def of defs) {
+      const preset = presetsById.get(def.preset)
+      if (preset === undefined) continue
+      const key = `${def.preset}|${preset.sourceKey(def)}`
+      if (!groups.has(key)) groups.set(key, { key, preset, defs: [] })
+      groups.get(key).defs.push(def)
+    }
+    return groups
   }
 
   /**
@@ -76,6 +98,24 @@ export class Scheduler {
     return { metrics, sources }
   }
 
+  /** Earliest moment any configured source becomes due, or now when nothing was fetched yet. */
+  nextDueAt(defs, presetsById) {
+    const now = this.now()
+    let next = Number.POSITIVE_INFINITY
+    let groups = 0
+    for (const [key, group] of this.groups(defs, presetsById)) {
+      groups += 1
+      const entry = this.entries.get(key)
+      const reference = entry === undefined ? 0 : (entry.lastAttemptAt > 0 ? entry.lastAttemptAt : entry.lastAt)
+      const interval = entry !== undefined && entry.failures > 0
+        ? this.backoffMs[Math.min(entry.failures - 1, this.backoffMs.length - 1)]
+        : minIntervalOf(group.defs)
+      next = Math.min(next, (reference > 0 ? reference : now) + interval)
+    }
+    if (groups === 0) return now + 60_000
+    return Number.isFinite(next) ? next : now + 60_000
+  }
+
   /**
    * Refresh every source that is due, then return a snapshot.
    * @param {Array<Record<string, any>>} defs
@@ -85,14 +125,7 @@ export class Scheduler {
    */
   async refresh(defs: any[], presetsById: Map<string, any>, env: Record<string, any>, options: { force?: boolean, signal?: AbortSignal } = {}) {
     const force = options.force === true
-    const groups = new Map()
-    for (const def of defs) {
-      const preset = presetsById.get(def.preset)
-      if (preset === undefined) continue
-      const key = `${def.preset}|${preset.sourceKey(def)}`
-      if (!groups.has(key)) groups.set(key, { defs: [], preset })
-      groups.get(key).defs.push(def)
-    }
+    const groups = this.groups(defs, presetsById)
     await Promise.all([...groups.entries()].map(async ([key, group]) => {
       const entry = this.entryFor(key, group.preset.id)
       entry.defs = group.defs
@@ -103,7 +136,7 @@ export class Scheduler {
       const now = this.now()
       const reference = entry.lastAttemptAt > 0 ? entry.lastAttemptAt : entry.lastAt
       if (!force && reference > 0) {
-        if (now - reference < this.minIntervalMs) return
+        if (now - reference < minIntervalOf(group.defs)) return
         if (entry.failures > 0) {
           const delay = this.backoffMs[Math.min(entry.failures - 1, this.backoffMs.length - 1)]
           if (now - reference < delay) return

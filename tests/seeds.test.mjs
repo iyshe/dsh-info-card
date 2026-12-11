@@ -18,7 +18,7 @@ test('seed definitions pass save-time validation', () => {
 })
 
 test('seed card is a valid layout', () => {
-  const checked = validateLayout({ version: 1, revision: 1, zones: {}, cards: [seedCard()] })
+  const checked = validateLayout({ version: 2, revision: 1, zones: {}, cards: [seedCard()] })
   assert.equal(checked.ok, true)
 })
 
@@ -39,5 +39,9 @@ test('layout seed only once and keeps the default card', () => {
   assert.equal(store.seed(seedCard()), false)
   const layout = store.load()
   assert.equal(layout.cards.length, 1)
-  assert.deepEqual(layout.cards[0].metrics, ['sys-clock', 'ds-balance', 'sys-ip'])
+  assert.deepEqual(layout.cards[0].rows, [
+    { cells: [{ metric: 'sys-clock' }] },
+    { cells: [{ metric: 'ds-balance' }] },
+    { cells: [{ metric: 'sys-ip' }] },
+  ])
 })

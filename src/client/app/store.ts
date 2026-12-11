@@ -1,6 +1,7 @@
 /** Shared snapshot/layout store (polling, layout revisions, drag state). */
 import { SLOT_KEYS, SORT_BUFFER, cardAnchor, effectiveAnchor, insertionIndex, sortSlotCards } from './constants.ts'
 import { makeT } from './i18n.ts'
+import { nextRefreshDelay } from './format.ts'
 
 /** Rect snapshot of the source strip, keyed by card id, used for stable insertion tests. */
 function sortRects(container, ids) {
@@ -33,7 +34,7 @@ export function createStore(ctx: any): any {
     snapshot: null, layout: null, definitions: null, revision: 0,
     banner: null, announcement: '', dragging: null, ready: false, slotLive: {}, drag: null,
     cardEditor: null,
-    tab: 'metrics',
+    tab: 'platforms',
   }
   const listeners = new Set<() => void>()
   let saveTimer: any = null
@@ -393,38 +394,65 @@ export function createStore(ctx: any): any {
   }
 
   let started = false
+  let requestRefresh: (force: boolean) => void = () => {}
   const start = () => {
     if (started) return () => {}
     started = true
     let disposed = false
+    let timer: any = null
+    let refreshing = false
+    const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible'
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer)
+        timer = null
+      }
+    }
+    const schedule = () => {
+      clearTimer()
+      if (disposed || !visible()) return
+      const delay = nextRefreshDelay(state.snapshot?.nextDueAt, Date.now())
+      timer = setTimeout(() => { void refreshNow(false) }, delay)
+    }
+    const refreshNow = async (force: boolean) => {
+      if (disposed || refreshing || !visible()) return
+      refreshing = true
+      try {
+        await loadSnapshot('refresh', force ? { force: true } : undefined)
+      } catch (error: any) {
+        if (!disposed) set({ banner: error.message })
+      } finally {
+        refreshing = false
+        schedule()
+      }
+    }
     const boot = async () => {
       try {
         const [layout, snapshot] = await Promise.all([call('layout'), call('refresh', { locale: locale() })])
         if (disposed) return
         set({ layout: layout.layout, revision: layout.revision, snapshot, ready: true, banner: null })
-      } catch (error) {
+      } catch (error: any) {
         if (!disposed) set({ banner: error.message, ready: true })
       }
       if (!disposed) {
         void loadDefinitions().catch(error => { if (!disposed) set({ banner: error.message }) })
+        schedule()
       }
     }
     void boot()
-    const poll = setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      void loadSnapshot('snapshot').catch(error => set({ banner: error.message }))
-    }, 30_000)
-    const refresh = () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return
-      void loadSnapshot('refresh').catch(() => {})
+    const refresh = () => { void refreshNow(false) }
+    requestRefresh = force => { void refreshNow(force) }
+    const onVisibility = () => {
+      if (visible()) refresh()
+      else clearTimer()
     }
-    const onVisibility = () => { if (document.visibilityState === 'visible') refresh() }
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       disposed = true
       started = false
-      clearInterval(poll)
+      requestRefresh = () => {}
+      clearTimer()
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', onVisibility)
     }
@@ -444,6 +472,7 @@ export function createStore(ctx: any): any {
     openCardEditor,
     closeCardEditor,
     beginDrag,
+    refresh: (force = false) => requestRefresh(force === true),
     setTab: (key: string) => { if (state.tab !== key) set({ tab: key }) },
     shouldIgnoreClick: () => Date.now() < suppressClickUntil,
   }

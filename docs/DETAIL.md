@@ -1,6 +1,6 @@
 # Info card
 
-Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and custom HTTP metadata — into floating cards. Drag them anywhere, pin them into layout regions, and choose which metadata and colors each card shows. The Host collects and normalizes; the browser renders only extracted values.
+Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and your own HTTP platforms — into floating cards. Manage platform interfaces and credentials, build rows of cells, drag cards anywhere, pin them into layout regions, and choose which metadata and colors each card shows. The Host collects and normalizes; the browser renders only extracted values.
 
 ## Status
 
@@ -26,11 +26,11 @@ Design note: the design originally used `connection.rpc.handle`. That API is unu
 
 ## Source layout
 
-- **Host adapters**: one file per platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; platform-neutral metadata result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
+- **Host adapters**: one file per code-backed platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; `presets/http.ts` materializes every user HTTP platform into the same `Preset` contract; `presets/link-preset.ts` is the shared link-only factory; platform-neutral metadata result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
 - **Client assembly**: `src/client/index.tsx` is the only assembly point (store creation, slot registration, sidebar entry, stylesheet and component-theme injection). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `components/` holds the editor dialogs, the card runtime, the shared card preview and the error boundary; `app/` holds the snapshot store, hooks, i18n, the Arco theme bridge, placement presets and constants; `ui/` holds the component entry point and the form layout helper.
 - **Placement presets**: `app/placement-presets.ts` is the single source of truth for each placement's auto width/height, container axis, alignment, viewport cap and overflow; the card runtime, slots, stack and preview all consume its resolver.
 - **Layer rules** (enforced by `tests/architecture.test.mjs`): pages do not import each other except through the `BuilderSection` shell, `components/` and `ui/` never import a page, and the pure modules (`constants`, `i18n`, `format`, `styles`, `placement-presets`, `components/style`, `ui/preview`) stay free of React and DOM access.
-- **Adding a platform**: create `lib/presets/<id>.js` exporting a `Preset` (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`), register it in `lib/presets/index.js`, and add a fixture test. No handler, validator, or UI change is needed; `presetCatalog` projects the adapter for the editor automatically.
+- **Adding a platform**: ordinary HTTP platforms are **data**, created on the Platforms tab — no code, no handler or validator change. A code adapter is only needed for APIs the declarative HTTP model cannot express (signed requests, the DSH account session, local host data): add `src/host/presets/<id>.ts` exporting a `Preset` (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`), register it in `presets/index.ts` with `builtin: true`, and add a fixture test.
 
 ## Anchors
 
@@ -55,41 +55,44 @@ Pinned cards render inside their slot's strip — horizontal for the bottom bar 
 
 ## Data model
 
-- **Preset**: a built-in platform's authentication and query interfaces.
-- **Metadata** (Chinese UI: 元信息; code and data still use `Metric`/`defs`): preset or custom request + extraction paths + data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`) + display form (`text`, `bar`, `badge`, `switch`, `link`).
-- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones, and an optional size (`width` as `auto`/`px`/`%`, `height` as `auto`/`px`). An auto axis reads the placement preset; an explicit axis is exact in every placement. Cards without a `height` load as `auto`, so files written before the field existed need no migration.
+- **Platform**: a code adapter (`builtin: true`, signed requests, host session or local data) or a user HTTP descriptor (`baseUrl`, `auth`, shared `params`, `interfaces` with paths and per-item `fields`). Both are materialized into the same `Preset` contract (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`, optional `probe`).
+- **Metadata** (Chinese UI: 元信息; code and data still use `Metric`/`defs`): platform id (`preset`), interface id, interface fields, extraction paths with a named derivation, data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`), display form (`text`, `bar`, `badge`, `switch`, `link`) and its own refresh interval.
+- **Card**: ordered rows of cells (1–4 rows, 1–4 cells per row, at most 8 cells), optional label, one of five zones, and an optional size (`width` as `auto`/`px`/`%`, `height` as `auto`/`px`). Cells in a row share the width equally. An auto axis reads the placement preset; an explicit axis is exact in every placement. Cards without a `height` load as `auto`. Legacy files with `metrics` + `rows`/`inline` load through a lossless mapping (rows → one cell per row, inline → one row of cells) and save back as rows only.
 - **Zone**: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `composer-dock`, each with its own offsets.
 
 ## Using it
 
-Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page is the host's centred, readable column: one title, one summary line (`N metadata · M cards · K need attention`, where the attention count filters the list), a segmented tab bar with counts, and the active pane below it. Metadata renders as hairline rows with a status dot; cards render as a grid of previews (no placement or offset controls); settings sit in two hairline sections. The tab you pick is remembered for the session.
+Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; platforms, metadata, cards and settings live on the sidebar page. The page is the host's centred, readable column: one title, one summary line (`N metadata · M cards · K need attention`, where the attention count filters the list), a segmented tab bar with counts (Platforms first), and the active pane below it. Platforms and metadata render as hairline rows with a status dot; cards render as a grid of previews (no placement or offset controls); settings sit in two hairline sections. The tab you pick is remembered for the session.
 
-1. **Metadata**: **New metadata item** opens an editor dialog — pick a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”. Rows stay quiet: the row itself opens the editor (Enter works too) and the `⋯` menu reveals Edit and Remove.
-2. **Cards**: **New card** opens a dialog — pick 1-4 metadata items, choose `rows`/`inline`, set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`); while either axis is auto, the dialog states which placement default applies (for example “Auto — Sidebar foot: fill width × content height”) and the live preview uses that preset. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a tile: the card renders at its resolved size (scaled down when the tile is narrower), the tile labels the configured size and its placement, and **Edit** / **Remove** sit under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
-3. **Settings**: **Refresh policy** holds the minimum refresh interval and timeout as number fields and an `allowHttp` switch; **Save** is enabled only while the draft differs from the stored policy, and a saved policy shows a short confirmation. **Configuration** shows the data directory and exports or imports the configuration JSON.
+1. **Platforms**: the list shows every platform with its status (`Signed in`, `No credentials`, `Unverified`, `Ready`) and interface count. Built-in platforms open read-only — their connection and interfaces are code. **New platform** opens a two-step flow: the platform dialog only covers the connection — name, fixed id, base URL, authentication (none/bearer/custom header/query/basic, with the secret written through the host credential service) and non-secret parameters. Saving a new platform opens its **interface manager** right away; the `⋯` menu also offers **Interfaces** and **Edit**. The interface dialog lists every interface (`METHOD path`, field count) and edits one at a time: id, label, method, path, optional query/body JSON, the fields each metadata item may fill, and **Test** to see the response shape without storing the raw body. A platform may be saved before its first interface. Removing a platform or an interface asks first and reports what will break.
+2. **Metadata**: **New metadata item** opens an editor dialog — pick a platform and one of its interfaces, fill that interface's fields (text, switch or select), press **Test** to preview extracted values (raw responses never leave the Host), set the item's refresh interval (30s–24h; live clock items have none), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”. Rows stay quiet: the row itself opens the editor (Enter works too) and the `⋯` menu reveals Edit and Remove.
+3. **Cards**: **New card** opens a dialog — build rows and cells (add, remove and move rows; add or remove cells; pick one metadata item per cell; at most 4 rows, 4 cells per row and 8 cells in total), set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`); while either axis is auto, the dialog states which placement default applies (for example “Auto — Sidebar foot: fill width × content height”) and the live preview uses that preset. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a live tile: only the card itself renders (scaled down when wider than the tile), with **Edit** and **Remove** always visible under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
+4. **Settings**: **Refresh policy** holds the request timeout and the `allowHttp` switch — the refresh interval belongs to each metadata item, not to a global setting. **Save** is enabled only while the draft differs from the stored policy, and a saved policy shows a short confirmation. **Configuration** shows the data directory and exports or imports the configuration JSON (platforms, metadata and layout).
+
+Every field in the three editors carries a small info icon next to its label; hovering or focusing it opens a one-sentence tooltip explaining what goes in (for example “Path relative to the base URL, starting with /”).
 
 On the panel: drag the card body or the `⋮⋮` handle to move it, sort it inside its strip, or use `Alt+↑/↓` inside a corner/slot. Clicking a normal card no longer opens a detail panel; a single link card still opens its usage page directly. The `⋯` menu offers **Edit** and **Remove**: Edit opens the card editor right over the main view (no trip to the plugin page), and Remove asks for confirmation. The menu itself is portalled outside the card, so a fixed-height card or a scrolling strip never clips it.
 
 ## Card appearance
 
-A card is an instrument, not a decoration: a tinted glass layer (`bg-layer-2` at 88% with a 10px backdrop blur), one hairline border, and no drop shadow in the light theme — the dark theme adds neutral depth instead of a coloured glow. The host brand colour is near-black in light and near-white in dark, so a brand-tinted glow reads as a white neon sticker at night. Labels are small (`10.5/14`, secondary, tracked), values are the readout: the host code stack with `tabular-nums` at `12.5/18`, so a live clock or a changing balance never jitters the row width. Rows cards, pills and inline chips share one radius scale: `12px` for rows cards, the host `8/4` steps for the menu, badge and controls, and a pill radius for the two chip shapes. The pill minimum height comes from a preset token (`28px`), not from a fixed height rule.
+A card is an instrument, not a decoration: a tinted glass layer (`bg-layer-2` at 88% with a 10px backdrop blur), one hairline border, and no drop shadow in the light theme — the dark theme adds neutral depth instead of a coloured glow. The host brand colour is near-black in light and near-white in dark, so a brand-tinted glow reads as a white neon sticker at night. Labels are small (`10.5/14`, secondary, tracked), values are the readout: the host code stack with `tabular-nums` at `12.5/18`, so a live clock or a changing balance never jitters the row width. Every card is the same box: one 12px radius, one `8×10` padding and a column of rows; there is no capsule variant. Every cell keeps its label on the left and its readout on the right; cells in one row share the width equally and are separated by a hairline.
 
 The **Cards** page edits two optional style fields per card:
 
 - **Background**: a hex color tint that keeps the glass translucency; clearing it returns to the theme layer.
 - **Text color**: a hex color covering labels, values, links and the default bar fill by overriding the card-scoped label tokens; clearing it returns to the host theme.
 
-A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance. The height applies in every placement, including slots: an explicit height turns a rows-layout card into a rows box, while an inline-layout card stays a capsule. An auto axis uses the placement preset, so moving an auto card between placements can change that axis; an explicit px/% axis never changes.
+A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance. The height applies in every placement, including slots: the card keeps its box and row structure; there is no separate inline shape to preserve. An auto axis uses the placement preset, so moving an auto card between placements can change that axis; an explicit px/% axis never changes.
 
 The editor shows a live style preview of the card with the current metadata. Width and height are edited in the card dialog; alignment stays part of the stored layout and still applies to cards that set it. Placement is not edited here: drag the card on the main view to move or pin it.
 
 ### Grid previews
 
-The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card with its effective placement preset: an auto axis follows that preset, `px` keeps its value, and `%` is resolved against a 360px reference width for the preview (the label still shows the configured percentage). The whole card is then scaled down when it is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. One line under the preview states the configured size and placement (`3 items · 320px × 96px · Bottom bar`), and the tile's Edit and Remove actions appear on hover or keyboard focus.
+The Cards page is a grid of tiles, each showing the card itself rather than a summary row. The tile is the real card renderer — the same cells, bars, badges, switches, links and live clock ticks the main view uses — just without the drag handle and three-dot menu; the preview ticks every second so clock cards keep moving. A tile renders the card with its effective placement preset: an auto axis follows that preset, `px` keeps its value, and `%` is resolved against a 360px reference width for the preview (the scale still reflects the configured percentage). The whole card is then scaled down when it is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. Nothing else sits under the preview except the always-visible Edit and Remove actions — no name, metadata summary, size or placement caption.
 
 ### Page-level components
 
-The page's dialogs and form controls come from a bundled component library rather than hand-written controls, so dialogs get working focus traps, Escape handling and form semantics. The page chrome — segmented tabs, list rows, the row action menu and the save bar — is host-shaped markup styled by the pages' own CSS Modules and the shared `PageParts` module instead: the host's own primitives are not importable from a plugin, so the page copies their structure and sizing while keeping the semantics (`role="tablist"`/`role="tab"`, arrow-key tab switching, `role="menu"`, Enter on a row). The floating cards keep their own markup: they interact with frame geometry, `backdrop-filter` and the drag ghost, which a generic card component would fight.
+The page's dialogs and form controls come from a bundled component library rather than hand-written controls, so dialogs get working focus traps, Escape handling and form semantics. The three editors share one skeleton (`components/DialogSection`): titled sections separated by hairlines, a 132px label column next to the control column (`wide` fields span both), and a footer with secondary actions left and commit actions right. The content area is capped in two layers: the dialog root carries `dsh-ip-dialog`, which caps `.arco-modal` at `80vh`; inside, `.dialog` takes `max-height: calc(80vh - 190px)` (Arco's header, content padding and footer) and `overflow: auto`. That keeps the header and footer on screen and puts the scrollbar inside the body (`overscroll-behavior: contain`, stable gutter), independent of how Arco wraps its content. The page behind never grows a scrollbar. The card editor groups basics / content / appearance / size / preview; the metadata editor groups basics / data source / value / display / refresh / preview; the platform editor groups basics / authentication / parameters / interfaces. The page chrome — segmented tabs, list rows, the row action menu and the save bar — is host-shaped markup styled by the pages' own CSS Modules and the shared `PageParts` module instead: the host's own primitives are not importable from a plugin, so the page copies their structure and sizing while keeping the semantics (`role="tablist"`/`role="tab"`, arrow-key tab switching, `role="menu"`, Enter on a row). The floating cards keep their own markup: they interact with frame geometry, `backdrop-filter` and the drag ghost, which a generic card component would fight.
 
 Every colour comes from the host theme (`--dsw-alias-*`), and focus uses the host focus ring tokens. A small bridge maps the host palette onto the component layer's tokens at mount, and again whenever the host theme attribute changes, so light and dark both follow the window. Palette entries the library stores as `r,g,b` triples are resolved in the browser; the rest are mapped in CSS.
 
@@ -108,27 +111,45 @@ A fresh install seeds five definitions and one default card (top right):
 
 Seeding is marked in `metrics.json`, so deleting every metadata item does not bring them back. Built-in labels are Chinese by default; rename them in the metadata editor.
 
+## Refresh
+
+Every metadata item owns its interval (`refresh.intervalSec`, default 300s, 30s–24h), edited in the metadata dialog. Live items (current time, date, weekday) carry none and tick in the browser every second. Items that resolve to the same platform + interface + parameters share one request, and the group becomes due at the fastest interval among them: a 60s item and a 1h item on the same interface are fetched every 60s and updated together. Settings no longer carry a global minimum interval — only the timeout and `allowHttp` remain. Every snapshot reports `nextDueAt`; the client schedules the next refresh from it (clamped to 5–60s), pauses while the window is hidden, catches up as soon as it becomes visible, and the page-header **Refresh** action forces a fetch regardless of the interval.
+
 ## Built-in platforms
 
 - **System**: clock/date (live), public IP, and host fields (hostname, platform, architecture, timezone, home directory). These need no credentials.
 - **DeepSeek**: balance and bonus credit from the existing account session. Signed out or a missing account service shows `Not configured`, never zero. DeepSeek's "today's spend/usage" is **not** provided: the account projection exposes only wallets, and no unpublished endpoint is used.
 - **Volcengine Ark Coding Plan** and **Baidu Qianfan Token Plan**: their official quota endpoints are **not verified yet**, so both presets return a usage-page link only. They never fabricate numbers. Verification steps and the fields to capture are in `PLATFORM-VERIFICATION.md`.
-- **Custom HTTP**: URL, method, authentication reference, and extraction paths. HTTPS is mandatory; the Host resolves the host at save and at fetch time and refuses loopback/private/link-local/metadata addresses, does not follow redirects, enforces the configured timeout and response-size cap, and requires JSON.
+- **Platforms tab**: the built-in platforms above are read-only; user HTTP platforms can be created, edited and deleted. Each platform owns its base URL, authentication, shared parameters and interface list; metadata items then pick a platform, an interface and that interface's fields. Deleting a platform reports the metadata items it will invalidate.
+- **HTTP platforms (data)**: a descriptor carries `baseUrl`, `auth` (`none`/`bearer`/custom header/query/basic; the secret lives in the host credential service and only its reference is stored), optional static headers, non-secret params (`orgId`, `region`, …) and interfaces (`method` GET/POST, `path`, optional `query`/`body` templates and per-item `fields`). `{name}` placeholders in the path, query, headers or body are filled from the platform params and the item's fields; secrets never enter a template. Responses are read by each metadata item's extraction paths with the same named derivations as every other platform.
+- **Request guard**: HTTPS is mandatory (unless `allowHttp`); the Host resolves the host at platform save and again at fetch time and refuses loopback/private/link-local/metadata addresses, does not follow redirects, enforces the configured timeout and response-size cap, and requires JSON. Failures surface as stable codes (`missing-parameter`, `missing-credential`, `http-error`, `not-json`, `invalid-path`).
 
-Signed cloud APIs (Volcengine V4, Baidu BCE) are out of scope for custom metadata; they need a built-in preset.
+Signed cloud APIs (Volcengine V4, Baidu BCE) are out of scope for HTTP platforms; they need a built-in adapter.
 
 ## Storage and backup
 
 Data lives in the plugin's `data/` directory (or the configured directory, or the profile fallback when the plugin directory is read-only):
 
-- `metrics.json`: metadata definitions, settings, credential reference names.
-- `layout.json`: zones, cards, and a revision number.
+- `metrics.json`: settings, user HTTP platforms, metadata definitions, credential reference names.
+- `layout.json`: zones, rows-of-cells cards, and a revision number.
 
 Writes are atomic (temp file + rename) with one `.bak`; an unreadable file is quarantined as `*.corrupt-<timestamp>` and the plugin starts empty. Copy both files to move a setup, or use export/import. Credential **values** never appear in either file.
+
+### One-time migration to the platform/rows format
+
+The first start on this version migrates a `version: 1` document once, gated by the metrics version:
+
+1. Copy `metrics.json` to `metrics.pre-platforms.json` and `layout.json` to `layout.pre-platforms.json` before any write.
+2. Move `preset: 'custom'` definitions into `legacy-custom.json` (kept as an archive, never loaded) and prune fields the platform interface does not declare.
+3. Rewrite `layout.json` at version 2: legacy `metrics`/`rows|inline` cards become rows of cells, cells that referenced a removed custom item are dropped, and cards that become empty are removed.
+4. Rewrite `metrics.json` at version 2 with `platforms`, `settings` (the retired global interval removed) and the remaining definitions. The version gate is written last, so a crash re-runs the idempotent steps; a second start does nothing.
+
+Rollback is manual and includes the code: stop the plugin, copy `metrics.pre-platforms.json` and `layout.pre-platforms.json` back over `metrics.json` / `layout.json`, delete `legacy-custom.json`, then restore the previous plugin build. A version 2 document is not readable by the older Host. Credentials are never touched by the migration; references may simply become orphans.
 
 ## Security
 
 - The browser receives only extracted values, status, timestamps and links. Credentials, cookies and raw responses stay on the Host.
+- Platform credentials are written through the plugin's own channel (`credential/set`, `credential/describe`, `credential/unset`) into the host credential service; the browser only learns whether a key is configured, writable, and its provider-masked preview — never the value. Outbound requests resolve the reference once per fetch, so a rotated key applies to the next request without a restart.
 - Credential references are resolved per request through the host credential service; the editor shows only configured/masked state.
 - The route requires the owner principal; cross-origin and unauthenticated requests are refused.
 - Logs record only metadata ids and failure codes, never amounts or secrets.
@@ -138,13 +159,13 @@ Writes are atomic (temp file + rename) with one `.bak`; an unreadable file is qu
 - One Host process at a time: concurrent Desktop and `dsh web` instances share files without a cross-process lock; the revision only detects conflicts inside one process.
 - `switch` is a read-only indicator (`aria-disabled`); no control can change a platform's state.
 - No history, charts, billing analysis, or multiple accounts per platform.
-- Custom metadata support declarative paths only (dot, bracket, index) and named derivations; no expressions.
+- HTTP platforms support declarative extraction paths only (dot, bracket, index) and named derivations; there are no expressions, pagination or multi-request interfaces.
 - Auto-sized cards follow their placement preset, so moving one can change that axis; explicit px/% sizes never change. An explicit width wider than the sidebar produces a horizontal scroll there rather than being clipped.
 - Placement is persisted and applied immediately, but a browser refresh is needed to load a new client bundle after an upgrade.
 
 ## Verification
 
-- `node --test tests/*.test.mjs`: 120 tests covering paths, extraction, validation, stores, atomic writes, the guarded fetcher, scheduler backoff, presets, placement presets, card-sizing CSS contracts, and channel handlers.
+- `node --test tests/*.test.mjs`: the full suite (167 tests) covering paths, extraction, validation, stores, one-time migration, atomic writes, the guarded fetcher, scheduler intervals and `nextDueAt`, built-in adapters, the HTTP platform factory, placement presets, card-sizing CSS contracts, the platform handler chain and the panel UI render smoke tests.
 - Route probe without browser credentials: `POST /info-card/ping` returns 403.
 - Slot inspection: `shell.overlay` contains the `info-card` occupant.
 - Visual acceptance on Desktop and `dsh web` (five zones, themes, locales, drag, popover, placement presets, sidebar wide/rail, explicit oversize scrolling) remains manual; see the change tasks.

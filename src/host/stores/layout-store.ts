@@ -1,6 +1,7 @@
 /** Durable card layout with an optimistic-concurrency revision. */
 import { join } from 'node:path'
 import { quarantine, readJsonFile, writeJsonFile } from '../core/atomic.ts'
+import { normalizeCard } from '../core/cards.ts'
 import { validateLayout, ZONES } from '../core/validate.ts'
 
 export function defaultZones() {
@@ -14,7 +15,7 @@ export function defaultZones() {
 }
 
 export function defaultLayout() {
-  return { version: 1, revision: 1, zones: defaultZones(), cards: [], seeded: false }
+  return { version: 2, revision: 1, zones: defaultZones(), cards: [], seeded: false }
 }
 
 export class LayoutStore {
@@ -59,10 +60,10 @@ export class LayoutStore {
       }
     }
     this.state = {
-      version: 1,
+      version: 2,
       revision: Number.isInteger(result.value.revision) ? result.value.revision : 1,
       zones,
-      cards: result.value.cards,
+      cards: result.value.cards.map(normalizeCard),
       seeded: result.value.seeded === true,
     }
     return this.state
@@ -73,10 +74,10 @@ export class LayoutStore {
     const current = this.load()
     if (current.seeded === true || current.cards.length > 0) return false
     const next = {
-      version: 1,
+      version: 2,
       revision: current.revision + 1,
       zones: current.zones,
-      cards: [...current.cards, card],
+      cards: [...current.cards, normalizeCard(card)],
       seeded: true,
     }
     writeJsonFile(this.file, next)
@@ -101,10 +102,10 @@ export class LayoutStore {
       throw error
     }
     const next = {
-      version: 1,
+      version: 2,
       revision: current.revision + 1,
       zones: checked.layout.zones,
-      cards: checked.layout.cards,
+      cards: checked.layout.cards.map(normalizeCard),
       seeded: current.seeded === true,
     }
     writeJsonFile(this.file, next)

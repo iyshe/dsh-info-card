@@ -20,7 +20,6 @@ export type PlacementId =
   | 'sidebar.footer.action#rail'
   | 'preview'
 
-export type CardShape = 'rows' | 'inline' | 'pill'
 export type AutoWidth = 'fill' | 'content'
 export type AutoHeight = 'content'
 export type Axis = 'row' | 'column' | 'none'
@@ -49,7 +48,6 @@ export type CardBox = {
   height: string | undefined
   explicitWidth: boolean
   explicitHeight: boolean
-  shape: CardShape
   /** Alignment applied to the card inside its strip. */
   align: Record<string, string>
 }
@@ -81,7 +79,7 @@ export const PLACEMENT_TOKENS = {
   previewWidth: 360,
   /** Width of the collapsed-sidebar dot seat. */
   railWidth: 24,
-  /** Minimum height of a pill / inline chip. */
+  /** Minimum height of the inline chip used by the metadata editor preview. */
   chipMinHeight: 28,
   /** Viewport caps: cards keep their box, the strip scrolls. */
   barMaxHeight: 'min(45vh, 480px)',
@@ -262,21 +260,8 @@ export function resolveCardBox(card: any, preset: PlacementPreset, options: Reso
     height: resolvedHeight,
     explicitWidth,
     explicitHeight,
-    shape: cardShape(card, { explicitHeight }),
     align: placementAlign(card, preset, options),
   }
-}
-
-/**
- * Shape belongs to the card, never to the placement:
- * - inline layout is always a capsule;
- * - an explicit height turns a rows card into a rows box (not a giant pill);
- * - an auto-height rows card with one metadata item stays a pill.
- */
-export function cardShape(card: any, options: { explicitHeight?: boolean } = {}): CardShape {
-  if (card?.layout === 'inline') return 'inline'
-  if (options.explicitHeight === true) return 'rows'
-  return (card?.metrics?.length ?? 0) === 1 ? 'pill' : 'rows'
 }
 
 /**

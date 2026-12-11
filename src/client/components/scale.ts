@@ -15,15 +15,3 @@ export function previewScale(previewWidth: number, previewHeight: number, availa
   return { scale, height: (Number.isFinite(previewHeight) ? previewHeight : 0) * scale }
 }
 
-/** Human label for a card size, e.g. `320px × 96px`. */
-export function sizeLabel(card: any, autoLabel: string) {
-  const width = card?.width
-  const height = card?.height
-  const widthText = width === undefined || width.unit === 'auto'
-    ? autoLabel
-    : width.unit === 'px' ? `${width.value}px` : `${width.value}%`
-  const heightText = height === undefined || height.unit === 'auto'
-    ? autoLabel
-    : `${height.value}px`
-  return `${widthText} × ${heightText}`
-}

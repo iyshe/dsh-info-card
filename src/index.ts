@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHandlers } from './host/channel/handlers.ts'
 import { registerInfoCardRoute } from './host/channel/route.ts'
+import { isCredentialRef } from './host/core/credential.ts'
+import { migrateDataV2 } from './host/core/migrate.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createPresets } from './host/presets/index.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
@@ -11,6 +13,11 @@ import { Scheduler } from './host/scheduler.ts'
 import { LayoutStore } from './host/stores/layout-store.ts'
 import { MetricsStore } from './host/stores/metrics-store.ts'
 
+/**
+ * `deepseekAccount` and `credentials` are read through `ctx.get` so the plugin
+ * still loads in a composition that lacks either service; credentials are
+ * resolved per request, never copied into plugin files.
+ */
 export const inject = ['webServer', 'connection']
 
 export function apply(ctx: any, config: { dataDir?: string } = {}) {
@@ -18,19 +25,39 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
   const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)))
   const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'))
   const dataDir = resolveDataDir({ configured: config?.dataDir, pluginDir })
+  migrateDataV2(dataDir.dir)
 
   const store = new MetricsStore(dataDir.dir)
   const layout = new LayoutStore(dataDir.dir)
   store.seed(seedDefs())
   layout.seed(seedCard())
-  const presets = createPresets()
-  const scheduler = new Scheduler({ minIntervalMs: store.settings.refreshMinIntervalMs })
+  const presets = () => createPresets(store.platforms)
+  const scheduler = new Scheduler()
+  const credentials = () => {
+    try {
+      return ctx.get('credentials')
+    } catch {
+      return undefined
+    }
+  }
+
+  const account = () => {
+    try {
+      return ctx.get('deepseekAccount')
+    } catch {
+      return undefined
+    }
+  }
 
   const buildEnv = (locale: string) => ({
     locale,
     version: pkg.version,
-    getAccount: () => ctx.get('deepseekAccount'),
-    resolveCredential: (ref: string) => ctx.get('credentials')?.resolve(ref),
+    getAccount: account,
+    resolveCredential: async (ref: string) => {
+      if (!isCredentialRef(ref)) return undefined
+      const resolved = await credentials()?.resolve(ref)
+      return resolved?.value
+    },
     accountMetadata: () => ({
       version: pkg.version,
       locale,
@@ -49,6 +76,7 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
     scheduler,
     presets,
     buildEnv,
+    credentials,
     dataDir: { path: dataDir.dir, source: dataDir.source, reasons: dataDir.reasons },
   })
 

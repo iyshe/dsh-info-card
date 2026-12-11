@@ -39,6 +39,7 @@ export const Empty = Component
 export const Popconfirm = Component
 export const Alert = Component
 export const Space = Component
+export const Tooltip = Component
 export const Typography = Component
 
 export default Component

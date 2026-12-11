@@ -1,25 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { validateDef, validateLayout } from '../src/host/core/validate.ts'
+import { validateDef, validateLayout, validatePlatform } from '../src/host/core/validate.ts'
 
 const presets = [
-  { id: 'custom', interfaces: [{ id: 'http' }] },
-  { id: 'deepseek', interfaces: [{ id: 'account-balance' }] },
-  { id: 'volcengine', interfaces: [{ id: 'coding-plan-quota' }] },
+  { id: 'openrouter', interfaces: [{ id: 'credits', fields: [] }] },
+  { id: 'deepseek', interfaces: [{ id: 'account-balance', fields: [{ id: 'includeBonus', type: 'boolean' }] }] },
+  { id: 'system', interfaces: [{ id: 'clock', fields: [{ id: 'mode', type: 'select', options: ['time', 'date'] }, { id: 'label', type: 'text' }] }] },
+  { id: 'volcengine', interfaces: [{ id: 'coding-plan-quota', fields: [] }] },
 ]
 
 const base = {
   id: 'm1',
   label: '余额',
-  preset: 'custom',
+  preset: 'openrouter',
+  interface: 'credits',
   format: { kind: 'currency' },
   display: { type: 'text' },
   extract: { value: '$.data.balance' },
-  request: { url: 'https://example.com/api', method: 'GET', auth: { type: 'none' } },
 }
 
 test('a valid definition passes', () => {
   assert.equal(validateDef(base, { presets }).ok, true)
+})
+
+test('refresh interval is optional and bounded', () => {
+  assert.equal(validateDef(base, { presets }).ok, true, 'missing refresh uses the default')
+  assert.equal(validateDef({ ...base, refresh: { intervalSec: 30 } }, { presets }).ok, true)
+  assert.equal(validateDef({ ...base, refresh: { intervalSec: 86_400 } }, { presets }).ok, true)
+  assert.equal(validateDef({ ...base, refresh: { intervalSec: 29 } }, { presets }).error.code, 'invalid-refresh')
+  assert.equal(validateDef({ ...base, refresh: { intervalSec: 86_401 } }, { presets }).error.code, 'invalid-refresh')
+  assert.equal(validateDef({ ...base, refresh: { intervalSec: '60' } }, { presets }).error.code, 'invalid-refresh')
+  assert.equal(validateDef({ ...base, refresh: 60 }, { presets }).error.code, 'invalid-refresh')
 })
 
 test('identifier and label rules reject bad input', () => {
@@ -32,6 +43,17 @@ test('identifier and label rules reject bad input', () => {
 test('unknown preset or interface is refused', () => {
   assert.equal(validateDef({ ...base, preset: 'nope' }, { presets }).error.code, 'unknown-preset')
   assert.equal(validateDef({ ...base, preset: 'deepseek', interface: 'nope' }, { presets }).error.code, 'unknown-interface')
+  assert.equal(validateDef({ ...base, interface: undefined }, { presets }).error.code, 'unknown-interface')
+})
+
+test('interface fields must be declared and typed', () => {
+  assert.equal(validateDef({ ...base, preset: 'deepseek', interface: 'account-balance', fields: { includeBonus: true } }, { presets }).ok, true)
+  assert.equal(validateDef({ ...base, preset: 'deepseek', interface: 'account-balance', fields: { includeBonus: 'yes' } }, { presets }).error.code, 'invalid-field')
+  assert.equal(validateDef({ ...base, preset: 'deepseek', interface: 'account-balance', fields: { nope: true } }, { presets }).error.code, 'unknown-field')
+  assert.equal(validateDef({ ...base, preset: 'system', interface: 'clock', fields: { mode: 'date', label: 'x' } }, { presets }).ok, true)
+  assert.equal(validateDef({ ...base, preset: 'system', interface: 'clock', fields: { mode: 'year' } }, { presets }).error.code, 'invalid-field')
+  assert.equal(validateDef({ ...base, preset: 'system', interface: 'clock', fields: { label: 1 } }, { presets }).error.code, 'invalid-field')
+  assert.equal(validateDef({ ...base, fields: 'nope' }, { presets }).error.code, 'invalid-fields')
 })
 
 test('display compatibility matrix is enforced', () => {
@@ -56,19 +78,39 @@ test('extraction paths are bounded and parsed', () => {
   assert.equal(validateDef({ ...base, format: { kind: 'percent' }, display: { type: 'bar' }, extract: { value: '$.a', derive: 'ratio' } }, { presets }).error.code, 'invalid-extract')
 })
 
-test('custom requests enforce URL and auth shape', () => {
-  assert.equal(validateDef({ ...base, request: { ...base.request, url: 'http://example.com/a' } }, { presets }).error.code, 'invalid-request')
-  assert.equal(validateDef({ ...base, request: { ...base.request, url: 'https://user:pass@example.com/a' } }, { presets }).error.code, 'invalid-request')
-  assert.equal(validateDef({ ...base, request: { ...base.request, url: 'https://example.com/a#x' } }, { presets }).error.code, 'invalid-request')
-  const bearer = { ...base, request: { ...base.request, auth: { type: 'bearer', ref: 'MY_KEY' } } }
-  assert.equal(validateDef(bearer, { presets }).ok, true)
-  const badRef = { ...base, request: { ...base.request, auth: { type: 'bearer', ref: '1bad' } } }
-  assert.equal(validateDef(badRef, { presets }).error.code, 'invalid-request')
-})
-
 test('definition count is capped on create', () => {
   const existing = Array.from({ length: 32 }, (_, index) => ({ id: `x${index}` }))
   assert.equal(validateDef(base, { presets, existing }).error.code, 'too-many-definitions')
+})
+
+test('rows cards validate and are bounded', () => {
+  const rowsLayout = {
+    version: 2,
+    revision: 1,
+    zones: { 'top-right': { offsetX: 16, offsetY: 16 } },
+    cards: [{
+      id: 'c1',
+      zone: 'top-right',
+      rows: [
+        { cells: [{ metric: 'm1' }, { metric: 'm2' }] },
+        { cells: [{ metric: 'm1' }] },
+      ],
+    }],
+  }
+  assert.equal(validateLayout(rowsLayout).ok, true)
+  const withRows = count => Array.from({ length: count }, () => ({ cells: [{ metric: 'm1' }] }))
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: withRows(4) }] }).ok, true)
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: withRows(5) }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: [] }] }).error.code, 'invalid-layout')
+  const fourCells = [{ cells: [{ metric: 'm1' }, { metric: 'm2' }, { metric: 'm3' }, { metric: 'm4' }] }]
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: fourCells }] }).ok, true)
+  const fiveCells = [{ cells: [{ metric: 'm1' }, { metric: 'm2' }, { metric: 'm3' }, { metric: 'm4' }, { metric: 'm5' }] }]
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: fiveCells }] }).error.code, 'invalid-layout')
+  const nineCells = Array.from({ length: 3 }, () => ({ cells: [{ metric: 'm1' }, { metric: 'm1' }, { metric: 'm1' }] }))
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: nineCells }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: [{ cells: [] }] }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...rowsLayout, cards: [{ ...rowsLayout.cards[0], rows: [{ cells: [{}] }] }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...rowsLayout, version: 3 }).error.code, 'invalid-layout')
 })
 
 const layout = {
@@ -84,6 +126,37 @@ test('valid layout passes and bad cards are refused', () => {
   assert.equal(validateLayout({ ...layout, cards: [{ ...layout.cards[0], metrics: ['a', 'b', 'c', 'd', 'e'] }] }).error.code, 'invalid-layout')
   assert.equal(validateLayout({ ...layout, cards: [{ ...layout.cards[0], zone: 'middle' }] }).error.code, 'invalid-layout')
   assert.equal(validateLayout({ ...layout, cards: [{ ...layout.cards[0], id: 'c1' }, { ...layout.cards[0], id: 'c1' }] }).error.code, 'invalid-layout')
+})
+
+test('platform descriptors validate their connection, params and interfaces', () => {
+  const platform = {
+    id: 'openrouter', label: 'OpenRouter', baseUrl: 'https://openrouter.ai',
+    auth: { type: 'bearer', secretRef: 'OR_KEY' },
+    headers: { 'x-title': 'DSH' },
+    params: [{ key: 'orgId', label: 'Org', type: 'text', value: '' }],
+    interfaces: [{
+      id: 'credits', label: 'Credits', method: 'GET', path: '/api/v1/credits',
+      query: { period: '{orgId}' },
+      fields: [{ id: 'includeBonus', label: 'Bonus', type: 'boolean' }],
+    }],
+  }
+  assert.equal(validatePlatform(platform).ok, true)
+  assert.equal(validatePlatform({ ...platform, id: 'system' }, { builtin: ['system'] }).error.code, 'reserved-id')
+  assert.equal(validatePlatform(platform, { existing: [{ id: 'openrouter' }] }).error.code, 'duplicate-id')
+  assert.equal(validatePlatform({ ...platform, baseUrl: 'http://openrouter.ai' }).error.code, 'invalid-url')
+  assert.equal(validatePlatform({ ...platform, baseUrl: 'https://user:pass@openrouter.ai' }).error.code, 'invalid-url')
+  assert.equal(validatePlatform({ ...platform, auth: { type: 'oauth' } }).error.code, 'invalid-auth')
+  assert.equal(validatePlatform({ ...platform, auth: { type: 'bearer', secretRef: '1bad' } }).error.code, 'invalid-auth')
+  assert.equal(validatePlatform({ ...platform, auth: { type: 'header', secretRef: 'K', name: 'bad name' } }).error.code, 'invalid-auth')
+  assert.equal(validatePlatform({ ...platform, headers: { 'bad name': 'x' } }).error.code, 'invalid-headers')
+  assert.equal(validatePlatform({ ...platform, params: [{ key: 'orgId', label: 'Org', type: 'nope' }] }).error.code, 'invalid-params')
+  assert.equal(validatePlatform({ ...platform, params: Array.from({ length: 9 }, (_, index) => ({ key: `k${index}`, label: 'x', type: 'text' })) }).error.code, 'invalid-params')
+  assert.equal(validatePlatform({ ...platform, interfaces: [] }).ok, true, 'a platform may be saved before its first interface')
+  assert.equal(validatePlatform({ ...platform, interfaces: [{ ...platform.interfaces[0], path: 'api/x' }] }).error.code, 'invalid-interfaces')
+  assert.equal(validatePlatform({ ...platform, interfaces: [{ ...platform.interfaces[0], method: 'PUT' }] }).error.code, 'invalid-interfaces')
+  assert.equal(validatePlatform({ ...platform, interfaces: [{ ...platform.interfaces[0], fields: [{ id: 'x', label: 'X', type: 'nope' }] }] }).error.code, 'invalid-interfaces')
+  assert.equal(validatePlatform({ ...platform, interfaces: [{ ...platform.interfaces[0], fields: Array.from({ length: 7 }, (_, index) => ({ id: `f${index}`, label: 'F', type: 'text' })) }] }).error.code, 'invalid-interfaces')
+  assert.equal(validatePlatform({ ...platform, interfaces: Array.from({ length: 9 }, (_, index) => ({ ...platform.interfaces[0], id: `i${index}` })) }).error.code, 'invalid-interfaces')
 })
 
 test('card anchors accept floating corners and known slots', () => {

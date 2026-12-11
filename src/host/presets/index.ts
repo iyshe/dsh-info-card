@@ -1,17 +1,20 @@
-/** Registry of built-in platform adapters and the editor catalog projection. */
+/** Registry of built-in platform adapters, user HTTP platforms and the editor catalog projection. */
 import { deepseek } from './deepseek.ts'
 import { volcengine } from './volcengine.ts'
 import { qianfan } from './qianfan.ts'
 import { system } from './system.ts'
-import { custom } from './custom.ts'
+import { createHttpPreset } from './http.ts'
 
-/** @returns {import('./types.ts').Preset[]} */
-export function createPresets() {
-  return [deepseek, volcengine, qianfan, system, custom]
+/**
+ * @param {Array<Record<string, any>>} [platforms] user HTTP platform descriptors.
+ * @returns {import('./types.ts').Preset[]}
+ */
+export function createPresets(platforms: Array<Record<string, any>> = []) {
+  return [deepseek, volcengine, qianfan, system, ...(platforms ?? []).map(createHttpPreset)]
 }
 
 /**
- * Project the preset list for the editor: text and static metadata only.
+ * Project the preset list for the editor: text and static metadata only, never secrets.
  * @param {ReturnType<typeof createPresets>} presets
  */
 export function presetCatalog(presets) {
@@ -19,11 +22,19 @@ export function presetCatalog(presets) {
     id: preset.id,
     label: preset.label,
     status: preset.status,
+    builtin: preset.builtin === true,
+    baseUrl: preset.platform?.baseUrl,
+    auth: preset.platform?.auth,
+    params: preset.platform?.params,
     interfaces: preset.interfaces.map(entry => ({
       id: entry.id,
       label: entry.label,
       capability: entry.capability,
       status: entry.status,
+      method: entry.method,
+      path: entry.path,
+      query: entry.query,
+      body: entry.body,
       fields: entry.fields,
     })),
   }))

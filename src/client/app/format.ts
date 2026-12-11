@@ -1,6 +1,4 @@
 /** Pure formatting helpers for metric values and timestamps. */
-import { cardAnchor } from './constants.ts'
-import { sizeLabel } from '../components/scale.ts'
 
 export function relative(t, timestamp, now) {
   if (!timestamp) return ''
@@ -85,36 +83,21 @@ export function isRowActivation(key: string | undefined): boolean {
   return key === 'Enter' || key === ' '
 }
 
-/** Where a card sits, in words: a zone, a slot, or a free position. */
-export function anchorLabel(card: any, t: (key: string) => string): string {
-  const anchor = cardAnchor(card)
-  if (anchor.kind === 'slot') {
-    const keys = {
-      'shell.bottom': 'slotBottom',
-      'conversation.input.dock': 'slotInputDock',
-      'conversation.composer.dock': 'slotComposerDock',
-      'sidebar.footer.action': 'slotSidebarFooter',
-    }
-    return t(keys[anchor.slot] ?? 'anchorSlot')
-  }
-  if (anchor.kind === 'free') return t('freePosition')
-  const zones = {
-    'top-left': 'zoneTopLeft',
-    'top-right': 'zoneTopRight',
-    'bottom-left': 'zoneBottomLeft',
-    'bottom-right': 'zoneBottomRight',
-  }
-  return t(zones[anchor.zone] ?? 'anchorFloating')
-}
-
-/** One line under a card tile: how many metadata items, the size, where it sits. */
-export function cardSummary(card: any, metricCount: number, t: (key: string) => string): string {
-  return `${metricCount} ${t('cardSummaryItems')} · ${sizeLabel(card, t('widthAuto'))} · ${anchorLabel(card, t)}`
+/** Tone of a platform status, for the dot rendered beside a platform row. */
+export function platformStatusTone(status: string | undefined): string {
+  if (status === 'signed-in' || status === 'no-credentials' || status === 'ready') return 'ok'
+  if (status === 'signed-out' || status === 'unverified') return 'warn'
+  return 'idle'
 }
 
 /** Whether the settings draft differs from the stored policy. */
 export function settingsDirty(settings: any, draft: any): boolean {
-  return draft.refreshMinIntervalMs !== settings?.refreshMinIntervalMs
-    || draft.timeoutMs !== settings?.timeoutMs
+  return draft.timeoutMs !== settings?.timeoutMs
     || draft.allowHttp !== (settings?.allowHttp === true)
+}
+
+/** Clamp the delay before the next snapshot refresh: never tighter than 5s, never later than 60s. */
+export function nextRefreshDelay(nextDueAt: number | undefined, now: number): number {
+  if (!Number.isFinite(nextDueAt as number)) return 30_000
+  return Math.min(60_000, Math.max(5_000, (nextDueAt as number) - now))
 }

@@ -1,9 +1,10 @@
-/** One card: menu, drag affordances and metric rows. */
+/** One card: menu, drag affordances and rows of cells. */
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MetricRow } from '../Metric/index.tsx';
+import { CellRow } from '../Metric/index.tsx';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { cardRows } from '../../app/cards.ts';
 import { arcoPortalHost } from '../../app/arco-theme.ts';
 import { Popconfirm, popupProps } from '../../ui/arco.tsx';
 import { cardCustomStyle } from '../style.ts';
@@ -80,9 +81,11 @@ export function CardView({
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAt, setMenuAt] = useState(null);
   const triggerRef = useRef(null);
-  const single = metrics.length === 1 ? metrics[0] : undefined;
+  const rows = cardRows(card);
+  const cellList = rows.flatMap(row => row.cells);
+  const single = cellList.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
-  const label = card.label ?? metrics[0]?.label ?? t('details');
+  const label = card.label ?? single?.label ?? t('details');
   const resolved = box ?? resolveCardBox(card, presetFor(undefined));
   const rootStyle: any = {};
   if (resolved.width !== undefined) {
@@ -131,7 +134,8 @@ export function CardView({
       window.removeEventListener('resize', dismiss);
     };
   }, [menuOpen]);
-  return <div ref={cardRef} className={kit.card} data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  let offset = 0;
+  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
     if (event.target.closest?.('[data-card-control]')) return;
     open(event);
@@ -166,5 +170,9 @@ export function CardView({
     }} onDelete={() => {
       closeMenu(false);
       onDelete(card.id);
-    }} />, arcoPortalHost()) : null}{resolved.shape !== 'rows' ? <span className={kit.inline}>{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
+    }} />, arcoPortalHost()) : null}<span className={kit.rows}>{rows.map((row, rowIndex) => {
+      const rowMetrics = row.cells.map((_cell, cellIndex) => metrics[offset + cellIndex]);
+      offset += row.cells.length;
+      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} prefixOf={cellList.length === 1 && card.label ? () => card.label : undefined} />;
+    })}</span></div>;
 }

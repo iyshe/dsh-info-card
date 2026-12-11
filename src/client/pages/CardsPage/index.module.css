@@ -1,22 +1,11 @@
-/* Cards page: preview grid and its hover actions. */
+/* Cards page: a gallery of live cards and their actions. */
 
-.tiles{display:grid;grid-template-columns:repeat(auto-fill, minmax(260px, 1fr));gap:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill, minmax(240px, 1fr));gap:24px 16px}
 
-.tile{display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-lg, 12px);background:var(--dsw-alias-bg-layer-1);box-sizing:border-box}
+.tile{display:flex;flex-direction:column;gap:8px;min-width:0}
 
 .tilebox{position:relative;overflow:hidden;display:flex;align-items:flex-start;justify-content:flex-start;min-height:40px}
 
 .tilepreview{transform-origin:top left;width:max-content}
 
-.tiletitle{font-size:13.5px;line-height:20px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-.tilesub{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-
-.tileactions{display:flex;align-items:center;justify-content:flex-end;gap:8px;opacity:0;pointer-events:none;transition:opacity 120ms ease}
-
-.tile:hover .tileactions,.tile:focus-within .tileactions{opacity:1;pointer-events:auto}
-
-@media (hover:none){
-  .tileactions{opacity:1;pointer-events:auto}
-}
-
+.tileactions{display:flex;align-items:center;gap:8px}

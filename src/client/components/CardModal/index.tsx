@@ -1,25 +1,23 @@
-/** Card editor dialog: label, layout, colours, size, metadata picker and preview. */
+/** Card editor dialog: content rows, appearance, size and a live preview. */
 import * as React from 'react';
 import { useRef, useState } from 'react';
-import { Button, Checkbox, ColorPicker, Input, InputNumber, Modal, Select, Space } from '../../ui/arco.tsx';
+import { Button, ColorPicker, Input, InputNumber, Modal, Select, Space } from '../../ui/arco.tsx';
 import { popupProps } from '../../ui/arco.tsx';
-import { field } from '../../ui/controls.tsx';
+import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { cardAnchor, effectiveAnchor, FLOATING_ZONES } from '../../app/constants.ts';
+import { cardRows } from '../../app/cards.ts';
+import { MAX_CELLS, MAX_CELLS_PER_ROW, MAX_ROWS, addCell, addRow, emptyRow, isComplete, moveRow, removeCell, removeRow, setCellMetric, totalCells, trimmedRows } from '../../app/card-editor.ts';
 import { PLACEMENT_TOKENS, describePreset, presetFor } from '../../app/placement-presets.ts';
 import { colorValueOrEmpty } from '../style.ts';
 import { CardPreview } from '../CardPreview/index.tsx';
 import { MetaModal } from '../MetaModal/index.tsx';
 import css from './index.module.css';
-import kit from '../CardKit/kit.module.css';
-
-const MAX_METRICS = 4;
 
 function draftOf(card) {
   if (card === undefined || card === null) {
     return {
       id: undefined,
-      metrics: [],
-      layout: 'rows',
+      rows: [emptyRow()],
       label: '',
       zone: 'top-right',
       width: {
@@ -51,10 +49,10 @@ function draftOf(card) {
     };
   }
   const anchor = cardAnchor(card);
+  const rows = cardRows(card);
   return {
     id: card.id,
-    metrics: [...card.metrics],
-    layout: card.layout,
+    rows: rows.length === 0 ? [emptyRow()] : rows,
     label: card.label ?? '',
     zone: card.zone,
     width: card.width ?? {
@@ -85,6 +83,19 @@ function draftOf(card) {
     }
   };
 }
+
+function IconButton({
+  label,
+  disabled = false,
+  onClick,
+  children
+}) {
+  return <button type="button" className={css.iconbtn} aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</button>;
+}
+
+const ARROW_UP = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5 6 4.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+const ARROW_DOWN = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 
 export function CardModal({
   ctx,
@@ -136,18 +147,25 @@ export function CardModal({
       ...patch
     }
   });
+  const rows = draft.rows ?? [];
+  const cellCount = totalCells(rows);
   const metricsById = new Map<string, any>((state.snapshot?.metrics ?? []).map(metric => [metric.id, metric]));
-  const labelsById = new Map<string, any>(defs.map(def => [def.id, def.label]));
-  const previewMetrics = draft.metrics.map(id => {
-    const metric = metricsById.get(id);
-    return metric === undefined ? {
-      label: labelsById.get(id) ?? id,
-      text: '—'
-    } : {
-      label: labelsById.get(id) ?? metric.label,
-      text: metric.text
+  const defsById = new Map<string, any>(defs.map(def => [def.id, def]));
+  const previewMetrics = rows.flatMap(row => row.cells.map(cell => {
+    const metric = metricsById.get(cell.metric);
+    const def = defsById.get(cell.metric);
+    if (metric !== undefined) return metric;
+    return {
+      id: cell.metric,
+      label: def?.label ?? cell.metric,
+      text: '—',
+      status: 'ok',
+      display: def?.display ?? {
+        type: 'text'
+      },
+      format: def?.format ?? {}
     };
-  });
+  }));
   const previewPreset = presetFor(effectiveAnchor({ anchor: draft.anchor, zone: draft.zone }, state?.slotLive), { wide: true });
   const nextSlotOrder = slot => {
     const orders = (layout?.cards ?? []).map(cardAnchor).filter(anchor => anchor.kind === 'slot' && anchor.slot === slot).map(anchor => anchor.order ?? 0);
@@ -185,8 +203,7 @@ export function CardModal({
     const next = {
       id: draft.id ?? `c${Date.now().toString(36).slice(-6)}`,
       zone: anchor.kind === 'floating' ? anchor.zone : FLOATING_ZONES.includes(draft.zone) ? draft.zone : 'top-right',
-      metrics: draft.metrics,
-      layout: draft.layout,
+      rows: trimmedRows(rows),
       label: draft.label.trim() === '' ? null : draft.label.trim(),
       width: {
         unit: draft.width?.unit ?? 'auto',
@@ -213,33 +230,38 @@ export function CardModal({
     }));
     onSaved();
   };
-  const pickMetric = (id, checked) => set({
-    metrics: checked ? [...draft.metrics, id] : draft.metrics.filter(entry => entry !== id)
+  const setRows = nextRows => set({
+    rows: nextRows
   });
+  const setCell = (rowIndex, cellIndex, metric) => setRows(setCellMetric(rows, rowIndex, cellIndex, metric));
+  const handleAddCell = rowIndex => setRows(addCell(rows, rowIndex));
+  const handleRemoveCell = (rowIndex, cellIndex) => setRows(removeCell(rows, rowIndex, cellIndex));
+  const handleAddRow = () => setRows(addRow(rows));
+  const handleRemoveRow = rowIndex => setRows(removeRow(rows, rowIndex));
+  const handleMoveRow = (rowIndex, delta) => setRows(moveRow(rows, rowIndex, delta));
+  const incomplete = !isComplete(rows);
   const title = editing ? t('editCard') : t('cardCreateTitle');
   const widthUnit = draft.width?.unit ?? 'auto';
   const heightUnit = draft.height?.unit ?? 'auto';
-  return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} onCancel={requestClose} maskClosable={false} alignCenter style={{
-    width: 'min(720px, calc(100vw - 48px))'
-  }} footer={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" disabled={draft.metrics.length === 0 || draft.metrics.length > MAX_METRICS} onClick={saveCard}>{t('save')}</Button></Space>} {...popupProps()}><div className={kit.form}>{field(t('label'), <Input size="small" value={draft.label} maxLength={40} onChange={value => set({
+  const defOptions = defs.map(def => ({
+    value: def.id,
+    label: def.label
+  }));
+  return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
+    width: 'min(760px, calc(100vw - 48px))'
+  }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" disabled={incomplete} onClick={saveCard}>{t('save')}</Button></Space>} />} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid columns={1}><Field label={t('label')} help={t('helpCardName')}><Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
-      })} />)}{field(t('layout'), <Select size="small" value={draft.layout} onChange={value => set({
-        layout: value
-      })} options={[{
-        value: 'rows',
-        label: t('rows')
-      }, {
-        value: 'inline',
-        label: t('inline')
-      }]} />)}{field(t('background'), <Space size={6}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
+      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionContent')} hint={`${cellCount} / ${MAX_CELLS}`}>{defs.length === 0 ? <div className={css.empty}><span>{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div className={css.rows}>{rows.map((row, rowIndex) => <div key={rowIndex} className={css.rowcard}><span className={css.rowindex}>{rowIndex + 1}</span><div className={css.cells}>{row.cells.map((cell, cellIndex) => <span key={cellIndex} className={css.cellchip}><Select size="small" value={cell.metric} placeholder={t('chooseMetadata')} options={defOptions} onChange={value => setCell(rowIndex, cellIndex, value)} /><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span>)}<button type="button" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<button type="button" className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
         background: colorValueOrEmpty(value)
       })} /><Button size="small" onClick={() => setColors({
         background: ''
-      })}>{t('followTheme')}</Button></Space>)}{field(t('textColor'), <Space size={6}><ColorPicker size="small" value={draft.colors.text || undefined} onChange={value => setColors({
+      })}>{t('followTheme')}</Button></Field><Field label={t('textColor')} help={t('helpCardTextColor')}><ColorPicker size="small" value={draft.colors.text || undefined} onChange={value => setColors({
         text: colorValueOrEmpty(value)
       })} /><Button size="small" onClick={() => setColors({
         text: ''
-      })}>{t('followTheme')}</Button></Space>)}{field(t('width'), <Space size={6}><Select size="small" value={widthUnit} onChange={value => setWidth({
+      })}>{t('followTheme')}</Button></Field></FieldGrid></DialogSection><DialogSection title={t('sectionSize')}><FieldGrid><Field label={t('width')} help={t('helpCardWidth')}><Select size="small" style={{
+        width: 96
+      }} value={widthUnit} onChange={value => setWidth({
         unit: value
       })} options={[{
         value: 'auto',
@@ -250,9 +272,13 @@ export function CardModal({
       }, {
         value: '%',
         label: t('widthPercent')
-      }]} /><InputNumber size="small" min={widthUnit === '%' ? 5 : 24} max={widthUnit === '%' ? 100 : 1600} disabled={widthUnit === 'auto'} value={draft.width?.value} onChange={value => setWidth({
+      }]} /><InputNumber size="small" style={{
+        width: 96
+      }} min={widthUnit === '%' ? 5 : 24} max={widthUnit === '%' ? 100 : 1600} disabled={widthUnit === 'auto'} value={draft.width?.value} onChange={value => setWidth({
         value
-      })} /></Space>)}{field(t('height'), <Space size={6}><Select size="small" value={heightUnit} onChange={value => setHeight({
+      })} /></Field><Field label={t('height')} help={t('helpCardHeight')}><Select size="small" style={{
+        width: 96
+      }} value={heightUnit} onChange={value => setHeight({
         unit: value
       })} options={[{
         value: 'auto',
@@ -260,26 +286,12 @@ export function CardModal({
       }, {
         value: 'px',
         label: t('heightPx')
-      }]} /><InputNumber size="small" min={40} max={800} disabled={heightUnit === 'auto'} value={draft.height?.value} onChange={value => setHeight({
+      }]} /><InputNumber size="small" style={{
+        width: 96
+      }} min={40} max={800} disabled={heightUnit === 'auto'} value={draft.height?.value} onChange={value => setHeight({
         value
-      })} /></Space>)}{widthUnit === 'auto' || heightUnit === 'auto' ? <div className={kit.hint} style={{
-        gridColumn: '1 / -1'
-      }}>{describePreset(previewPreset, t, {
-          width: widthUnit === 'auto',
-          height: heightUnit === 'auto'
-        })}</div> : null}<div className={kit.hint} style={{
-        gridColumn: '1 / -1'
-      }}>{`${t('shownMetrics')} · ${t('pickMetrics')}`}</div>{defs.length === 0 ? <div className={kit.inline} style={{
-        gridColumn: '1 / -1',
-        gap: 8,
-        flexWrap: 'wrap'
-      }}><span className={kit.hint}>{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div  style={{
-        gridColumn: '1 / -1'
-      }}>{defs.map(def => {
-        const checked = draft.metrics.includes(def.id);
-        const full = draft.metrics.length >= MAX_METRICS;
-        return <Checkbox key={def.id} checked={checked} disabled={!checked && full} onChange={checkedNow => pickMetric(def.id, checkedNow)}>{def.label}</Checkbox>;
-      })}</div>}<div className={css.preview} style={{
-        gridColumn: '1 / -1'
-      }}><span className={kit.hint}>{`${t('preview')} · ${t('cardStyle')}`}</span><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} preset={previewPreset} referenceWidth={PLACEMENT_TOKENS.previewWidth} /></div></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
+      })} /></Field><Field label={t('autoPreset')} wide help={t('helpCardAuto')}><span className={css.note}>{describePreset(previewPreset, t, {
+        width: widthUnit === 'auto',
+        height: heightUnit === 'auto'
+      })}</span></Field></FieldGrid></DialogSection><DialogSection title={t('preview')} hint={t('cardStyle')}><div className={css.preview}><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} preset={previewPreset} referenceWidth={PLACEMENT_TOKENS.previewWidth} t={t} now={Date.now()} /></div></DialogSection></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
 }

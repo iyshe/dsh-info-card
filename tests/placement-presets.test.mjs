@@ -4,7 +4,6 @@ import {
   PLACEMENT_IDS,
   PLACEMENT_PRESETS,
   PLACEMENT_TOKENS,
-  cardShape,
   describePreset,
   placementAlign,
   presetFor,
@@ -59,7 +58,6 @@ test('auto turns into fill in vertical placements and content in horizontal ones
   assert.equal(vertical.height, undefined)
   assert.equal(vertical.explicitWidth, false)
   assert.equal(vertical.explicitHeight, false)
-  assert.equal(vertical.shape, 'rows')
 
   const wide = resolveCardBox(fourRows, sidebar, { referenceWidth: 360 })
   assert.equal(wide.width, '360px')
@@ -89,24 +87,14 @@ test('explicit axes are preserved and never read the preset', () => {
   assert.equal(halfPreview.width, '180px')
 })
 
-test('explicit height on a rows card becomes a rows box, not a giant pill', () => {
-  const pill = resolveCardBox(oneRow, sidebar)
-  assert.equal(pill.shape, 'pill')
-  assert.equal(pill.height, undefined)
+test('an explicit height never changes the resolved width', () => {
+  const auto = resolveCardBox(oneRow, sidebar)
+  assert.equal(auto.height, undefined)
 
   const fixed = resolveCardBox({ ...oneRow, height: { unit: 'px', value: 110 } }, sidebar)
-  assert.equal(fixed.shape, 'rows')
   assert.equal(fixed.height, '110px')
   assert.equal(fixed.width, '100%')
-})
-
-test('cardShape is a card property, not a placement property', () => {
-  assert.equal(cardShape({ layout: 'inline', metrics: ['a'] }), 'inline')
-  assert.equal(cardShape({ layout: 'inline', metrics: ['a'] }, { explicitHeight: true }), 'inline')
-  assert.equal(cardShape({ layout: 'rows', metrics: ['a'] }), 'pill')
-  assert.equal(cardShape({ layout: 'rows', metrics: ['a'] }, { explicitHeight: true }), 'rows')
-  assert.equal(cardShape({ layout: 'rows', metrics: ['a', 'b'] }), 'rows')
-  assert.equal(cardShape({ layout: 'rows', metrics: [] }), 'rows')
+  assert.equal(fixed.explicitHeight, true)
 })
 
 test('placement alignment follows the strip axis', () => {

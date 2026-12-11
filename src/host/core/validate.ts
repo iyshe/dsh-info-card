@@ -33,11 +33,20 @@ export const MAX_PATHS = 6
 export const MAX_PATH_LENGTH = 256
 export const MAX_CARDS = 24
 export const MAX_METRICS_PER_CARD = 4
+export const MAX_ROWS_PER_CARD = 4
+export const MAX_CELLS_PER_ROW = 4
+export const MAX_CELLS_PER_CARD = 8
+export const MAX_PLATFORMS = 16
+export const MAX_PLATFORM_INTERFACES = 8
+export const MAX_PLATFORM_PARAMS = 8
+export const MAX_INTERFACE_FIELDS = 6
+export const MAX_PLATFORM_HEADERS = 16
+export const AUTH_TYPES = ['none', 'bearer', 'header', 'query', 'basic']
+export const PARAM_TYPES = ['text', 'boolean', 'select']
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
 const REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const HEADER_PATTERN = /^[A-Za-z0-9-]{1,64}$/
-
 function fail(code, field, message) {
   return { ok: false, error: { code, field, message } }
 }
@@ -57,6 +66,15 @@ export function urlProblem(raw, allowHttp) {
   if (url.username !== '' || url.password !== '') return 'url must not embed credentials'
   if (url.hash !== '') return 'url must not carry a fragment'
   return undefined
+}
+
+function fieldValueProblem(field, value) {
+  if (field.type === 'boolean') return typeof value === 'boolean' ? undefined : 'value must be a boolean'
+  if (field.type === 'select') {
+    const options = Array.isArray(field.options) ? field.options : []
+    return options.includes(value) ? undefined : 'value must be one of the declared options'
+  }
+  return typeof value === 'string' ? undefined : 'value must be a string'
 }
 
 function validateOptions(display) {
@@ -107,15 +125,27 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
   if (typeof def.label !== 'string' || def.label.trim().length === 0 || def.label.trim().length > 40) {
     return fail('invalid-label', 'label', 'label must be 1-40 characters')
   }
+  if (def.refresh !== undefined) {
+    if (!isRecord(def.refresh)) return fail('invalid-refresh', 'refresh', 'refresh must be an object')
+    const interval = def.refresh.intervalSec
+    if (!Number.isInteger(interval) || interval < 30 || interval > 86_400) {
+      return fail('invalid-refresh', 'refresh.intervalSec', 'intervalSec must be an integer within 30..86400')
+    }
+  }
   const preset = presets.find(entry => entry.id === def.preset)
   if (preset === undefined) return fail('unknown-preset', 'preset', 'unknown preset')
   if (isCreate && existing.some(entry => entry.id === def.id)) {
     return fail('duplicate-id', 'id', 'id already exists')
   }
-  if (preset.id !== 'custom') {
-    if (typeof def.interface !== 'string' || !preset.interfaces.some(entry => entry.id === def.interface)) {
-      return fail('unknown-interface', 'interface', 'unknown interface for this preset')
-    }
+  const iface = preset.interfaces.find(entry => entry.id === def.interface)
+  if (iface === undefined) return fail('unknown-interface', 'interface', 'unknown interface for this platform')
+  if (def.fields !== undefined && !isRecord(def.fields)) return fail('invalid-fields', 'fields', 'fields must be an object')
+  const declared = new Map((iface.fields ?? []).map(field => [field.id, field]))
+  for (const [key, value] of Object.entries(def.fields ?? {})) {
+    const field = declared.get(key)
+    if (field === undefined) return fail('unknown-field', `fields.${key}`, 'field is not declared by this interface')
+    const problem = fieldValueProblem(field, value)
+    if (problem !== undefined) return fail('invalid-field', `fields.${key}`, problem)
   }
   if (def.format === null || typeof def.format !== 'object') return fail('invalid-format', 'format', 'format is required')
   if (!KINDS.includes(def.format.kind)) return fail('invalid-kind', 'format.kind', 'unknown data semantics')
@@ -162,35 +192,6 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
     if (def.extract.limit === undefined) return fail('invalid-extract', 'extract.limit', 'a ratio needs a limit path')
   }
 
-  if (preset.id === 'custom') {
-    if (def.request === null || typeof def.request !== 'object') {
-      return fail('invalid-request', 'request', 'custom metrics need a request')
-    }
-    const problem = urlProblem(def.request.url, allowHttp)
-    if (problem !== undefined) return fail('invalid-request', 'request.url', problem)
-    if (def.request.method !== undefined && !['GET', 'POST'].includes(def.request.method)) {
-      return fail('invalid-request', 'request.method', 'method must be GET or POST')
-    }
-    const auth = def.request.auth ?? { type: 'none' }
-    if (!['none', 'bearer', 'header', 'basic', 'query'].includes(auth.type)) {
-      return fail('invalid-request', 'request.auth.type', 'unknown auth type')
-    }
-    if (auth.type !== 'none' && (typeof auth.ref !== 'string' || !REF_PATTERN.test(auth.ref))) {
-      return fail('invalid-request', 'request.auth.ref', 'credential reference is malformed')
-    }
-    if (auth.type === 'header' && (typeof auth.name !== 'string' || !HEADER_PATTERN.test(auth.name))) {
-      return fail('invalid-request', 'request.auth.name', 'header name is malformed')
-    }
-    if (auth.type === 'query' && (typeof auth.name !== 'string' || !HEADER_PATTERN.test(auth.name))) {
-      return fail('invalid-request', 'request.auth.name', 'query parameter name is malformed')
-    }
-    if (def.request.body !== undefined && JSON.stringify(def.request.body).length > 8192) {
-      return fail('invalid-request', 'request.body', 'request body is too large')
-    }
-  } else if (def.fields !== undefined && !isRecord(def.fields)) {
-    return fail('invalid-fields', 'fields', 'fields must be an object')
-  }
-
   if (isCreate && existing.length >= MAX_DEFS) return fail('too-many-definitions', 'defs', 'definition limit reached')
   return { ok: true, def }
 }
@@ -198,7 +199,7 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
 /** @param {unknown} raw @returns {{ok: true, layout?: unknown}|{ok: false, error: object}} */
 export function validateLayout(raw) {
   if (!isRecord(raw)) return fail('invalid-layout', 'layout', 'layout must be an object')
-  if (raw.version !== 1) return fail('invalid-layout', 'layout.version', 'unsupported layout version')
+  if (raw.version !== 1 && raw.version !== 2) return fail('invalid-layout', 'layout.version', 'unsupported layout version')
   if (!isRecord(raw.zones)) return fail('invalid-layout', 'layout.zones', 'zones must be an object')
   for (const [zone, value] of Object.entries(raw.zones)) {
     if (!ZONES.includes(zone)) return fail('invalid-layout', `zones.${zone}`, 'unknown zone')
@@ -219,14 +220,35 @@ export function validateLayout(raw) {
     }
     ids.add(card.id)
     if (!ZONES.includes(card.zone)) return fail('invalid-layout', 'cards.zone', 'unknown zone')
-    if (!Array.isArray(card.metrics) || card.metrics.length < 1 || card.metrics.length > MAX_METRICS_PER_CARD) {
-      return fail('invalid-layout', 'cards.metrics', 'a card needs 1-4 metric ids')
-    }
-    if (card.metrics.some(id => typeof id !== 'string' || id.length === 0 || id.length > 64)) {
-      return fail('invalid-layout', 'cards.metrics', 'metric ids must be strings')
-    }
-    if (card.layout !== 'rows' && card.layout !== 'inline') {
-      return fail('invalid-layout', 'cards.layout', 'layout must be rows or inline')
+    if (!Array.isArray(card.rows)) {
+      if (!Array.isArray(card.metrics) || card.metrics.length < 1 || card.metrics.length > MAX_METRICS_PER_CARD) {
+        return fail('invalid-layout', 'cards.metrics', 'a card needs 1-4 metric ids or a rows array')
+      }
+      if (card.metrics.some(id => typeof id !== 'string' || id.length === 0 || id.length > 64)) {
+        return fail('invalid-layout', 'cards.metrics', 'metric ids must be strings')
+      }
+      if (card.layout !== 'rows' && card.layout !== 'inline') {
+        return fail('invalid-layout', 'cards.layout', 'layout must be rows or inline')
+      }
+    } else {
+      if (card.rows.length < 1 || card.rows.length > MAX_ROWS_PER_CARD) {
+        return fail('invalid-layout', 'cards.rows', 'a card needs 1-4 rows')
+      }
+      let total = 0
+      for (const row of card.rows) {
+        if (!isRecord(row)) return fail('invalid-layout', 'cards.rows', 'each row must be an object')
+        if (!Array.isArray(row.cells) || row.cells.length < 1 || row.cells.length > MAX_CELLS_PER_ROW) {
+          return fail('invalid-layout', 'cards.rows.cells', 'each row needs 1-4 cells')
+        }
+        for (const cell of row.cells) {
+          if (!isRecord(cell)) return fail('invalid-layout', 'cards.rows.cells', 'each cell must be an object')
+          if (typeof cell.metric !== 'string' || cell.metric.length === 0 || cell.metric.length > 64) {
+            return fail('invalid-layout', 'cards.rows.cells.metric', 'cells need a metadata id')
+          }
+        }
+        total += row.cells.length
+      }
+      if (total > MAX_CELLS_PER_CARD) return fail('invalid-layout', 'cards.rows', 'a card holds at most 8 cells')
     }
     if (card.label !== null && card.label !== undefined && (typeof card.label !== 'string' || card.label.length > 40)) {
       return fail('invalid-layout', 'cards.label', 'label must be null or at most 40 characters')
@@ -310,4 +332,131 @@ export function validateLayout(raw) {
     }
   }
   return { ok: true, layout: raw }
+}
+
+function validateInterfaceField(field) {
+  if (!isRecord(field)) return 'field must be an object'
+  if (typeof field.id !== 'string' || !REF_PATTERN.test(field.id)) return 'field id is malformed'
+  if (typeof field.label !== 'string' || field.label.trim().length === 0 || field.label.trim().length > 40) return 'field label must be 1-40 characters'
+  if (!PARAM_TYPES.includes(field.type)) return 'field type must be text, boolean or select'
+  if (field.type === 'select') {
+    if (!Array.isArray(field.options) || field.options.length === 0 || field.options.length > 10) return 'select fields need 1-10 options'
+    if (field.options.some(option => typeof option !== 'string')) return 'select options must be strings'
+  }
+  return undefined
+}
+
+/**
+ * Validate one user HTTP platform descriptor.
+ * @param {unknown} raw
+ * @param {{existing?: Array<{id: string}>, builtin?: string[], allowHttp?: boolean}} [options]
+ */
+export function validatePlatform(raw, { existing = [], builtin = [], allowHttp = false } = {}) {
+  if (!isRecord(raw)) return fail('invalid-platform', 'platform', 'platform must be an object')
+  const platform = raw
+  if (typeof platform.id !== 'string' || !ID_PATTERN.test(platform.id)) {
+    return fail('invalid-id', 'id', 'id must be 1-32 lowercase letters, digits or hyphens')
+  }
+  if (builtin.includes(platform.id)) return fail('reserved-id', 'id', 'id is reserved by a built-in platform')
+  if (existing.some(entry => entry.id === platform.id)) return fail('duplicate-id', 'id', 'platform id already exists')
+  if (typeof platform.label !== 'string' || platform.label.trim().length === 0 || platform.label.trim().length > 40) {
+    return fail('invalid-label', 'label', 'label must be 1-40 characters')
+  }
+  const urlIssue = urlProblem(platform.baseUrl, allowHttp)
+  if (urlIssue !== undefined) return fail('invalid-url', 'baseUrl', urlIssue)
+
+  const auth = platform.auth ?? { type: 'none' }
+  if (!isRecord(auth) || !AUTH_TYPES.includes(auth.type)) {
+    return fail('invalid-auth', 'auth.type', 'unknown authentication type')
+  }
+  if (auth.type !== 'none') {
+    if (typeof auth.secretRef !== 'string' || !REF_PATTERN.test(auth.secretRef)) {
+      return fail('invalid-auth', 'auth.secretRef', 'credential reference is malformed')
+    }
+    if (['header', 'query'].includes(auth.type) && (typeof auth.name !== 'string' || !HEADER_PATTERN.test(auth.name))) {
+      return fail('invalid-auth', 'auth.name', 'header or query parameter name is malformed')
+    }
+  }
+
+  if (platform.headers !== undefined) {
+    if (!isRecord(platform.headers) || Object.keys(platform.headers).length > MAX_PLATFORM_HEADERS) {
+      return fail('invalid-headers', 'headers', `headers must be an object with at most ${MAX_PLATFORM_HEADERS} entries`)
+    }
+    for (const [name, value] of Object.entries(platform.headers)) {
+      if (!HEADER_PATTERN.test(name)) return fail('invalid-headers', `headers.${name}`, 'header name is malformed')
+      if (typeof value !== 'string' || value.length > 256) return fail('invalid-headers', `headers.${name}`, 'header value must be a short string')
+    }
+  }
+
+  const params = platform.params ?? []
+  if (!Array.isArray(params) || params.length > MAX_PLATFORM_PARAMS) {
+    return fail('invalid-params', 'params', `params must be an array with at most ${MAX_PLATFORM_PARAMS} entries`)
+  }
+  const paramKeys = new Set()
+  for (const param of params) {
+    if (!isRecord(param)) return fail('invalid-params', 'params', 'each param must be an object')
+    if (typeof param.key !== 'string' || !REF_PATTERN.test(param.key) || paramKeys.has(param.key)) {
+      return fail('invalid-params', `params.${param.key}`, 'param key is malformed or duplicated')
+    }
+    paramKeys.add(param.key)
+    if (typeof param.label !== 'string' || param.label.trim().length === 0 || param.label.trim().length > 40) {
+      return fail('invalid-params', `params.${param.key}.label`, 'param label must be 1-40 characters')
+    }
+    if (!PARAM_TYPES.includes(param.type)) return fail('invalid-params', `params.${param.key}.type`, 'param type must be text, boolean or select')
+    if (param.value !== undefined) {
+      if (param.type === 'boolean' && typeof param.value !== 'boolean') return fail('invalid-params', `params.${param.key}.value`, 'boolean params need a boolean value')
+      if (param.type !== 'boolean' && typeof param.value !== 'string') return fail('invalid-params', `params.${param.key}.value`, 'params need a string value')
+      if (param.type === 'select' && (!Array.isArray(param.options) || !param.options.includes(param.value))) {
+        return fail('invalid-params', `params.${param.key}.value`, 'value must be one of the declared options')
+      }
+    }
+    if (param.type === 'select' && (!Array.isArray(param.options) || param.options.length === 0 || param.options.some(option => typeof option !== 'string'))) {
+      return fail('invalid-params', `params.${param.key}.options`, 'select params need string options')
+    }
+  }
+
+  if (!Array.isArray(platform.interfaces) || platform.interfaces.length > MAX_PLATFORM_INTERFACES) {
+    return fail('invalid-interfaces', 'interfaces', `interfaces must be an array with at most ${MAX_PLATFORM_INTERFACES} entries`)
+  }
+  const interfaceIds = new Set()
+  for (const iface of platform.interfaces) {
+    if (!isRecord(iface)) return fail('invalid-interfaces', 'interfaces', 'each interface must be an object')
+    if (typeof iface.id !== 'string' || !ID_PATTERN.test(iface.id) || interfaceIds.has(iface.id)) {
+      return fail('invalid-interfaces', `interfaces.${iface.id}`, 'interface id is malformed or duplicated')
+    }
+    interfaceIds.add(iface.id)
+    if (typeof iface.label !== 'string' || iface.label.trim().length === 0 || iface.label.trim().length > 40) {
+      return fail('invalid-interfaces', `interfaces.${iface.id}.label`, 'interface label must be 1-40 characters')
+    }
+    if (!['GET', 'POST'].includes(iface.method)) return fail('invalid-interfaces', `interfaces.${iface.id}.method`, 'method must be GET or POST')
+    if (typeof iface.path !== 'string' || !iface.path.startsWith('/') || iface.path.length > 256 || /\s/.test(iface.path)) {
+      return fail('invalid-interfaces', `interfaces.${iface.id}.path`, 'path must start with / and contain no spaces')
+    }
+    if (iface.query !== undefined) {
+      if (!isRecord(iface.query) || Object.keys(iface.query).length > 16) {
+        return fail('invalid-interfaces', `interfaces.${iface.id}.query`, 'query must be an object with at most 16 entries')
+      }
+      for (const [name, value] of Object.entries(iface.query)) {
+        if (!HEADER_PATTERN.test(name)) return fail('invalid-interfaces', `interfaces.${iface.id}.query.${name}`, 'query parameter name is malformed')
+        if (typeof value !== 'string' || value.length > 256) return fail('invalid-interfaces', `interfaces.${iface.id}.query.${name}`, 'query value must be a short string')
+      }
+    }
+    if (iface.body !== undefined && JSON.stringify(iface.body).length > 8192) {
+      return fail('invalid-interfaces', `interfaces.${iface.id}.body`, 'request body is too large')
+    }
+    const fields = iface.fields ?? []
+    if (!Array.isArray(fields) || fields.length > MAX_INTERFACE_FIELDS) {
+      return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, `fields must hold at most ${MAX_INTERFACE_FIELDS} entries`)
+    }
+    const fieldIds = new Set()
+    for (const field of fields) {
+      const problem = validateInterfaceField(field)
+      if (problem !== undefined) return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, problem)
+      if (fieldIds.has(field.id)) return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, 'field id is duplicated')
+      fieldIds.add(field.id)
+    }
+  }
+
+  if (existing.length >= MAX_PLATFORMS) return fail('too-many-platforms', 'platforms', 'platform limit reached')
+  return { ok: true, platform }
 }

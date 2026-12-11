@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Info card",
-    "description": "Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and custom HTTP metadata — into floating cards. Drag them anywhere, pin them to layout regions, and choose the metadata and colors each card shows.",
+    "description": "Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and your own HTTP platforms — into floating cards. Manage platform interfaces and credentials, build rows of cells, drag cards anywhere, pin them to layout regions, and choose the metadata and colors each card shows.",
     "detail": "docs/DETAIL.md"
   }
 }

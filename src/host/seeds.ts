@@ -59,9 +59,12 @@ export function seedCard() {
   return {
     id: 'card-default',
     zone: 'top-right',
-    layout: 'rows',
     label: null,
     hidden: false,
-    metrics: ['sys-clock', 'ds-balance', 'sys-ip'],
+    rows: [
+      { cells: [{ metric: 'sys-clock' }] },
+      { cells: [{ metric: 'ds-balance' }] },
+      { cells: [{ metric: 'sys-ip' }] },
+    ],
   }
 }

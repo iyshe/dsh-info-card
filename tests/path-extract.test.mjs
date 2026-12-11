@@ -22,7 +22,7 @@ test('getPath reports missing members', () => {
 })
 
 const percentDef = {
-  id: 'm1', label: '5h', preset: 'custom',
+  id: 'm1', label: '5h', preset: 'openrouter',
   format: { kind: 'percent' }, display: { type: 'bar', options: { decimals: 1 } },
   extract: { value: '$.used', limit: '$.limit', derive: 'ratio' },
 }
@@ -48,7 +48,7 @@ test('missing paths and zero limits are rejected', () => {
 
 test('sum derives across an array', () => {
   const def = {
-    id: 'm2', label: 'sum', preset: 'custom', format: { kind: 'tokens' }, display: { type: 'text' },
+    id: 'm2', label: 'sum', preset: 'openrouter', format: { kind: 'tokens' }, display: { type: 'text' },
     extract: { value: '$.items', derive: 'sum' },
   }
   const metric = finalizeMetric(def, extractFields(def, { items: [1, 2, 3] }), 1)
@@ -57,9 +57,9 @@ test('sum derives across an array', () => {
 })
 
 test('boolean, text and link kinds shape their payloads', () => {
-  const booleanDef = { id: 'b', label: 'v', preset: 'custom', format: { kind: 'boolean' }, display: { type: 'switch' }, extract: { value: '$.v' } }
+  const booleanDef = { id: 'b', label: 'v', preset: 'openrouter', format: { kind: 'boolean' }, display: { type: 'switch' }, extract: { value: '$.v' } }
   assert.equal(finalizeMetric(booleanDef, extractFields(booleanDef, { v: true }), 1).text, 'on')
-  const textDef = { id: 't', label: 'v', preset: 'custom', format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.v' } }
+  const textDef = { id: 't', label: 'v', preset: 'openrouter', format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.v' } }
   assert.equal(finalizeMetric(textDef, extractFields(textDef, { v: 'hello' }), 1).text, 'hello')
   const linkDef = { id: 'l', label: 'v', preset: 'volcengine', format: { kind: 'link' }, display: { type: 'link' }, link: { url: 'https://example.com/u' } }
   const link = finalizeMetric(linkDef, { link: 'https://example.com/u' }, 1)

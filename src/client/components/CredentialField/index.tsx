@@ -1,51 +1,88 @@
-/** Credential write/describe control used by the custom HTTP metric editor. */
+/** Credential write/describe control used by the platform editor; secrets never leave the Host. */
 import * as React from 'react';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function CredentialField({
-  ctx,
+  store,
   refName,
   t
 }) {
   const [info, setInfo] = useState(null);
   const [value, setValue] = useState('');
   const [error, setError] = useState(null);
-  const credentials = ctx.get?.('remote')?.credentials;
+  const [busy, setBusy] = useState(false);
+  const describe = async () => {
+    if (!refName) return;
+    try {
+      const result = await store.call('credential/describe', {
+        ref: refName
+      });
+      setInfo(result);
+    } catch (failure) {
+      setInfo({
+        available: false,
+        configured: false,
+        writable: false,
+        error: failure
+      });
+    }
+  };
   useEffect(() => {
     let live = true;
-    if (!credentials || !refName) {
+    if (!refName) {
       setInfo(null);
       return () => {
         live = false;
       };
     }
-    credentials.describe([refName]).then(result => {
+    store.call('credential/describe', {
+      ref: refName
+    }).then(result => {
       if (!live) return;
-      setInfo(result?.ok ? result.value?.[refName] ?? null : null);
+      setInfo(result);
     }, () => {
-      if (live) setInfo(null);
+      if (live) setInfo({
+        available: false,
+        configured: false,
+        writable: false
+      });
     });
     return () => {
       live = false;
     };
-  }, [credentials, refName]);
+  }, [store, refName]);
   if (!refName) return <div className={kit.hint}>{t('authRef')}</div>;
-  return <div className={kit.inline} style={{
-    gap: 6,
-    flexWrap: 'wrap'
-  }}><span className={kit.hint}>{info?.configured === true ? `${t('configured')}${info.masked ? ` ${info.masked}` : ''}` : t('notConfigured')}</span>{credentials ? <input className={css.input} type="password" value={value} placeholder={t('credentials')} style={{
-      width: 160
-    }} onChange={event => setValue(event.target.value)} /> : <span className={kit.hint}>credentials service unavailable</span>}{credentials ? <button type="button" className={kit.btn} onClick={async () => {
-      try {
-        const written = await credentials.set(refName, value);
-        if (written?.ok === false) throw new Error(written.error?.message ?? 'credential write failed');
-        setValue('');
-        const result = await credentials.describe([refName]);
-        setInfo(result?.ok ? result.value?.[refName] ?? null : null);
-        setError(null);
-      } catch (writeError) {
-        setError(writeError);
-      }
-    }}>{t('saveKey')}</button> : null}{error ? <span className={css.error}>{error.message ?? 'failed'}</span> : null}</div>;
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await store.call('credential/set', {
+        ref: refName,
+        value
+      });
+      setValue('');
+      await describe();
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await store.call('credential/unset', {
+        ref: refName
+      });
+      await describe();
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const configured = info?.configured === true;
+  return <div className={css.inline}><span className={kit.hint} data-tone={configured ? 'ok' : undefined}>{configured ? `${t('configured')}${info?.masked ? ` ${info.masked}` : ''}` : t('notConfigured')}</span>{info?.available === false ? <span className={kit.hint}>{t('credentialUnavailable')}</span> : <><input className={css.input} type="password" autoComplete="off" value={value} placeholder={t('credentials')} onChange={event => setValue(event.target.value)} disabled={busy} /><button type="button" className={kit.btn} onClick={save} disabled={busy || value.trim() === ''}>{t('saveKey')}</button>{configured ? <button type="button" className={kit.btn} onClick={clear} disabled={busy}>{t('clearKey')}</button> : null}</>}{error === null ? null : <span className={css.error}>{error.message ?? t('saveFailed')}</span>}</div>;
 }

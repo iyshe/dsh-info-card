@@ -23,6 +23,9 @@ function stubReact() {
   const context = { Provider: ({ children }) => children, Consumer: () => null }
   const stub = {
     createElement,
+    jsx: (type, props, key) => ({ type, props, key }),
+    jsxs: (type, props, key) => ({ type, props, key }),
+    jsxDEV: (type, props, key) => ({ type, props, key }),
     Component,
     PureComponent,
     Fragment: 'fragment',

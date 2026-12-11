@@ -1,4 +1,4 @@
-/** Metric value renderer and one label/value row. */
+/** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
 import { countdown, remainingText, toneFor } from '../../app/format.ts';
 import css from './index.module.css';
@@ -71,20 +71,31 @@ export function MetricValue({
   }
   return <span className={kit.inline}><span className={kit.value}>{metric.text ?? ''}</span>{staleDot}</span>;
 }
-export function metricPrefix(metric, index, card, metricsLength) {
-  if (card?.label && metricsLength === 1) return card.label;
-  if (metric === undefined) return '';
-  return metric.label ?? '';
-}
-export function MetricRow({
+
+/** One cell: the label sits left, the readout right, even when a row shares several cells. */
+export function MetricCell({
   metric,
-  card,
-  inline,
-  index,
-  metricsLength,
+  prefix,
   t,
-  now
-}) {
-  const prefix = metricPrefix(metric, index, card, metricsLength);
-  return <span className={inline ? kit.inline : kit.row}>{inline && index > 0 ? <span className={kit.sep}>·</span> : null}{prefix === '' && !inline ? null : <span className={kit.label}>{prefix}</span>}<MetricValue metric={metric} inline={inline} t={t} now={now} card={card} /></span>;
+  now,
+  card
+}: any) {
+  return <span className={kit.cell}><span className={kit.label} title={prefix}>{prefix}</span><MetricValue metric={metric} inline={false} t={t} now={now} card={card} /></span>;
+}
+
+/** One row of cells; cells in the same row share the available width equally. */
+export function CellRow({
+  cells,
+  metrics,
+  card,
+  t,
+  now,
+  rowIndex = 0,
+  prefixOf
+}: any) {
+  return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
+    const metric = metrics[index];
+    const prefix = prefixOf?.(cell, index) ?? metric?.label ?? cell.metric;
+    return <MetricCell key={`${rowIndex}:${index}`} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
+  })}</span>;
 }

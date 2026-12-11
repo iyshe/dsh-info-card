@@ -10,6 +10,7 @@ export function createLinkPreset({ id, label, interfaceId, interfaceLabel, usage
     id,
     label,
     status,
+    builtin: true,
     interfaces: [{ id: interfaceId, label: interfaceLabel, capability, status, fields: [] }],
     sourceKey: def => `${sourceKeyPrefix}:${def.link?.url ?? ''}`,
     async read(defs) {

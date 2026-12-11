@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { CardPopover } from '../CardPopover/index.tsx';
+import { metricIdsOf } from '../../app/cards.ts';
 import { Stack } from '../Stack/index.tsx';
 export function DockEntry({
   ctx,
@@ -32,5 +33,5 @@ export function DockEntry({
       cardId,
       rect,
       trigger
-    })} />{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => state.snapshot?.metrics?.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={Date.now()} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
+    })} />{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={metricIdsOf(popoverCard).map(id => state.snapshot?.metrics?.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={Date.now()} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
 }

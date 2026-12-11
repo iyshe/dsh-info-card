@@ -50,7 +50,7 @@ export function CardPopover({
   }, [onClose]);
   const title = card.label ?? metrics[0]?.label ?? t('details');
   const nav = store.navigation;
-  return <div ref={ref} className={css.pop} role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className={css.prow} key={card.metrics[index] ?? index}><span className={kit.label}>{metric?.label ?? t('invalidMetric')}</span><span style={{
+  return <div ref={ref} className={css.pop} role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className={css.prow} key={metric?.id ?? index}><span className={kit.label}>{metric?.label ?? t('invalidMetric')}</span><span style={{
         textAlign: 'right'
       }}>{metric === undefined ? t('invalidMetric') : metric.status === 'unconfigured' ? t('unconfigured') : metric.status === 'error' ? t('unavailable') : metric.status === 'link' ? <a className={kit.link} href={metric.link?.url} target="_blank" rel="noopener noreferrer">{`${t('usage')} ↗`}</a> : metric.text ?? ''}{metric?.fetchedAt ? <div className={kit.hint}>{`${t('updated')} ${relative(t, metric.fetchedAt, now)}`}</div> : null}{metric?.resetsAt !== undefined ? <div className={kit.hint}>{countdown(metric.resetsAt, now, t) ?? ''}</div> : null}</span></div>)}<div className={css.actions}><button type="button" className={kit.btn} onClick={() => {
         void store.loadSnapshot('refresh', {

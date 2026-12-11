@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useMemo, useRef } from 'react';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { metricIdsOf } from '../../app/cards.ts';
 import { useStore } from '../../app/hooks.ts';
 import { CardView } from '../CardView/index.tsx';
 import { useFlip } from '../Flip/index.tsx';
@@ -58,7 +59,7 @@ export function Stack({
     });
     store.announce(`${t('sortedTo')} ${to + 1}`);
   };
-  const metricsOf = card => card.metrics.map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
+  const metricsOf = card => metricIdsOf(card).map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
   const boxOf = card => resolveCardBox(card, preset, {
     single: ordered.length === 1
   });

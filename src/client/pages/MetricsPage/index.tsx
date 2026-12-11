@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { statusLabel } from '../../app/i18n.ts';
 import { attentionDefs, isRowActivation, statusTone } from '../../app/format.ts';
+import { metricIdsOf } from '../../app/cards.ts';
 import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { MetaModal } from '../../components/MetaModal/index.tsx';
 import css from './index.module.css';
@@ -27,7 +28,7 @@ export function MetricsPage({
   const snapshot = state.snapshot;
   const metrics = snapshot?.metrics ?? [];
   const statusOf = id => metrics.find(metric => metric.id === id)?.status;
-  const cardsWithMetric = id => (layout?.cards ?? []).filter(card => card.metrics.includes(id)).length;
+  const cardsWithMetric = id => (layout?.cards ?? []).filter(card => metricIdsOf(card).includes(id)).length;
   const visible = useMemo(() => attentionOnly ? attentionDefs(defs, snapshot) : defs, [attentionOnly, defs, snapshot]);
   const openCreate = () => {
     onError(null);

@@ -47,9 +47,13 @@ registerHooks({
 })
 
 const { makeT } = await import('../src/client/app/i18n.ts')
-const { MetricValue, MetricRow } = await import('../src/client/components/Metric/index.tsx')
+const { MetricValue, MetricCell, CellRow } = await import('../src/client/components/Metric/index.tsx')
 const { CardView, CardMenu } = await import('../src/client/components/CardView/index.tsx')
 const { CardModal } = await import('../src/client/components/CardModal/index.tsx')
+const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
+const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
+const { InterfaceModal } = await import('../src/client/components/InterfaceModal/index.tsx')
+const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
 const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStrip/index.tsx')
@@ -58,6 +62,7 @@ const { InfoPanel, CardEditorHost } = await import('../src/client/components/Inf
 const { DockEntry } = await import('../src/client/components/DockEntry/index.tsx')
 const { MetricsPage } = await import('../src/client/pages/MetricsPage/index.tsx')
 const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
+const { PlatformsPage } = await import('../src/client/pages/PlatformsPage/index.tsx')
 const { SettingsPage } = await import('../src/client/pages/SettingsPage/index.tsx')
 const { BuilderSection } = await import('../src/client/pages/BuilderPage/index.tsx')
 const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
@@ -95,6 +100,18 @@ function collect(tree, predicate) {
   return found
 }
 
+/** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell])
+function expandLayout(node, depth = 0) {
+  if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
+  if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
+  if (typeof node !== 'object') return node
+  if (depth < 10 && LAYOUT.has(node.type)) return expandLayout(node.type(node.props), depth + 1)
+  const props = { ...node.props }
+  if (props.children !== undefined) props.children = expandLayout(props.children, depth)
+  return { ...node, props }
+}
+
 const t = makeT('en')
 const now = Date.now()
 
@@ -111,7 +128,7 @@ const metric = {
   display: { type: 'text' }, format: { kind: 'text' }, fetchedAt: now,
 }
 const card = {
-  id: 'c1', zone: 'top-right', metrics: ['m1'], layout: 'rows', label: 'Card',
+  id: 'c1', zone: 'top-right', rows: [{ cells: [{ metric: 'm1' }] }], label: 'Card',
   width: { unit: 'auto', value: 240 }, align: { horizontal: 'left', vertical: 'top' },
   colors: { background: '#112233', text: '#ffffff' }, hidden: false,
   anchor: { kind: 'floating', zone: 'top-right' },
@@ -122,7 +139,11 @@ const definitions = {
     id: 'deepseek', label: { en: 'DeepSeek', zh: 'DeepSeek' }, status: 'ready',
     interfaces: [{ id: 'account-balance', label: { en: 'Balance', zh: '余额' }, capability: 'balance', status: 'ready', fields: [] }],
   }],
-  settings: { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: false },
+  platforms: [{
+    id: 'deepseek', label: { en: 'DeepSeek', zh: 'DeepSeek' }, status: 'signed-in', builtin: true,
+    interfaces: [{ id: 'account-balance', label: { en: 'Balance', zh: '余额' }, capability: 'balance', status: 'ready', fields: [{ id: 'includeBonus', label: { en: 'Bonus', zh: '赠送' }, type: 'boolean' }] }],
+  }],
+  settings: { timeoutMs: 8000, allowHttp: false },
   secretRefs: [],
   dataDir: { path: '/tmp/info-card', source: 'test' },
   corrupt: { metrics: null, layout: null },
@@ -145,6 +166,7 @@ const store = {
   announce: () => {},
   setSlotLive: () => {},
   beginDrag: () => {},
+  refresh: () => {},
   shouldIgnoreClick: () => false,
   locale: () => 'en',
   navigation: {},
@@ -156,6 +178,7 @@ test('every page function executes its render body without throwing', () => {
   const pages = [
     BuilderSection({ ctx, store }),
     PanelPage({ ctx, store }),
+    PlatformsPage({ ctx, store, definitions, state, t, active: 'zh', intent: null, onIntentHandled: noop, onError: noop }),
     MetricsPage({ ctx, store, definitions, state, active: 'zh', t, intent: null, onIntentHandled: noop, error: null, onError: noop }),
     CardsPage({ store, definitions, state, t, intent: null, onIntentHandled: noop, onNavigate: noop }),
     SettingsPage({ store, definitions, state, t, setFormError: noop }),
@@ -166,7 +189,8 @@ test('every page function executes its render body without throwing', () => {
 test('every card runtime component executes without throwing', () => {
   const trees = [
     MetricValue({ metric, inline: false, t, now, card }),
-    MetricRow({ metric, card, inline: false, index: 0, metricsLength: 1, t, now }),
+    MetricCell({ metric, multi: false, prefix: 'Metric', t, now, card }),
+    CellRow({ cells: [{ metric: 'm1' }], metrics: [metric], card, t, now, rowIndex: 0 }),
     CardView({
       card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
       onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
@@ -223,8 +247,15 @@ test('the page head carries one title and one tab-specific primary action', () =
     assert.ok(metricLabels.includes('+ New metadata item'), 'metadata primary action')
     assert.ok(!metricLabels.includes('+ New card'), 'cards action stays on the cards tab')
     const tabs = collect(metricsTree, element => element.type === SegmentedTabs)[0].props.tabs
-    assert.deepEqual(tabs.map(tab => tab.key), ['metrics', 'cards', 'general'])
-    assert.deepEqual(tabs.map(tab => tab.count), [1, 1, undefined])
+    assert.deepEqual(tabs.map(tab => tab.key), ['platforms', 'metrics', 'cards', 'general'])
+    assert.deepEqual(tabs.map(tab => tab.count), [1, 1, 1, undefined])
+
+    state.tab = 'platforms'
+    const platformLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    assert.ok(platformLabels.includes('+ New platform'), 'platforms primary action')
+    assert.ok(!platformLabels.includes('+ New metadata item'))
+
+    state.tab = 'metrics'
 
     state.tab = 'cards'
     const cardLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
@@ -237,6 +268,76 @@ test('the page head carries one title and one tab-specific primary action', () =
   } finally {
     state.tab = previous
   }
+})
+
+test('the page head offers a forced refresh', () => {
+  const calls = []
+  const refreshStore = { ...store, refresh: force => calls.push(force) }
+  const tree = BuilderSection({ ctx, store: refreshStore })
+  const button = collect(tree, element => element.type === 'button' && texts(element).join('') === 'Refresh')[0]
+  assert.ok(button, 'refresh action exists')
+  button.props.onClick()
+  assert.deepEqual(calls, [true], 'the action asks for a forced refresh')
+})
+
+test('the metadata editor owns the refresh interval and renders interface fields', () => {
+  const normal = MetaModal({
+    ctx, store, t, active: 'en', definitions, def: definitions.defs[0], onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const normalText = texts(expandLayout(normal)).join(' ')
+  assert.match(normalText, /Refresh interval \(s\)/)
+  assert.match(normalText, /Bonus/, 'declared interface fields render')
+  const live = MetaModal({
+    ctx, store, t, active: 'en', definitions,
+    def: { ...definitions.defs[0], format: { kind: 'text', live: 'time' } },
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.doesNotMatch(texts(expandLayout(live)).join(' '), /Refresh interval/)
+  const missing = MetaModal({
+    ctx, store, t, active: 'en', definitions,
+    def: { ...definitions.defs[0], preset: 'gone' },
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.match(texts(expandLayout(missing)).join(' '), /Platform is missing/)
+})
+
+test('the platform editor shows connection, authentication and parameters', () => {
+  const created = PlatformModal({
+    ctx, store, t, active: 'en', definitions, platform: null, readOnly: false, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const createdModal = collect(created, element => typeof element.props?.title === 'string')[0]
+  assert.match(createdModal.props.title, /New platform/)
+  assert.equal(createdModal.props.className, DIALOG_CLASS, 'the modal root carries the bounded dialog class')
+  const createdText = texts(expandLayout(created)).join(' ')
+  assert.match(createdText, /Base URL/)
+  assert.match(createdText, /Authentication/)
+  assert.match(createdText, /Platform parameters/)
+  assert.doesNotMatch(createdText, /Add interface/, 'interfaces moved to their own dialog')
+
+  const builtin = PlatformModal({
+    ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: true, onClose: noop, onSaved: noop, onError: noop,
+  })
+  assert.match(texts(expandLayout(builtin)).join(' '), /Built-in platforms are read-only/)
+})
+
+test('the interface dialog lists and edits a platform interface', () => {
+  const builtin = InterfaceModal({
+    store, t, active: 'en', platform: definitions.platforms[0], onClose: noop, onError: noop,
+  })
+  const title = collect(builtin, element => typeof element.props?.title === 'string')[0].props.title
+  assert.match(title, /Interfaces/)
+  const listText = texts(expandLayout(builtin)).join(' ')
+  assert.match(listText, /Balance/)
+  assert.match(listText, /GET \//)
+  assert.match(listText, /\+ Add interface/)
+
+  const empty = InterfaceModal({
+    store, t, active: 'en', platform: { ...definitions.platforms[0], interfaces: [] }, onClose: noop, onError: noop,
+  })
+  const emptyText = texts(expandLayout(empty)).join(' ')
+  assert.match(emptyText, /Path/)
+  assert.match(emptyText, /Interface fields/)
+  assert.match(emptyText, /\+ Add field/)
 })
 
 test('the segmented tabs expose roles, counts and arrow-key order', () => {
@@ -321,18 +422,43 @@ test('an empty metadata library offers the create action', () => {
   assert.equal(collect(page, element => element.type === 'button' && texts(element).join('') === '+ New metadata item').length, 1)
 })
 
-test('card tiles summarise size and placement in one line and keep actions for hover', () => {
+test('the platforms page lists built-ins read-only and offers the create action', () => {
+  const page = PlatformsPage({ ctx, store, definitions, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
+  const rows = collect(page, element => element.type === 'li')
+  assert.equal(rows.length, 1)
+  const rowText = texts(rows[0]).join(' ')
+  assert.match(rowText, /DeepSeek/)
+  assert.match(rowText, /Built-in/)
+  assert.match(rowText, /1 interfaces/)
+  assert.match(rowText, /Signed in/)
+  assert.equal(collect(rows[0], element => element.type === RowMenu).length, 0, 'built-in rows have no actions')
+
+  const empty = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
+  assert.match(texts(empty).join(' '), /No platforms yet/)
+  assert.equal(collect(empty, element => element.type === 'button' && texts(element).join('') === '+ New platform').length, 1)
+})
+
+test('a user platform row offers edit and remove', () => {
+  const user = { ...definitions.platforms[0], id: 'openrouter', label: { en: 'OpenRouter', zh: 'OpenRouter' }, builtin: false, status: 'ready' }
+  const page = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [user] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
+  const row = collect(page, element => element.type === 'li')[0]
+  assert.equal(collect(row, element => element.type === RowMenu).length, 1)
+})
+
+test('card tiles show only the live card and its always-visible actions', () => {
   const page = CardsPage({ store, definitions, state, t, intent: null, onIntentHandled: noop, onNavigate: noop })
   const tiles = collect(page, element => element.type === CardTile)
   assert.equal(tiles.length, 1)
   const tile = CardTile(tiles[0].props)
-  assert.match(texts(tile).join(' '), /1 items · Auto × Auto · Top right/)
-  assert.equal(collect(tile, element => element.props?.['data-actions'] === 'hover').length, 1)
+  assert.equal(collect(tile, element => element.type?.name === 'LivePreview').length, 1, 'the preview is the tile content')
+  assert.equal(collect(tile, element => element.props?.['data-actions'] === 'hover').length, 0, 'actions are not hover-gated')
   assert.equal(collect(tile, element => element.type === 'button').length, 2, 'edit and remove')
+  assert.doesNotMatch(texts(tile).join(' '), /items · /, 'no size/placement summary')
 })
 
 test('slot strips read the placement preset and keep explicit heights', () => {
-  const four = { ...card, id: 'c4', metrics: ['m1', 'm1', 'm1', 'm1'], width: { unit: '%', value: 100 }, height: { unit: 'px', value: 110 } }
+  const fourRows = [{ cells: [{ metric: 'm1' }] }, { cells: [{ metric: 'm1' }] }, { cells: [{ metric: 'm1' }] }, { cells: [{ metric: 'm1' }] }]
+  const four = { ...card, id: 'c4', rows: fourRows, width: { unit: '%', value: 100 }, height: { unit: 'px', value: 110 } }
   const sidebarTree = SlotStrip({ slot: 'sidebar.footer.action', cards: [four], layout, store, t, now, wide: true, onOpen: noop })
   const sidebarStrip = collect(sidebarTree, element => element.props?.className === 'slotstrip')[0]
   assert.equal(sidebarStrip.props['data-axis'], 'column')
@@ -341,16 +467,13 @@ test('slot strips read the placement preset and keep explicit heights', () => {
   assert.equal(fixedCard.props['data-explicit-height'], 'true')
   assert.equal(fixedCard.props.style.height, '110px')
   assert.equal(fixedCard.props.style.width, '100%')
-  assert.equal(fixedCard.props['data-shape'], 'rows')
-  assert.equal(fixedCard.props['data-compact'], undefined)
 
-  const autoFour = { ...card, id: 'c5', metrics: ['m1', 'm1', 'm1', 'm1'], width: { unit: 'auto' }, height: { unit: 'auto' } }
+  const autoFour = { ...card, id: 'c5', rows: fourRows, width: { unit: 'auto' }, height: { unit: 'auto' } }
   const autoTree = SlotStrip({ slot: 'sidebar.footer.action', cards: [autoFour], layout, store, t, now, wide: true, onOpen: noop })
   const autoElement = collect(autoTree, element => element.type === CardView)[0]
   const autoCard = autoElement.type(autoElement.props)
   assert.equal(autoCard.props.style.width, '100%')
   assert.equal(autoCard.props.style.height, undefined)
-  assert.equal(autoCard.props['data-shape'], 'rows')
 
   const bottomTree = SlotStrip({ slot: 'shell.bottom', cards: [autoFour], layout, store, t, now, wide: true, onOpen: noop })
   const bottomStrip = collect(bottomTree, element => element.props?.className === 'slotstrip')[0]
@@ -363,15 +486,55 @@ test('slot strips read the placement preset and keep explicit heights', () => {
 test('previews resolve percentages and fills against the reference width', () => {
   const half = CardPreview({ card: { ...card, width: { unit: '%', value: 50 } }, metrics: [metric], preset: PLACEMENT_PRESETS['sidebar.footer.action'], referenceWidth: 360 })
   assert.equal(half.props.style.width, '180px')
-  assert.equal(half.props['data-shape'], 'pill')
+  assert.equal(collect(expandLayout(half), element => element.props?.className === 'rowgrid').length, 1)
 
-  const four = { ...card, metrics: ['m1', 'm1', 'm1', 'm1'] }
+  const four = { ...card, rows: [{ cells: [{ metric: 'm1' }, { metric: 'm1' }, { metric: 'm1' }, { metric: 'm1' }] }] }
   const fill = CardPreview({ card: four, metrics: [metric], preset: PLACEMENT_PRESETS['sidebar.footer.action'], referenceWidth: 360 })
   assert.equal(fill.props.style.width, '360px')
-  assert.equal(fill.props['data-shape'], 'rows')
+  assert.equal(collect(expandLayout(fill), element => element.props?.className === 'cell').length, 4)
 
   const px = CardPreview({ card: { ...card, width: { unit: 'px', value: 320 } }, metrics: [metric], preset: PLACEMENT_PRESETS['shell.bottom'], referenceWidth: 360 })
   assert.equal(px.props.style.width, '320px')
+})
+
+test('cards render rows of equal-width cells', () => {
+  const mixed = {
+    ...card,
+    rows: [
+      { cells: [{ metric: 'm1' }, { metric: 'm2' }] },
+      { cells: [{ metric: 'm1' }] },
+    ],
+  }
+  const second = { ...metric, id: 'm2', label: 'Second', text: '7' }
+  const tree = CardView({
+    card: mixed, metrics: [metric, second, metric], box: resolveCardBox(mixed, PLACEMENT_PRESETS['top-right']),
+    store, t, now, index: 0, count: 1, onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  const rows = collect(tree, element => element.type === CellRow)
+  assert.equal(rows.length, 2)
+  const first = CellRow(rows[0].props)
+  const secondRow = CellRow(rows[1].props)
+  assert.equal(first.props['data-cells'], 2, 'two cells share the first row')
+  assert.equal(secondRow.props['data-cells'], 1, 'the single cell fills the second row')
+  assert.equal(collect(first, element => element.type === MetricCell).length, 2, 'multi-cell rows use the cell primitive')
+})
+
+test('the card editor offers rows, cells and the incomplete hint', () => {
+  const filled = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const filledText = texts(expandLayout(filled)).join(' ')
+  assert.match(filledText, /Content/)
+  assert.match(filledText, /\+ Add row/)
+  assert.match(filledText, /\+ Add cell/)
+  const empty = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card: null, onClose: noop, onSaved: noop, onError: noop,
+  })
+  assert.match(texts(expandLayout(empty)).join(' '), /Some cells have no metadata/)
+  const modal = collect(empty, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+  const footer = expandLayout(modal.props.footer)
+  const save = collect(footer, element => element.props?.disabled === true && texts(element).join('') === 'Save')
+  assert.equal(save.length, 1, 'saving an incomplete card is disabled')
 })
 
 test('an empty card grid offers the create action', () => {
