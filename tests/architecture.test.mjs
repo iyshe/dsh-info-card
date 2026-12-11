@@ -45,6 +45,100 @@ function resolveRelative(file, specifier) {
   return parts.join('/')
 }
 
+/** Style modules shared by several folders; every other module must sit next to its importer. */
+const SHARED_STYLE_MODULES = new Set([
+  'src/client/components/CardKit/kit.module.css',
+  'src/client/components/PageParts/index.module.css',
+])
+
+/** Read the value of a `className=` attribute: a quoted string or a brace expression. */
+function classNameValueAt(text, index) {
+  let i = index
+  while (i < text.length && /\s/.test(text[i])) i++
+  const opener = text[i]
+  if (opener === '"' || opener === "'") {
+    const end = text.indexOf(opener, i + 1)
+    return end < 0 ? undefined : text.slice(i + 1, end)
+  }
+  if (opener !== '{') return undefined
+  let depth = 0
+  for (let j = i; j < text.length; j++) {
+    if (text[j] === '{') depth++
+    else if (text[j] === '}') {
+      depth--
+      if (depth === 0) return text.slice(i + 1, j)
+    }
+  }
+  return undefined
+}
+
+/** @returns {string[]} className attributes that still hardcode a plugin class name */
+export function classNameViolationsFor(entries) {
+  const violations = []
+  for (const { path, text } of entries) {
+    if (!/\.(tsx?|jsx?)$/.test(path)) continue
+    for (const match of text.matchAll(/className=/g)) {
+      const value = classNameValueAt(text, match.index + match[0].length)
+      if (value?.includes('dsh-ip-')) violations.push(`${path} hardcodes a plugin class in className`)
+    }
+    const selectorPattern = /(?:closest\??\.?|querySelector(?:All)?|matches)\(\s*['"`]([^'"`]*dsh-ip-[^'"`]*)|classList\.(?:add|remove|toggle|contains)\(\s*['"`]([^'"`]*dsh-ip-[^'"`]*)/g
+    for (const match of text.matchAll(selectorPattern)) {
+      const selector = match[1] ?? match[2] ?? ''
+      if (selector.includes('dsh-ip-arco')) continue
+      violations.push(`${path} hardcodes a plugin class in a DOM selector`)
+    }
+  }
+  return violations
+}
+
+/** @returns {string[]} global stylesheet rules that are not public tokens */
+export function globalStyleViolationsFor(entries) {
+  const violations = []
+  for (const { path, text } of entries) {
+    if (!path.endsWith('/app/global.css')) continue
+    const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '')
+    if (/@(?:media|supports|import)/.test(stripped)) violations.push(`${path} carries an at-rule`)
+    const blocks = [...stripped.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    if (blocks.length === 0) violations.push(`${path} declares no public token`)
+    for (const [, selector, body] of blocks) {
+      if (selector.trim() !== ':root') violations.push(`${path} has a non-token selector: ${selector.trim()}`)
+      for (const declaration of body.split(';').map(item => item.trim()).filter(Boolean)) {
+        if (!declaration.startsWith('--')) violations.push(`${path} has a non-token declaration: ${declaration}`)
+      }
+    }
+  }
+  return violations
+}
+
+/** @returns {string[]} style modules that are missing, orphaned or owned from another folder */
+export function modulePlacementViolationsFor(entries) {
+  const violations = []
+  const importers = new Map()
+  for (const { path, text } of entries) {
+    for (const specifier of importsOf(text)) {
+      if (!specifier.endsWith('.module.css')) continue
+      const target = resolveRelative(path, specifier)
+      if (!importers.has(target)) importers.set(target, new Set())
+      importers.get(target).add(path)
+    }
+  }
+  for (const { path } of entries) {
+    if (!path.endsWith('.module.css')) continue
+    const owners = importers.get(path)
+    if (owners === undefined || owners.size === 0) {
+      violations.push(`${path} is not imported by any module`)
+      continue
+    }
+    for (const owner of owners) {
+      const sameFolder = path.slice(0, path.lastIndexOf('/')) === owner.slice(0, owner.lastIndexOf('/'))
+      if (!sameFolder && !SHARED_STYLE_MODULES.has(path)) {
+        violations.push(`${path} is imported from ${owner} (module must sit next to its code)`)
+      }
+    }
+  }
+  return violations
+}
+
 /** @returns {string[]} human-readable architecture violations */
 export function violationsFor(entries) {
   const paths = new Set(entries.map(entry => entry.path))
@@ -117,4 +211,55 @@ test('the checker catches pure-module React/DOM use and adapter coupling', () =>
 test('the checker catches an unresolved relative import', () => {
   const entries = [{ path: 'src/client/pages/PanelPage/index.tsx', text: "import { Nope } from './Nope.ts'" }]
   assert.match(violationsFor(entries).join('\n'), /missing module/)
+})
+
+test('the global stylesheet only declares public tokens', () => {
+  assert.deepEqual(globalStyleViolationsFor(realTree()), [])
+})
+
+test('component styles live in modules next to the code that imports them', () => {
+  assert.deepEqual(modulePlacementViolationsFor(realTree()), [])
+})
+
+test('no JSX hardcodes a plugin class name', () => {
+  assert.deepEqual(classNameViolationsFor(realTree()), [])
+})
+
+test('the style guards catch a stray global rule, literal class and misplaced module', () => {
+  const globalEntry = {
+    path: 'src/client/app/global.css',
+    text: ':root { --dsh-ip-chip-min-height: 28px; }\n.dsh-ip-card { color: red; }\n@media (max-width: 640px) { :root { --x: 1px; } }',
+  }
+  assert.match(globalStyleViolationsFor([globalEntry]).join('\n'), /non-token selector/)
+  assert.match(globalStyleViolationsFor([globalEntry]).join('\n'), /at-rule/)
+  assert.match(globalStyleViolationsFor([{ path: 'src/client/app/global.css', text: ':root { color: red; }' }]).join('\n'), /non-token declaration/)
+
+  const jsxEntry = {
+    path: 'src/client/components/CardView/index.tsx',
+    text: '<div className="dsh-ip-card" />',
+  }
+  assert.match(classNameViolationsFor([jsxEntry]).join('\n'), /hardcodes a plugin class/)
+  const expressionEntry = {
+    path: 'src/client/components/CardView/index.tsx',
+    text: '<div className={`dsh-ip-card ${extra}`} />',
+  }
+  assert.match(classNameViolationsFor([expressionEntry]).join('\n'), /hardcodes a plugin class/)
+  const selectorEntry = {
+    path: 'src/client/components/CardView/index.tsx',
+    text: "if (event.target.closest?.('.dsh-ip-handle')) return\ncardElement?.classList.add('dsh-ip-card-source')",
+  }
+  assert.match(classNameViolationsFor([selectorEntry]).join('\n'), /DOM selector/)
+  const arcoEntry = {
+    path: 'src/client/components/PageParts/index.tsx',
+    text: "if (target?.closest?.('.dsh-ip-arco')) return",
+  }
+  assert.deepEqual(classNameViolationsFor([arcoEntry]), [])
+
+  const placement = modulePlacementViolationsFor([
+    { path: 'src/client/pages/PanelPage/index.tsx', text: "import css from '../../components/CardView/index.module.css'" },
+    { path: 'src/client/components/CardView/index.module.css', text: '.card{color:red}' },
+    { path: 'src/client/components/Metric/index.module.css', text: '.bar{color:red}' },
+  ])
+  assert.match(placement.join('\n'), /module must sit next to its code/)
+  assert.match(placement.join('\n'), /is not imported by any module/)
 })

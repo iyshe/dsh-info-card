@@ -5,6 +5,8 @@ import { statusLabel } from '../../app/i18n.ts';
 import { attentionDefs, isRowActivation, statusTone } from '../../app/format.ts';
 import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { MetaModal } from '../../components/MetaModal/index.tsx';
+import css from './index.module.css';
+import chrome from '../../components/PageParts/index.module.css';
 export function MetricsPage({
   ctx,
   store,
@@ -57,15 +59,15 @@ export function MetricsPage({
       onIntentHandled();
     }
   }, [intent]);
-  return <section className="dsh-ip-pg-pane">{visible.length === 0 ? <div className="dsh-ip-pg-empty"><p className="dsh-ip-pg-emptytext">{attentionOnly ? t('noAttention') : t('noMetrics')}</p>{attentionOnly ? <button type="button" className="dsh-ip-pg-action" data-variant="ghost" onClick={onShowAll}>{t('showAll')}</button> : <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={openCreate}>{`+ ${t('newMetric')}`}</button>}</div> : <ul className="dsh-ip-pg-rows">{visible.map(def => {
+  return <section className={chrome.pane}>{visible.length === 0 ? <div className={chrome.empty}><p className={chrome.emptytext}>{attentionOnly ? t('noAttention') : t('noMetrics')}</p>{attentionOnly ? <button type="button" className={chrome.action} data-variant="ghost" onClick={onShowAll}>{t('showAll')}</button> : <button type="button" className={chrome.action} data-variant="primary" onClick={openCreate}>{`+ ${t('newMetric')}`}</button>}</div> : <ul className={css.rows}>{visible.map(def => {
     const tone = statusTone(statusOf(def.id));
     const meta = `${def.preset}${def.interface ? ` · ${def.interface}` : ''}`;
-    return <li key={def.id} className="dsh-ip-pg-row"><div role="button" tabIndex={0} className="dsh-ip-pg-rowbtn" aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
+    return <li key={def.id} className={css.row}><div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
       if (isRowActivation(event.key)) {
         event.preventDefault();
         openEdit(def);
       }
-    }}><StateDot tone={tone} /><span className="dsh-ip-pg-rowmain"><span className="dsh-ip-pg-rowtitle">{def.label}</span><span className="dsh-ip-pg-rowmeta">{meta}</span></span><span className="dsh-ip-pg-rowstate" data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className="dsh-ip-pg-rowrefs">{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></div><div className="dsh-ip-pg-rowactions"><RowMenu label={t('rowActions')} t={t} items={[{
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{def.label}</span><span className={css.rowmeta}>{meta}</span></span><span className={css.rowstate} data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className={css.rowrefs}>{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></div><div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
           key: 'edit',
           label: t('modeEdit'),
           onSelect: () => openEdit(def)

@@ -2,6 +2,8 @@
 import * as React from 'react';
 import { useEffect, useRef } from 'react';
 import { countdown, relative } from '../../app/format.ts';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 export function placement(anchor, width, maxHeight) {
   const margin = 8;
   let left = anchor.left;
@@ -48,14 +50,14 @@ export function CardPopover({
   }, [onClose]);
   const title = card.label ?? metrics[0]?.label ?? t('details');
   const nav = store.navigation;
-  return <div ref={ref} className="dsh-ip-pop" role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className="dsh-ip-prow" key={card.metrics[index] ?? index}><span className="dsh-ip-label">{metric?.label ?? t('invalidMetric')}</span><span style={{
+  return <div ref={ref} className={css.pop} role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className={css.prow} key={card.metrics[index] ?? index}><span className={kit.label}>{metric?.label ?? t('invalidMetric')}</span><span style={{
         textAlign: 'right'
-      }}>{metric === undefined ? t('invalidMetric') : metric.status === 'unconfigured' ? t('unconfigured') : metric.status === 'error' ? t('unavailable') : metric.status === 'link' ? <a className="dsh-ip-link" href={metric.link?.url} target="_blank" rel="noopener noreferrer">{`${t('usage')} ↗`}</a> : metric.text ?? ''}{metric?.fetchedAt ? <div className="dsh-ip-hint">{`${t('updated')} ${relative(t, metric.fetchedAt, now)}`}</div> : null}{metric?.resetsAt !== undefined ? <div className="dsh-ip-hint">{countdown(metric.resetsAt, now, t) ?? ''}</div> : null}</span></div>)}<div className="dsh-ip-actions"><button type="button" className="dsh-ip-btn" onClick={() => {
+      }}>{metric === undefined ? t('invalidMetric') : metric.status === 'unconfigured' ? t('unconfigured') : metric.status === 'error' ? t('unavailable') : metric.status === 'link' ? <a className={kit.link} href={metric.link?.url} target="_blank" rel="noopener noreferrer">{`${t('usage')} ↗`}</a> : metric.text ?? ''}{metric?.fetchedAt ? <div className={kit.hint}>{`${t('updated')} ${relative(t, metric.fetchedAt, now)}`}</div> : null}{metric?.resetsAt !== undefined ? <div className={kit.hint}>{countdown(metric.resetsAt, now, t) ?? ''}</div> : null}</span></div>)}<div className={css.actions}><button type="button" className={kit.btn} onClick={() => {
         void store.loadSnapshot('refresh', {
           force: true
         });
-      }}>{t('refreshAll')}</button>{nav ? <button type="button" className="dsh-ip-btn" onClick={() => {
+      }}>{t('refreshAll')}</button>{nav ? <button type="button" className={kit.btn} onClick={() => {
         onEdit();
         onClose();
-      }}>{t('settings')}</button> : null}<button type="button" className="dsh-ip-btn" onClick={onClose}>{t('close')}</button></div></div>;
+      }}>{t('settings')}</button> : null}<button type="button" className={kit.btn} onClick={onClose}>{t('close')}</button></div></div>;
 }

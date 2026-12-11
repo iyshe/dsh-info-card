@@ -7,6 +7,7 @@ import { field } from '../../ui/controls.tsx';
 import { MetricValue } from '../Metric/index.tsx';
 import { CredentialField } from '../CredentialField/index.tsx';
 import { previewMetric } from '../../ui/preview.ts';
+import kit from '../CardKit/kit.module.css';
 
 const KIND_VALUES = ['currency', 'percent', 'tokens', 'credits', 'count', 'boolean', 'text', 'link'];
 const DISPLAY_BY_KIND = {
@@ -176,7 +177,7 @@ export function MetaModal({
   const title = editing ? t('metaEditTitle') : t('metaCreateTitle');
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} onCancel={requestClose} maskClosable={false} alignCenter style={{
     width: 'min(760px, calc(100vw - 48px))'
-  }} footer={<Space size={8}><Button size="small" onClick={testDraft}>{t('test')}</Button><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>} {...popupProps()}><div className="dsh-ip-form">{field(t('label'), <Input size="small" value={draft.label} maxLength={40} onChange={value => set({
+  }} footer={<Space size={8}><Button size="small" onClick={testDraft}>{t('test')}</Button><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>} {...popupProps()}><div className={kit.form}>{field(t('label'), <Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
       })} />)}{field(t('preset'), <Select size="small" value={draft.preset} onChange={value => set({
         preset: value,
@@ -236,11 +237,11 @@ export function MetaModal({
         onLabel: value
       })} />) : null}{draft.display.type === 'switch' ? field(t('offLabel'), <Input size="small" value={draft.display.options?.offLabel ?? ''} onChange={value => setOptions({
         offLabel: value
-      })} />) : null}<div className="dsh-ip-inline" style={{
+      })} />) : null}<div className={kit.inline} style={{
         gridColumn: '1 / -1',
         gap: 8,
         alignItems: 'center'
-      }}><span className="dsh-ip-hint">{t('preview')}</span><span className="dsh-ip-chip" style={{
+      }}><span className={kit.hint}>{t('preview')}</span><span className={kit.chip} style={{
           cursor: 'default',
           pointerEvents: 'none'
         }}><MetricValue metric={previewMetric(draft)} inline t={t} now={Date.now()} card={{}} /></span></div>{errorText === '' ? null : <div style={{

@@ -1,6 +1,8 @@
 /** Metric value renderer and one label/value row. */
 import * as React from 'react';
 import { countdown, remainingText, toneFor } from '../../app/format.ts';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 export function MetricValue({
   metric,
   inline,
@@ -13,22 +15,22 @@ export function MetricValue({
   };
   const options = display.options ?? {};
   if (metric === undefined) {
-    return <span className="dsh-ip-muted">{t('invalidMetric')}</span>;
+    return <span className={css.muted}>{t('invalidMetric')}</span>;
   }
-  if (metric.status === 'loading') return <span className="dsh-ip-muted">…</span>;
+  if (metric.status === 'loading') return <span className={css.muted}>…</span>;
   if (metric.status === 'unconfigured') {
-    return <span className="dsh-ip-muted" title={metric.reason ?? ''}>{t('unconfigured')}</span>;
+    return <span className={css.muted} title={metric.reason ?? ''}>{t('unconfigured')}</span>;
   }
   if (metric.status === 'error') {
-    return <span className="dsh-ip-muted" title={metric.error?.message ?? ''}>{t('unavailable')}</span>;
+    return <span className={css.muted} title={metric.error?.message ?? ''}>{t('unavailable')}</span>;
   }
   if (metric.status === 'link') {
     const url = metric.link?.url;
-    return <a className="dsh-ip-link" href={url} target="_blank" rel="noopener noreferrer" onClick={event => {
+    return <a className={kit.link} data-card-control="" href={url} target="_blank" rel="noopener noreferrer" onClick={event => {
       if (inline) event.stopPropagation();
     }}>{`${t('usage')} ↗`}</a>;
   }
-  const staleDot = metric.stale === true ? <span className="dsh-ip-dot" title={metric.error?.message ?? t('stale')}></span> : null;
+  const staleDot = metric.stale === true ? <span className={kit.dot} title={metric.error?.message ?? t('stale')}></span> : null;
   const live = metric.format?.live;
   if (live === 'time' || live === 'date' || live === 'weekday') {
     const date = new Date(now);
@@ -37,37 +39,37 @@ export function MetricValue({
     }) : date.toLocaleTimeString([], {
       hour12: false
     });
-    return <span className="dsh-ip-inline"><span className="dsh-ip-value">{text}</span>{staleDot}</span>;
+    return <span className={kit.inline}><span className={kit.value}>{text}</span>{staleDot}</span>;
   }
   if (display.type === 'bar') {
     const percent = typeof metric.percent === 'number' ? metric.percent : 0;
     const tone = toneFor(percent, options, t);
-    return <span className="dsh-ip-inline"><span className="dsh-ip-bar" data-inline={inline ? 'true' : 'false'} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-valuetext={metric.text ?? `${Math.round(percent)}%`} title={metric.text ?? ''}><i style={{
+    return <span className={kit.inline}><span className={css.bar} data-inline={inline ? 'true' : 'false'} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-valuetext={metric.text ?? `${Math.round(percent)}%`} title={metric.text ?? ''}><i style={{
           width: `${Math.max(0, Math.min(100, percent))}%`,
           background: tone
-        }}></i></span><span className="dsh-ip-value">{metric.text ?? ''}</span>{options.showRemaining === true && remainingText(metric, t) !== undefined ? <span className="dsh-ip-muted">{`· ${remainingText(metric, t)}`}</span> : null}{options.showReset === true && countdown(metric.resetsAt, now, t) !== undefined ? <span className="dsh-ip-muted">{`· ${countdown(metric.resetsAt, now, t)}`}</span> : null}{staleDot}</span>;
+        }}></i></span><span className={kit.value}>{metric.text ?? ''}</span>{options.showRemaining === true && remainingText(metric, t) !== undefined ? <span className={css.muted}>{`· ${remainingText(metric, t)}`}</span> : null}{options.showReset === true && countdown(metric.resetsAt, now, t) !== undefined ? <span className={css.muted}>{`· ${countdown(metric.resetsAt, now, t)}`}</span> : null}{staleDot}</span>;
   }
   if (display.type === 'badge') {
     const tone = typeof metric.percent === 'number' ? toneFor(metric.percent, options, t) : 'var(--dsw-alias-label-primary)';
-    return <span className="dsh-ip-badge" style={{
+    return <span className={css.badge} style={{
       color: tone
     }}>{metric.text ?? ''}{staleDot}</span>;
   }
   if (display.type === 'switch') {
     const checked = metric.value === true;
-    return <span className="dsh-ip-switch" role="switch" aria-checked={checked} aria-disabled="true" aria-readonly="true" tabIndex={0} title={t('readOnly')} onClick={event => event.stopPropagation()} onKeyDown={event => {
+    return <span className={css.switch} role="switch" aria-checked={checked} aria-disabled="true" aria-readonly="true" tabIndex={0} title={t('readOnly')} onClick={event => event.stopPropagation()} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         event.stopPropagation();
       }
     }} style={{
       cursor: 'default'
-    }}><i></i><span className="dsh-ip-sr">{t('readOnly')}</span></span>;
+    }}><i></i><span className={kit.sr}>{t('readOnly')}</span></span>;
   }
   if (display.type !== 'text') {
-    return <span className="dsh-ip-value" title={t('unknownDisplay')}>{metric.text ?? ''}</span>;
+    return <span className={kit.value} title={t('unknownDisplay')}>{metric.text ?? ''}</span>;
   }
-  return <span className="dsh-ip-inline"><span className="dsh-ip-value">{metric.text ?? ''}</span>{staleDot}</span>;
+  return <span className={kit.inline}><span className={kit.value}>{metric.text ?? ''}</span>{staleDot}</span>;
 }
 export function metricPrefix(metric, index, card, metricsLength) {
   if (card?.label && metricsLength === 1) return card.label;
@@ -84,5 +86,5 @@ export function MetricRow({
   now
 }) {
   const prefix = metricPrefix(metric, index, card, metricsLength);
-  return <span className={inline ? 'dsh-ip-inline' : 'dsh-ip-row'}>{inline && index > 0 ? <span className="dsh-ip-sep">·</span> : null}{prefix === '' && !inline ? null : <span className="dsh-ip-label">{prefix}</span>}<MetricValue metric={metric} inline={inline} t={t} now={now} card={card} /></span>;
+  return <span className={inline ? kit.inline : kit.row}>{inline && index > 0 ? <span className={kit.sep}>·</span> : null}{prefix === '' && !inline ? null : <span className={kit.label}>{prefix}</span>}<MetricValue metric={metric} inline={inline} t={t} now={now} card={card} /></span>;
 }

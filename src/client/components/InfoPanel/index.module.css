@@ -1,0 +1,18 @@
+/* Overlay placement chrome: free cards, slot outlines and drag affordances. */
+
+.layer{position:absolute;inset:0;z-index:20;pointer-events:none}
+
+.free{position:absolute;pointer-events:auto;z-index:2}
+
+.slotOutline{position:fixed;z-index:54;pointer-events:none;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);opacity:.72}
+
+.slotOutline[data-active="true"]{border:2px dashed var(--dsw-alias-brand-primary);opacity:1;background:var(--dsw-alias-bg-overlay)}
+
+.slotTag{position:absolute;left:8px;top:-24px;padding:1px 8px;border-radius:999px;background:var(--dsw-alias-bg-overlay);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);font-size:11px;white-space:nowrap}
+
+.slotTag[data-active="true"]{color:var(--dsw-alias-label-primary);border-color:var(--dsw-alias-brand-primary)}
+
+.dragmask{position:fixed;inset:0;z-index:52;pointer-events:none;background:var(--dsw-alias-bg-overlay);opacity:.35}
+
+.draghint{position:fixed;left:50%;top:calc(var(--dsh-frame-top-clearance, 0px) + 12px);transform:translateX(-50%);z-index:57;pointer-events:none;padding:4px 12px;border-radius:999px;background:var(--dsw-alias-bg-overlay);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:12px;white-space:nowrap}
+

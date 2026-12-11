@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { MetricRow } from '../Metric/index.tsx';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { cardCustomStyle } from '../style.ts';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 export function CardView({
   card,
   metrics,
@@ -36,13 +38,13 @@ export function CardView({
   const open = event => {
     if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
   };
-  return <div ref={cardRef} className="dsh-ip-card" data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  return <div ref={cardRef} className={kit.card} data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
-    if (event.target.closest?.('.dsh-ip-handle,.dsh-ip-more,.dsh-ip-menu,.dsh-ip-link')) return;
+    if (event.target.closest?.('[data-card-control]')) return;
     open(event);
   }} onPointerDown={(event: any) => {
     if (event.button !== undefined && event.button !== 0) return;
-    if (event.target.closest?.('.dsh-ip-more, .dsh-ip-menu, .dsh-ip-link, a, input, select, textarea')) return;
+    if (event.target.closest?.('[data-card-control], a, input, select, textarea')) return;
     onDragStart(event, card, index);
   }} onKeyDown={event => {
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -59,10 +61,10 @@ export function CardView({
       event.stopPropagation();
       setMenuOpen(false);
     }
-  }}><button type="button" className="dsh-ip-handle" title={t('drag')} aria-label={`${t('drag')} ${label}`} onKeyDown={event => event.stopPropagation()}>⋮⋮</button><button type="button" className="dsh-ip-more" aria-label={t('details')} onClick={event => {
+  }}><button type="button" className={kit.handle} title={t('drag')} aria-label={`${t('drag')} ${label}`} data-card-control="" onKeyDown={event => event.stopPropagation()}>⋮⋮</button><button type="button" className={kit.more} aria-label={t('details')} data-card-control="" onClick={event => {
       event.stopPropagation();
       setMenuOpen(value => !value);
-    }}>⋯</button>{menuOpen ? <div className="dsh-ip-menu" onPointerDown={event => event.stopPropagation()}><button type="button" onClick={() => {
+    }}>⋯</button>{menuOpen ? <div className={css.menu} data-card-control="" onPointerDown={event => event.stopPropagation()}><button type="button" onClick={() => {
         setMenuOpen(false);
         onMove(card.id, -1);
       }} disabled={index === 0}>{`↑ ${t('moveUp')}`}</button><button type="button" onClick={() => {
@@ -74,5 +76,5 @@ export function CardView({
       }}>{t('edit')}</button><button type="button" onClick={() => {
         setMenuOpen(false);
         onDelete(card.id);
-      }}>{t('remove')}</button></div> : null}{resolved.shape !== 'rows' ? <span className="dsh-ip-inline">{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
+      }}>{t('remove')}</button></div> : null}{resolved.shape !== 'rows' ? <span className={kit.inline}>{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
 }

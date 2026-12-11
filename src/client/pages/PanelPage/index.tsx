@@ -2,10 +2,11 @@
 import * as React from 'react';
 import { Boundary } from '../../components/Boundary/index.tsx';
 import { BuilderSection } from '../BuilderPage/index.tsx';
+import css from './index.module.css';
 
 export function PanelPage({
   ctx,
   store
 }) {
-  return <Boundary><div className="dsh-ip-page"><div className="dsh-ip-pg-scroll"><div className="dsh-ip-pg-col"><BuilderSection ctx={ctx} store={store} /></div></div></div></Boundary>;
+  return <Boundary><div className={css.page}><div className={css.scroll}><div className={css.col}><BuilderSection ctx={ctx} store={store} /></div></div></div></Boundary>;
 }

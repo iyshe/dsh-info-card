@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useMemo, useRef, useState } from 'react';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardView } from '../CardView/index.tsx';
+import kit from '../CardKit/kit.module.css';
 export function Stack({
   zone,
   cards,
@@ -117,7 +118,7 @@ export function Stack({
     single: cards.length === 1
   });
   if (cards.length === 0) return null;
-  return <div className="dsh-ip-stack" data-zone={zone} style={dock ? {
+  return <div className={kit.stack} data-stack="" data-zone={zone} style={dock ? {
     position: 'relative',
     flexDirection: 'row',
     justifyContent: 'flex-end',
@@ -139,7 +140,7 @@ export function Stack({
     overflowX: preset.overflowX,
     overflowY: preset.overflowY,
     width: `calc(100% - ${(offsets.offsetX ?? 16) * 2}px)`
-  }}>{cards.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock={dock ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={cards.length} onMove={move} onDelete={id => store.mutateLayout(current => ({
+  }}>{cards.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className={kit.insert} data-dock={dock ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={cards.length} onMove={move} onDelete={id => store.mutateLayout(current => ({
         ...current,
         cards: current.cards.filter(entry => entry.id !== id)
       }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, card) => store.beginDrag(card, event, {
@@ -147,8 +148,8 @@ export function Stack({
         zone
       })} cardRef={element => {
         if (element) refs.current.set(card.id, element);else refs.current.delete(card.id);
-      }} /></React.Fragment>)}{drag?.active && drag.target === cards.length - 1 ? <div className="dsh-ip-insert" data-dock={dock ? 'true' : 'false'}></div> : null}{drag?.active ? <div className="dsh-ip-ghost" style={{
+      }} /></React.Fragment>)}{drag?.active && drag.target === cards.length - 1 ? <div className={kit.insert} data-dock={dock ? 'true' : 'false'}></div> : null}{drag?.active ? <div className={kit.ghost} style={{
       left: drag.x + 12,
       top: drag.y + 12
-    }}><div className="dsh-ip-chip">{cardsById.get(drag.id)?.label ?? t('drag')}</div></div> : null}</div>;
+    }}><div className={kit.chip}>{cardsById.get(drag.id)?.label ?? t('drag')}</div></div> : null}</div>;
 }

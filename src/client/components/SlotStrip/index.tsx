@@ -7,6 +7,8 @@ import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardView } from '../CardView/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 function probeSpan(slot) {
   return <span data-info-card-probe={slot} aria-hidden="true" style={{
     display: 'block',
@@ -123,9 +125,9 @@ export function SlotStrip({
   const boxOf = (card: any) => resolveCardBox(card, preset, {
     single: ordered.length === 1
   });
-  return <div className="dsh-ip-slotstrip" data-slot={slot} data-axis={preset.axis} data-overflow-x={preset.overflowX} data-overflow-y={preset.overflowY} style={{
+  return <div className={css.slotstrip} data-slotstrip="" data-slot={slot} data-axis={preset.axis} data-overflow-x={preset.overflowX} data-overflow-y={preset.overflowY} style={{
     maxHeight: preset.maxHeight ?? undefined
-  }}>{ordered.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock={preset.axis === 'row' ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} onMove={slide} onDelete={id => store.mutateLayout(current => ({
+  }}>{ordered.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className={kit.insert} data-dock={preset.axis === 'row' ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} onMove={slide} onDelete={id => store.mutateLayout(current => ({
         ...current,
         cards: current.cards.filter(entry => entry.id !== id)
       }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, cardItem) => store.beginDrag(cardItem, event, {
@@ -133,10 +135,10 @@ export function SlotStrip({
         slot
       })} cardRef={element => {
         if (element) refs.current.set(card.id, element);else refs.current.delete(card.id);
-      }} /></React.Fragment>)}{drag?.active ? <div className="dsh-ip-ghost" style={{
+      }} /></React.Fragment>)}{drag?.active ? <div className={kit.ghost} style={{
       left: drag.x + 12,
       top: drag.y + 12
-    }}><div className="dsh-ip-chip">{ordered[drag.from]?.label ?? t('drag')}</div></div> : null}</div>;
+    }}><div className={kit.chip}>{ordered[drag.from]?.label ?? t('drag')}</div></div> : null}</div>;
 }
 export function SlotEntry({
   ctx,
@@ -185,13 +187,13 @@ export function SlotEntry({
   };
   const popoverNode = popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => state.snapshot?.metrics?.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={close} onEdit={() => store.openBuilder?.()} /> : null;
   if (preset.fallback === 'dot') {
-    return <>{probeSpan(slot)}<div className="dsh-ip-footerstrip" data-wide="false">{cards.map(card => <button key={card.id} type="button" className="dsh-ip-dotbutton" aria-label={card.label ?? t('details')} onClick={event => open({
+    return <>{probeSpan(slot)}<div className={css.footerstrip} data-wide="false">{cards.map(card => <button key={card.id} type="button" className={css.dotbutton} aria-label={card.label ?? t('details')} onClick={event => open({
         cardId: card.id,
         rect: event.currentTarget.getBoundingClientRect(),
         trigger: event.currentTarget
-      })}><span className="dsh-ip-dot"></span></button>)}</div>{popoverNode}</>;
+      })}><span className={kit.dot}></span></button>)}</div>{popoverNode}</>;
   }
   const strip = <SlotStrip slot={slot} cards={cards} layout={layout} store={store} t={t} now={now} wide={wide} onOpen={open} />;
-  const chrome = slot === 'shell.bottom' ? <div className="dsh-ip-bottom">{strip}</div> : slot === 'conversation.input.dock' ? <div className="dsh-ip-dockabove">{strip}</div> : slot === 'conversation.composer.dock' ? <div className="dsh-ip-dockbelow">{strip}</div> : <div className="dsh-ip-footerstrip" data-wide="true">{strip}</div>;
+  const chrome = slot === 'shell.bottom' ? <div className={css.bottom}>{strip}</div> : slot === 'conversation.input.dock' ? <div className={css.dockabove}>{strip}</div> : slot === 'conversation.composer.dock' ? <div className={css.dockbelow}>{strip}</div> : <div className={css.footerstrip} data-wide="true">{strip}</div>;
   return <>{probeSpan(slot)}{chrome}{popoverNode}</>;
 }

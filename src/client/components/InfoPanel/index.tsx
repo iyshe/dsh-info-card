@@ -8,6 +8,8 @@ import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardPopover } from '../CardPopover/index.tsx';
 import { CardView } from '../CardView/index.tsx';
 import { Stack } from '../Stack/index.tsx';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 export function InfoPanel({
   ctx,
   store
@@ -29,14 +31,14 @@ export function InfoPanel({
   const layout = state.layout;
   if (snapshot === null || layout === null) {
     if (state.ready === true && state.banner) {
-      return <><div className="dsh-ip-layer"><div className="dsh-ip-stack" style={{
+      return <><div className={css.layer}><div className={kit.stack} style={{
             top: 'calc(var(--dsh-frame-top-clearance, 0px) + 16px)',
             right: 16,
             alignItems: 'flex-end',
             pointerEvents: 'auto'
-          }}><div className="dsh-ip-chip" style={{
+          }}><div className={kit.chip} style={{
               color: 'var(--dsw-alias-state-error-primary)'
-            }}><span>{`info-card: ${state.banner}`}</span><button type="button" className="dsh-ip-btn" onClick={() => {
+            }}><span>{`info-card: ${state.banner}`}</span><button type="button" className={kit.btn} onClick={() => {
                 void store.loadSnapshot('refresh');
               }}>{t('reload')}</button></div></div></div></>;
     }
@@ -70,7 +72,7 @@ export function InfoPanel({
     setPopover(null);
     if (trigger !== undefined) setTimeout(() => trigger.focus?.(), 0);
   };
-  return <><div className="dsh-ip-layer">{CORNERS.map(zone => {
+  return <><div className={css.layer}>{CORNERS.map(zone => {
         const list = cornerCards(zone);
         if (list.length === 0) return null;
         return <Stack key={zone} zone={zone} cards={list} layout={layout} store={store} t={t} now={now} onOpen={openPopover} />;
@@ -81,7 +83,7 @@ export function InfoPanel({
         const box = resolveCardBox(card, presetFor(anchor), {
           single: true
         });
-        return <div key={card.id} className="dsh-ip-free" style={{
+        return <div key={card.id} className={css.free} style={{
           left: anchor.x,
           top: anchor.y,
           ...(box.width === undefined ? {} : {
@@ -93,10 +95,10 @@ export function InfoPanel({
           }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {
             kind: 'free'
           })} cardRef={() => {}} /></div>;
-      })}<div className="dsh-ip-sr" role="status" aria-live="polite">{state.announcement}</div></div>{drag?.active ? <div className="dsh-ip-dragmask"></div> : null}{drag?.active ? Object.entries(drag.rects as Record<string, any>).map(([slot, rect]) => <div key={slot} className="dsh-ip-slot-outline" data-active={drag.target === slot ? 'true' : 'false'} style={{
+      })}<div className={kit.sr} role="status" aria-live="polite">{state.announcement}</div></div>{drag?.active ? <div className={css.dragmask}></div> : null}{drag?.active ? Object.entries(drag.rects as Record<string, any>).map(([slot, rect]) => <div key={slot} className={css.slotOutline} data-active={drag.target === slot ? 'true' : 'false'} style={{
       left: rect.left,
       top: rect.top,
       width: rect.width,
       height: rect.height
-    }}><span className="dsh-ip-slot-tag" data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active ? <div className="dsh-ip-draghint">{t('dragHint')}</div> : null}{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
+    }}><span className={css.slotTag} data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active ? <div className={css.draghint}>{t('dragHint')}</div> : null}{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
 }

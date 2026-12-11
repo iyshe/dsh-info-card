@@ -9,6 +9,8 @@ import { PLACEMENT_TOKENS, describePreset, presetFor } from '../../app/placement
 import { colorValueOrEmpty } from '../style.ts';
 import { CardPreview } from '../CardPreview/index.tsx';
 import { MetaModal } from '../MetaModal/index.tsx';
+import css from './index.module.css';
+import kit from '../CardKit/kit.module.css';
 
 const MAX_METRICS = 4;
 
@@ -219,7 +221,7 @@ export function CardModal({
   const heightUnit = draft.height?.unit ?? 'auto';
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} onCancel={requestClose} maskClosable={false} alignCenter style={{
     width: 'min(720px, calc(100vw - 48px))'
-  }} footer={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" disabled={draft.metrics.length === 0 || draft.metrics.length > MAX_METRICS} onClick={saveCard}>{t('save')}</Button></Space>} {...popupProps()}><div className="dsh-ip-form">{field(t('label'), <Input size="small" value={draft.label} maxLength={40} onChange={value => set({
+  }} footer={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" disabled={draft.metrics.length === 0 || draft.metrics.length > MAX_METRICS} onClick={saveCard}>{t('save')}</Button></Space>} {...popupProps()}><div className={kit.form}>{field(t('label'), <Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
       })} />)}{field(t('layout'), <Select size="small" value={draft.layout} onChange={value => set({
         layout: value
@@ -260,24 +262,24 @@ export function CardModal({
         label: t('heightPx')
       }]} /><InputNumber size="small" min={40} max={800} disabled={heightUnit === 'auto'} value={draft.height?.value} onChange={value => setHeight({
         value
-      })} /></Space>)}{widthUnit === 'auto' || heightUnit === 'auto' ? <div className="dsh-ip-hint" style={{
+      })} /></Space>)}{widthUnit === 'auto' || heightUnit === 'auto' ? <div className={kit.hint} style={{
         gridColumn: '1 / -1'
       }}>{describePreset(previewPreset, t, {
           width: widthUnit === 'auto',
           height: heightUnit === 'auto'
-        })}</div> : null}<div className="dsh-ip-hint" style={{
+        })}</div> : null}<div className={kit.hint} style={{
         gridColumn: '1 / -1'
-      }}>{`${t('shownMetrics')} · ${t('pickMetrics')}`}</div>{defs.length === 0 ? <div className="dsh-ip-inline" style={{
+      }}>{`${t('shownMetrics')} · ${t('pickMetrics')}`}</div>{defs.length === 0 ? <div className={kit.inline} style={{
         gridColumn: '1 / -1',
         gap: 8,
         flexWrap: 'wrap'
-      }}><span className="dsh-ip-hint">{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div className="dsh-ip-picker" style={{
+      }}><span className={kit.hint}>{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div  style={{
         gridColumn: '1 / -1'
       }}>{defs.map(def => {
         const checked = draft.metrics.includes(def.id);
         const full = draft.metrics.length >= MAX_METRICS;
         return <Checkbox key={def.id} checked={checked} disabled={!checked && full} onChange={checkedNow => pickMetric(def.id, checkedNow)}>{def.label}</Checkbox>;
-      })}</div>}<div className="dsh-ip-preview" style={{
+      })}</div>}<div className={css.preview} style={{
         gridColumn: '1 / -1'
-      }}><span className="dsh-ip-hint">{`${t('preview')} · ${t('cardStyle')}`}</span><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} preset={previewPreset} referenceWidth={PLACEMENT_TOKENS.previewWidth} /></div></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
+      }}><span className={kit.hint}>{`${t('preview')} · ${t('cardStyle')}`}</span><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} preset={previewPreset} referenceWidth={PLACEMENT_TOKENS.previewWidth} /></div></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
 }

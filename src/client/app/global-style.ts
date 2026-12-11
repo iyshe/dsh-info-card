@@ -1,4 +1,4 @@
-/** Inject the plugin-wide stylesheet once, with DSH style ownership tags. */
+/** Inject the public token layer once, with DSH style ownership tags. */
 import globalCss from './global.css'
 import { PLACEMENT_TOKENS } from './placement-presets.ts'
 

@@ -1,0 +1,32 @@
+/* Slot strip chrome: strips, dock wrappers and footer dots. */
+
+.slotstrip{display:flex;gap:8px;width:100%;min-width:0;box-sizing:border-box;pointer-events:auto}
+
+.slotstrip[data-axis="column"]{flex-direction:column;align-items:flex-start}
+
+.slotstrip[data-axis="row"]{flex-direction:row;align-items:flex-start}
+
+.slotstrip[data-overflow-x="auto"]{overflow-x:auto}
+
+.slotstrip[data-overflow-x="hidden"]{overflow-x:hidden}
+
+.slotstrip[data-overflow-y="auto"]{overflow-y:auto}
+
+.slotstrip[data-overflow-y="hidden"]{overflow-y:hidden}
+
+.bottom{padding:6px 16px;border-top:0.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);box-sizing:border-box;width:100%}
+
+.dockabove{padding:2px 0 6px}
+
+.dockbelow{padding:6px 0 2px;flex:1 1 auto;min-width:0}
+
+.footerstrip{display:block;width:100%;min-width:0}
+
+.footerstrip[data-wide="false"]{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+
+.dotbutton{width:24px;height:24px;border-radius:50%;border:0.5px solid var(--dsw-alias-border-l2);background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+
+.dotbutton:hover{background:var(--dsw-alias-interactive-bg-hover)}
+
+.dotbutton:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
+

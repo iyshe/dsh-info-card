@@ -232,7 +232,7 @@ export function createStore(ctx: any): any {
       return
     }
     if (source.kind === 'floating') {
-      const stack = document.querySelector(`.dsh-ip-stack[data-zone="${source.zone}"]`)
+      const stack = document.querySelector(`[data-stack][data-zone="${source.zone}"]`)
       const rect = stack?.getBoundingClientRect()
       if (rect !== undefined && rect !== null && insideRect(pointer.x, pointer.y, rect)) {
         let index = 0
@@ -271,7 +271,7 @@ export function createStore(ctx: any): any {
       const clone = cardElement.cloneNode(true)
       clone.removeAttribute('data-info-card')
       clone.setAttribute('aria-hidden', 'true')
-      clone.classList.add('dsh-ip-ghostcard')
+      clone.setAttribute('data-drag-clone', '')
       Object.assign(clone.style, {
         position: 'fixed', margin: '0', zIndex: '60', pointerEvents: 'none', opacity: '0.96',
         width: `${cardRect.width}px`, height: `${cardRect.height}px`,
@@ -279,7 +279,7 @@ export function createStore(ctx: any): any {
       })
       document.body.appendChild(clone)
       ghost = clone
-      cardElement.classList.add('dsh-ip-card-source')
+      cardElement.setAttribute('data-drag-source', '')
     }
     const moveGhost = (x, y) => {
       if (ghost === undefined) return
@@ -288,7 +288,7 @@ export function createStore(ctx: any): any {
     }
     const releaseGhost = () => {
       if (ghost !== undefined) { ghost.remove(); ghost = undefined }
-      cardElement?.classList.remove('dsh-ip-card-source')
+      cardElement?.removeAttribute('data-drag-source')
     }
     const onMoveEvent = moveEvent => {
       if (!active && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 5) return

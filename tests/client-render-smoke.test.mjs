@@ -201,10 +201,10 @@ test('the page frame is the host column, not a full-width panel', () => {
   const tree = PanelPage({ ctx, store })
   const classes = collect(tree, element => typeof element.props?.className === 'string')
     .map(element => element.props.className)
-  assert.ok(classes.includes('dsh-ip-page'), 'page frame class')
-  assert.ok(classes.includes('dsh-ip-pg-scroll'), 'scrolling column class')
-  assert.ok(classes.includes('dsh-ip-pg-col'), 'readable column class')
-  assert.ok(!classes.some(name => name.includes('dsh-ip-panel')), 'no bordered panel wrapper')
+  assert.ok(classes.includes('page'), 'page frame class')
+  assert.ok(classes.includes('scroll'), 'scrolling column class')
+  assert.ok(classes.includes('col'), 'readable column class')
+  assert.ok(!classes.some(name => name.includes('panel')), 'no bordered panel wrapper')
 })
 
 test('the page head carries one title and one tab-specific primary action', () => {
@@ -330,7 +330,7 @@ test('card tiles summarise size and placement in one line and keep actions for h
 test('slot strips read the placement preset and keep explicit heights', () => {
   const four = { ...card, id: 'c4', metrics: ['m1', 'm1', 'm1', 'm1'], width: { unit: '%', value: 100 }, height: { unit: 'px', value: 110 } }
   const sidebarTree = SlotStrip({ slot: 'sidebar.footer.action', cards: [four], layout, store, t, now, wide: true, onOpen: noop })
-  const sidebarStrip = collect(sidebarTree, element => element.props?.className === 'dsh-ip-slotstrip')[0]
+  const sidebarStrip = collect(sidebarTree, element => element.props?.className === 'slotstrip')[0]
   assert.equal(sidebarStrip.props['data-axis'], 'column')
   const fixedElement = collect(sidebarTree, element => element.type === CardView)[0]
   const fixedCard = fixedElement.type(fixedElement.props)
@@ -349,7 +349,7 @@ test('slot strips read the placement preset and keep explicit heights', () => {
   assert.equal(autoCard.props['data-shape'], 'rows')
 
   const bottomTree = SlotStrip({ slot: 'shell.bottom', cards: [autoFour], layout, store, t, now, wide: true, onOpen: noop })
-  const bottomStrip = collect(bottomTree, element => element.props?.className === 'dsh-ip-slotstrip')[0]
+  const bottomStrip = collect(bottomTree, element => element.props?.className === 'slotstrip')[0]
   assert.equal(bottomStrip.props['data-axis'], 'row')
   const bottomElement = collect(bottomTree, element => element.type === CardView)[0]
   const bottomCard = bottomElement.type(bottomElement.props)

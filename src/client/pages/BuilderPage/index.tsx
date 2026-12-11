@@ -8,6 +8,8 @@ import { SegmentedTabs } from '../../components/PageParts/index.tsx';
 import { CardsPage } from '../CardsPage/index.tsx';
 import { MetricsPage } from '../MetricsPage/index.tsx';
 import { SettingsPage } from '../SettingsPage/index.tsx';
+import css from './index.module.css';
+import chrome from '../../components/PageParts/index.module.css';
 const TAB_KEYS = ['metrics', 'cards', 'general'];
 export function BuilderSection({
   ctx,
@@ -25,7 +27,7 @@ export function BuilderSection({
   const definitions = state.definitions;
   const tab = state.tab ?? 'metrics';
   if (definitions === null) {
-    return <div className="dsh-ip-builder"><div className="dsh-ip-pg-head"><div className="dsh-ip-pg-heading"><h2 className="dsh-ip-pg-title">{t('panelTitle')}</h2><p className="dsh-ip-pg-intro">{t('panelSubtitle')}</p></div></div><div className="dsh-ip-pg-skeleton" /><div className="dsh-ip-pg-skeleton" /></div>;
+    return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div></div><div className={chrome.skeleton} /><div className={chrome.skeleton} /></div>;
   }
   const summary = summarize(definitions, state.snapshot, state.layout);
   const navigate = (nextTab, action?) => {
@@ -44,10 +46,10 @@ export function BuilderSection({
     label: tabLabel(key),
     count: countOf(key)
   }));
-  const action = tab === 'metrics' ? <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</button> : tab === 'cards' ? <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</button> : null;
+  const action = tab === 'metrics' ? <button type="button" className={chrome.action} data-variant="primary" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</button> : tab === 'cards' ? <button type="button" className={chrome.action} data-variant="primary" onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</button> : null;
   const pane = tab === 'metrics' ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} attentionOnly={attentionOnly} onShowAll={() => setAttentionOnly(false)} /> : tab === 'cards' ? <CardsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} onError={setFormError} /> : <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} />;
-  return <div className="dsh-ip-builder"><div className="dsh-ip-pg-head"><div className="dsh-ip-pg-heading"><h2 className="dsh-ip-pg-title">{t('panelTitle')}</h2><p className="dsh-ip-pg-intro">{t('panelSubtitle')}</p></div>{action === null ? null : <div className="dsh-ip-pg-headactions">{action}</div>}</div><div className="dsh-ip-pg-summary"><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><button type="button" className="dsh-ip-pg-attention" aria-pressed={attentionOnly} onClick={() => {
+  return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div>{action === null ? null : <div className={css.headactions}>{action}</div>}</div><div className={css.summary}><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><button type="button" className={css.attention} aria-pressed={attentionOnly} onClick={() => {
       setAttentionOnly(value => !value);
       navigate('metrics');
-    }}>{`${summary.attention} ${t('summaryAttention')}`}</button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div id={`dsh-ip-pane-${tab}`} role="tabpanel" aria-labelledby={`dsh-ip-tab-${tab}`}>{pane}</div>{formError === null ? null : <div className="dsh-ip-banner">{`${formError.code ?? ''} ${formError.message ?? ''}`}</div>}</div>;
+    }}>{`${summary.attention} ${t('summaryAttention')}`}</button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div id={`dsh-ip-pane-${tab}`} role="tabpanel" aria-labelledby={`dsh-ip-tab-${tab}`}>{pane}</div>{formError === null ? null : <div className={css.banner}>{`${formError.code ?? ''} ${formError.message ?? ''}`}</div>}</div>;
 }

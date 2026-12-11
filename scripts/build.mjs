@@ -8,7 +8,7 @@
  */
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { watch } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { transform } from 'lightningcss'
@@ -30,8 +30,22 @@ const watchMode = args.has('--watch')
 /** Where the client factory ends; vendor styles are injected just before it. */
 const CLIENT_FOOTER = '    return module.exports\n  },\n})\n'
 
+/**
+ * lightningcss reports each local class as a descriptor (`{ name, composes, … }`).
+ * Consumers need the generated class name as a plain string, so map and sort the
+ * keys here: a descriptor default export would turn every `className` into
+ * `[object Object]`, and the unsorted map makes `--check` flaky between runs.
+ */
+export function classNamesFrom(exportsMap = {}) {
+  return Object.fromEntries(
+    Object.keys(exportsMap)
+      .sort()
+      .map(key => [key, exportsMap[key].name]),
+  )
+}
+
 /** Compile `.module.css` to scoped classes plus the DSH style-ownership injection. */
-function cssModulesPlugin(pkgName) {
+export function cssModulesPlugin(pkgName) {
   return {
     name: 'dsh-css-modules',
     setup(build) {
@@ -40,7 +54,11 @@ function cssModulesPlugin(pkgName) {
         const result = transform({
           filename: args.path,
           code: source,
-          cssModules: true,
+          // Keep the plugin prefix and the readable local name so DOM review and
+          // the substring checks in tests still work. `[local]` is required: a
+          // pattern built only from `[name]`/`[hash]` collapses every class in a
+          // file onto the same generated name.
+          cssModules: { pattern: 'dsh-ip-[local]-[hash]' },
           minify: false,
         })
         const relativePath = relative(root, args.path).split(sep).join('/')
@@ -56,7 +74,7 @@ if (typeof document !== 'undefined' && document.querySelector('style[data-plugin
   tag.textContent = css
   document.head.appendChild(tag)
 }
-export default ${JSON.stringify(result.exports ?? {})}
+export default ${JSON.stringify(classNamesFrom(result.exports))}
 `,
         }
       })
@@ -227,23 +245,26 @@ async function checkAll() {
   console.log('lib/index.js and lib/client.js are up to date')
 }
 
-if (check) {
-  await checkAll()
-} else if (watchMode) {
-  await writeAll()
-  let timer = null
-  const schedule = () => {
-    if (timer !== null) clearTimeout(timer)
-    timer = setTimeout(() => {
-      timer = null
-      writeAll().catch(error => console.error(`build failed: ${error.message}`))
-    }, 150)
+const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isCli) {
+  if (check) {
+    await checkAll()
+  } else if (watchMode) {
+    await writeAll()
+    let timer = null
+    const schedule = () => {
+      if (timer !== null) clearTimeout(timer)
+      timer = setTimeout(() => {
+        timer = null
+        writeAll().catch(error => console.error(`build failed: ${error.message}`))
+      }, 150)
+    }
+    watch(srcDir, { recursive: true }, (_event, name) => {
+      if (name && name.includes('node_modules')) return
+      schedule()
+    })
+    console.log('watching src/index.ts and src/client')
+  } else {
+    await writeAll()
   }
-  watch(srcDir, { recursive: true }, (_event, name) => {
-    if (name && name.includes('node_modules')) return
-    schedule()
-  })
-  console.log('watching src/index.ts and src/client')
-} else {
-  await writeAll()
 }
