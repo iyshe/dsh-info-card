@@ -2,7 +2,8 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { MetricRow } from '../Metric/index.tsx';
-import { ALIGN_X, cardCustomStyle, cardSizeStyle } from '../style.ts';
+import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { cardCustomStyle } from '../style.ts';
 export function CardView({
   card,
   metrics,
@@ -11,9 +12,8 @@ export function CardView({
   now,
   index,
   count,
-  zone,
-  compact = false,
-  stretchWidth = false,
+  box,
+  fillParentWidth = false,
   onMove,
   onDelete,
   onEdit,
@@ -24,24 +24,19 @@ export function CardView({
   const single = metrics.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
   const label = card.label ?? metrics[0]?.label ?? t('details');
-  const pill = compact || card.layout === 'inline' || metrics.length === 1;
-  const size = cardSizeStyle(card, {
-    pill
-  });
-  const fixedHeight = size.height !== undefined;
+  const resolved = box ?? resolveCardBox(card, presetFor(undefined));
   const rootStyle: any = {};
-  if (size.width !== undefined) {
-    rootStyle.width = stretchWidth ? '100%' : size.width;
-    rootStyle.maxWidth = 'none';
-    rootStyle.minWidth = 0;
+  if (resolved.width !== undefined) {
+    rootStyle.width = fillParentWidth ? '100%' : resolved.width;
+    if (resolved.explicitWidth) rootStyle.maxWidth = 'none';
   }
-  if (size.height !== undefined) rootStyle.height = size.height;
-  if (card.align?.horizontal !== undefined) rootStyle.alignSelf = ALIGN_X[card.align.horizontal];
+  if (resolved.height !== undefined) rootStyle.height = resolved.height;
+  Object.assign(rootStyle, resolved.align);
   Object.assign(rootStyle, cardCustomStyle(card));
   const open = event => {
     if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
   };
-  return <div ref={cardRef} className="dsh-ip-card" data-pill={pill ? 'true' : 'false'} data-compact={compact ? 'true' : 'false'} data-fixed-height={fixedHeight ? 'true' : 'false'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  return <div ref={cardRef} className="dsh-ip-card" data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
     if (event.target.closest?.('.dsh-ip-handle,.dsh-ip-more,.dsh-ip-menu,.dsh-ip-link')) return;
     open(event);
@@ -79,5 +74,5 @@ export function CardView({
       }}>{t('edit')}</button><button type="button" onClick={() => {
         setMenuOpen(false);
         onDelete(card.id);
-      }}>{t('remove')}</button></div> : null}{card.layout === 'inline' || compact ? <span className="dsh-ip-inline">{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
+      }}>{t('remove')}</button></div> : null}{resolved.shape !== 'rows' ? <span className="dsh-ip-inline">{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
 }

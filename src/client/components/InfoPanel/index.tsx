@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { cardAnchor, CORNERS, effectiveAnchor, SLOT_META } from '../../app/constants.ts';
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
+import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardPopover } from '../CardPopover/index.tsx';
 import { CardView } from '../CardView/index.tsx';
 import { Stack } from '../Stack/index.tsx';
-import { cardSizeStyle } from '../style.ts';
 export function InfoPanel({
   ctx,
   store
@@ -34,7 +34,7 @@ export function InfoPanel({
             right: 16,
             alignItems: 'flex-end',
             pointerEvents: 'auto'
-          }}><div className="dsh-ip-card" data-pill="true" style={{
+          }}><div className="dsh-ip-chip" style={{
               color: 'var(--dsw-alias-state-error-primary)'
             }}><span>{`info-card: ${state.banner}`}</span><button type="button" className="dsh-ip-btn" onClick={() => {
                 void store.loadSnapshot('refresh');
@@ -78,14 +78,16 @@ export function InfoPanel({
         card,
         anchor
       }) => {
-        const width = cardSizeStyle(card).width;
+        const box = resolveCardBox(card, presetFor(anchor), {
+          single: true
+        });
         return <div key={card.id} className="dsh-ip-free" style={{
           left: anchor.x,
           top: anchor.y,
-          ...(width === undefined ? {} : {
-            width
+          ...(box.width === undefined ? {} : {
+            width: box.width
           })
-        }}><CardView card={card} metrics={card.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} store={store} t={t} now={now} index={0} count={1} zone="free" stretchWidth={width !== undefined} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
+        }}><CardView card={card} metrics={card.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} box={box} fillParentWidth={box.width !== undefined} store={store} t={t} now={now} index={0} count={1} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
             ...current,
             cards: current.cards.filter(entry => entry.id !== id)
           }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {

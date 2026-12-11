@@ -1,6 +1,7 @@
 /** Floating corner stack with in-zone reordering. */
 import * as React from 'react';
 import { useMemo, useRef, useState } from 'react';
+import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardView } from '../CardView/index.tsx';
 export function Stack({
   zone,
@@ -13,7 +14,11 @@ export function Stack({
 }) {
   const [drag, setDrag] = useState(null);
   const refs = useRef(new Map());
-  const dock = zone === 'composer-dock';
+  const preset = presetFor({
+    kind: 'floating',
+    zone
+  });
+  const dock = preset.axis === 'row';
   const offsets = layout.zones[zone] ?? {
     offsetX: 16,
     offsetY: 16
@@ -108,6 +113,9 @@ export function Stack({
     window.addEventListener('keydown', onKey);
   };
   const metricsOf = card => card.metrics.map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
+  const boxOf = card => resolveCardBox(card, preset, {
+    single: cards.length === 1
+  });
   if (cards.length === 0) return null;
   return <div className="dsh-ip-stack" data-zone={zone} style={dock ? {
     position: 'relative',
@@ -122,14 +130,16 @@ export function Stack({
       bottom: offsets.offsetY ?? 16
     }),
     ...(zone.endsWith('left') ? {
-      left: offsets.offsetX ?? 16,
-      alignItems: 'flex-start'
+      left: offsets.offsetX ?? 16
     } : {
-      right: offsets.offsetX ?? 16,
-      alignItems: 'flex-end'
+      right: offsets.offsetX ?? 16
     }),
+    alignItems: preset.alignX,
+    maxHeight: preset.maxHeight ?? undefined,
+    overflowX: preset.overflowX,
+    overflowY: preset.overflowY,
     width: `calc(100% - ${(offsets.offsetX ?? 16) * 2}px)`
-  }}>{cards.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock={dock ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} store={store} t={t} now={now} index={index} count={cards.length} zone={zone} onMove={move} onDelete={id => store.mutateLayout(current => ({
+  }}>{cards.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock={dock ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={cards.length} onMove={move} onDelete={id => store.mutateLayout(current => ({
         ...current,
         cards: current.cards.filter(entry => entry.id !== id)
       }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, card) => store.beginDrag(card, event, {
@@ -140,5 +150,5 @@ export function Stack({
       }} /></React.Fragment>)}{drag?.active && drag.target === cards.length - 1 ? <div className="dsh-ip-insert" data-dock={dock ? 'true' : 'false'}></div> : null}{drag?.active ? <div className="dsh-ip-ghost" style={{
       left: drag.x + 12,
       top: drag.y + 12
-    }}><div className="dsh-ip-card" data-pill="true">{cardsById.get(drag.id)?.label ?? t('drag')}</div></div> : null}</div>;
+    }}><div className="dsh-ip-chip">{cardsById.get(drag.id)?.label ?? t('drag')}</div></div> : null}</div>;
 }

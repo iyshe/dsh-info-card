@@ -8,7 +8,7 @@ export const SLOT_META = {
   'shell.bottom': { label: 'slotBottom', scope: 'root' },
   'conversation.input.dock': { label: 'slotInputDock', scope: 'session' },
   'conversation.composer.dock': { label: 'slotComposerDock', scope: 'session' },
-  'sidebar.footer.action': { label: 'slotSidebarFooter', scope: 'root', compact: true },
+  'sidebar.footer.action': { label: 'slotSidebarFooter', scope: 'root' },
 }
 export const SLOT_KEYS = Object.keys(SLOT_META)
 

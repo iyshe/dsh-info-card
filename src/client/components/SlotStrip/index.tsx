@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardAnchor, effectiveAnchor, sortSlotCards } from '../../app/constants.ts';
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
+import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardView } from '../CardView/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
-import { ALIGN_X, ALIGN_Y } from '../style.ts';
 function probeSpan(slot) {
   return <span data-info-card-probe={slot} aria-hidden="true" style={{
     display: 'block',
@@ -28,6 +28,12 @@ export function SlotStrip({
 }) {
   const [drag, setDrag] = useState(null);
   const refs = useRef(new Map());
+  const preset = presetFor({
+    kind: 'slot',
+    slot
+  }, {
+    wide
+  });
   const ordered = useMemo(() => sortSlotCards(cards), [cards]);
   const slide = (id, delta) => {
     const ids = ordered.map(card => card.id);
@@ -67,11 +73,13 @@ export function SlotStrip({
       y: event.clientY
     };
     let active = false;
-    const compute = clientX => {
+    const compute = (clientX, clientY) => {
       let target = 0;
       rects.forEach((entry, entryIndex) => {
         if (entry.rect === undefined) return;
-        if (clientX > entry.rect.left + entry.rect.width / 2) target = entryIndex + 1;
+        const vertical = preset.axis === 'column';
+        const middle = vertical ? entry.rect.top + entry.rect.height / 2 : entry.rect.left + entry.rect.width / 2;
+        if ((vertical ? clientY : clientX) > middle) target = entryIndex + 1;
       });
       return Math.max(0, Math.min(ordered.length - 1, target));
     };
@@ -84,7 +92,7 @@ export function SlotStrip({
         active: true,
         x: moveEvent.clientX,
         y: moveEvent.clientY,
-        target: compute(moveEvent.clientX)
+        target: compute(moveEvent.clientX, moveEvent.clientY)
       });
     };
     const cleanup = () => {
@@ -98,7 +106,7 @@ export function SlotStrip({
         setDrag(null);
         return;
       }
-      const target = compute(upEvent.clientX);
+      const target = compute(upEvent.clientX, upEvent.clientY);
       setDrag(null);
       if (target !== index) slide(card.id, target - index);
     };
@@ -112,21 +120,23 @@ export function SlotStrip({
     window.addEventListener('keydown', onKey);
   };
   const metricsOf = (card: any): any[] => card.metrics.map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
-  return <div className="dsh-ip-slotstrip" data-slot={slot} data-wide={wide ? 'true' : 'false'}>{ordered.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock="true"></div> : null}<div className="dsh-ip-slotcell" style={{
-        justifyContent: ALIGN_X[card.align?.horizontal ?? 'left'],
-        alignItems: ALIGN_Y[card.align?.vertical ?? 'top']
-      }}><CardView card={card} metrics={metricsOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} zone={slot} compact onMove={slide} onDelete={id => store.mutateLayout(current => ({
-          ...current,
-          cards: current.cards.filter(entry => entry.id !== id)
-        }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, cardItem) => store.beginDrag(cardItem, event, {
-          kind: 'slot',
-          slot
-        })} cardRef={element => {
-          if (element) refs.current.set(card.id, element);else refs.current.delete(card.id);
-        }} /></div></React.Fragment>)}{drag?.active ? <div className="dsh-ip-ghost" style={{
+  const boxOf = (card: any) => resolveCardBox(card, preset, {
+    single: ordered.length === 1
+  });
+  return <div className="dsh-ip-slotstrip" data-slot={slot} data-axis={preset.axis} data-overflow-x={preset.overflowX} data-overflow-y={preset.overflowY} style={{
+    maxHeight: preset.maxHeight ?? undefined
+  }}>{ordered.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className="dsh-ip-insert" data-dock={preset.axis === 'row' ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} onMove={slide} onDelete={id => store.mutateLayout(current => ({
+        ...current,
+        cards: current.cards.filter(entry => entry.id !== id)
+      }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, cardItem) => store.beginDrag(cardItem, event, {
+        kind: 'slot',
+        slot
+      })} cardRef={element => {
+        if (element) refs.current.set(card.id, element);else refs.current.delete(card.id);
+      }} /></React.Fragment>)}{drag?.active ? <div className="dsh-ip-ghost" style={{
       left: drag.x + 12,
       top: drag.y + 12
-    }}><div className="dsh-ip-card" data-pill="true" data-compact="true">{ordered[drag.from]?.label ?? t('drag')}</div></div> : null}</div>;
+    }}><div className="dsh-ip-chip">{ordered[drag.from]?.label ?? t('drag')}</div></div> : null}</div>;
 }
 export function SlotEntry({
   ctx,
@@ -151,6 +161,12 @@ export function SlotEntry({
     return anchor?.kind === 'slot' && anchor.slot === slot;
   });
   if (cards.length === 0) return probeSpan(slot);
+  const preset = presetFor({
+    kind: 'slot',
+    slot
+  }, {
+    wide
+  });
   const byId = new Map<string, any>(cards.map(card => [card.id, card]));
   const popoverCard = popover === null ? undefined : byId.get(popover.cardId);
   const open = ({
@@ -168,12 +184,12 @@ export function SlotEntry({
     if (trigger !== undefined) setTimeout(() => trigger.focus?.(), 0);
   };
   const popoverNode = popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => state.snapshot?.metrics?.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={close} onEdit={() => store.openBuilder?.()} /> : null;
-  if (slot === 'sidebar.footer.action' && wide !== true) {
+  if (preset.fallback === 'dot') {
     return <>{probeSpan(slot)}<div className="dsh-ip-footerstrip" data-wide="false">{cards.map(card => <button key={card.id} type="button" className="dsh-ip-dotbutton" aria-label={card.label ?? t('details')} onClick={event => open({
-          cardId: card.id,
-          rect: event.currentTarget.getBoundingClientRect(),
-          trigger: event.currentTarget
-        })}><span className="dsh-ip-dot"></span></button>)}</div>{popoverNode}</>;
+        cardId: card.id,
+        rect: event.currentTarget.getBoundingClientRect(),
+        trigger: event.currentTarget
+      })}><span className="dsh-ip-dot"></span></button>)}</div>{popoverNode}</>;
   }
   const strip = <SlotStrip slot={slot} cards={cards} layout={layout} store={store} t={t} now={now} wide={wide} onOpen={open} />;
   const chrome = slot === 'shell.bottom' ? <div className="dsh-ip-bottom">{strip}</div> : slot === 'conversation.input.dock' ? <div className="dsh-ip-dockabove">{strip}</div> : slot === 'conversation.composer.dock' ? <div className="dsh-ip-dockbelow">{strip}</div> : <div className="dsh-ip-footerstrip" data-wide="true">{strip}</div>;

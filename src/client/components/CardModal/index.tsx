@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { Button, Checkbox, ColorPicker, Input, InputNumber, Modal, Select, Space } from '../../ui/arco.tsx';
 import { popupProps } from '../../ui/arco.tsx';
 import { field } from '../../ui/controls.tsx';
-import { cardAnchor, FLOATING_ZONES } from '../../app/constants.ts';
+import { cardAnchor, effectiveAnchor, FLOATING_ZONES } from '../../app/constants.ts';
+import { PLACEMENT_TOKENS, describePreset, presetFor } from '../../app/placement-presets.ts';
 import { colorValueOrEmpty } from '../style.ts';
 import { CardPreview } from '../CardPreview/index.tsx';
 import { MetaModal } from '../MetaModal/index.tsx';
@@ -145,6 +146,7 @@ export function CardModal({
       text: metric.text
     };
   });
+  const previewPreset = presetFor(effectiveAnchor({ anchor: draft.anchor, zone: draft.zone }, state?.slotLive), { wide: true });
   const nextSlotOrder = slot => {
     const orders = (layout?.cards ?? []).map(cardAnchor).filter(anchor => anchor.kind === 'slot' && anchor.slot === slot).map(anchor => anchor.order ?? 0);
     return orders.length === 0 ? 0 : Math.max(...orders) + 1;
@@ -258,7 +260,12 @@ export function CardModal({
         label: t('heightPx')
       }]} /><InputNumber size="small" min={40} max={800} disabled={heightUnit === 'auto'} value={draft.height?.value} onChange={value => setHeight({
         value
-      })} /></Space>)}<div className="dsh-ip-hint" style={{
+      })} /></Space>)}{widthUnit === 'auto' || heightUnit === 'auto' ? <div className="dsh-ip-hint" style={{
+        gridColumn: '1 / -1'
+      }}>{describePreset(previewPreset, t, {
+          width: widthUnit === 'auto',
+          height: heightUnit === 'auto'
+        })}</div> : null}<div className="dsh-ip-hint" style={{
         gridColumn: '1 / -1'
       }}>{`${t('shownMetrics')} · ${t('pickMetrics')}`}</div>{defs.length === 0 ? <div className="dsh-ip-inline" style={{
         gridColumn: '1 / -1',
@@ -272,5 +279,5 @@ export function CardModal({
         return <Checkbox key={def.id} checked={checked} disabled={!checked && full} onChange={checkedNow => pickMetric(def.id, checkedNow)}>{def.label}</Checkbox>;
       })}</div>}<div className="dsh-ip-preview" style={{
         gridColumn: '1 / -1'
-      }}><span className="dsh-ip-hint">{`${t('preview')} · ${t('cardStyle')}`}</span><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} /></div></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
+      }}><span className="dsh-ip-hint">{`${t('preview')} · ${t('cardStyle')}`}</span><CardPreview card={draft} metrics={previewMetrics} emptyHint={t('emptyCardHint')} preset={previewPreset} referenceWidth={PLACEMENT_TOKENS.previewWidth} /></div></div>{metaOpen ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={null} onClose={() => setMetaOpen(false)} onSaved={() => setMetaOpen(false)} onError={onError} error={null} /> : null}</Modal>;
 }

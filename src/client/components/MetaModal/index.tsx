@@ -240,7 +240,7 @@ export function MetaModal({
         gridColumn: '1 / -1',
         gap: 8,
         alignItems: 'center'
-      }}><span className="dsh-ip-hint">{t('preview')}</span><span className="dsh-ip-card" data-pill="true" style={{
+      }}><span className="dsh-ip-hint">{t('preview')}</span><span className="dsh-ip-chip" style={{
           cursor: 'default',
           pointerEvents: 'none'
         }}><MetricValue metric={previewMetric(draft)} inline t={t} now={Date.now()} card={{}} /></span></div>{errorText === '' ? null : <div style={{

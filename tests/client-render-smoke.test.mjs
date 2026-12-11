@@ -46,6 +46,7 @@ registerHooks({
 const { makeT } = await import('../src/client/app/i18n.ts')
 const { MetricValue, MetricRow } = await import('../src/client/components/Metric/index.tsx')
 const { CardView } = await import('../src/client/components/CardView/index.tsx')
+const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
 const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStrip/index.tsx')
 const { CardPopover } = await import('../src/client/components/CardPopover/index.tsx')
@@ -58,6 +59,7 @@ const { BuilderSection } = await import('../src/client/pages/BuilderPage/index.t
 const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
 const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
+const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
 
 /** Walk the stub element tree: element types, their children and their prop children. */
 function walk(node, visit) {
@@ -162,7 +164,7 @@ test('every card runtime component executes without throwing', () => {
     MetricValue({ metric, inline: false, t, now, card }),
     MetricRow({ metric, card, inline: false, index: 0, metricsLength: 1, t, now }),
     CardView({
-      card, metrics: [metric], store, t, now, index: 0, count: 1, zone: 'top-right',
+      card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
       onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
     }),
     Stack({ zone: 'top-right', cards: [card], layout, store, t, now, onOpen: noop }),
@@ -323,6 +325,49 @@ test('card tiles summarise size and placement in one line and keep actions for h
   assert.match(texts(tile).join(' '), /1 items · Auto × Auto · Top right/)
   assert.equal(collect(tile, element => element.props?.['data-actions'] === 'hover').length, 1)
   assert.equal(collect(tile, element => element.type === 'button').length, 2, 'edit and remove')
+})
+
+test('slot strips read the placement preset and keep explicit heights', () => {
+  const four = { ...card, id: 'c4', metrics: ['m1', 'm1', 'm1', 'm1'], width: { unit: '%', value: 100 }, height: { unit: 'px', value: 110 } }
+  const sidebarTree = SlotStrip({ slot: 'sidebar.footer.action', cards: [four], layout, store, t, now, wide: true, onOpen: noop })
+  const sidebarStrip = collect(sidebarTree, element => element.props?.className === 'dsh-ip-slotstrip')[0]
+  assert.equal(sidebarStrip.props['data-axis'], 'column')
+  const fixedElement = collect(sidebarTree, element => element.type === CardView)[0]
+  const fixedCard = fixedElement.type(fixedElement.props)
+  assert.equal(fixedCard.props['data-explicit-height'], 'true')
+  assert.equal(fixedCard.props.style.height, '110px')
+  assert.equal(fixedCard.props.style.width, '100%')
+  assert.equal(fixedCard.props['data-shape'], 'rows')
+  assert.equal(fixedCard.props['data-compact'], undefined)
+
+  const autoFour = { ...card, id: 'c5', metrics: ['m1', 'm1', 'm1', 'm1'], width: { unit: 'auto' }, height: { unit: 'auto' } }
+  const autoTree = SlotStrip({ slot: 'sidebar.footer.action', cards: [autoFour], layout, store, t, now, wide: true, onOpen: noop })
+  const autoElement = collect(autoTree, element => element.type === CardView)[0]
+  const autoCard = autoElement.type(autoElement.props)
+  assert.equal(autoCard.props.style.width, '100%')
+  assert.equal(autoCard.props.style.height, undefined)
+  assert.equal(autoCard.props['data-shape'], 'rows')
+
+  const bottomTree = SlotStrip({ slot: 'shell.bottom', cards: [autoFour], layout, store, t, now, wide: true, onOpen: noop })
+  const bottomStrip = collect(bottomTree, element => element.props?.className === 'dsh-ip-slotstrip')[0]
+  assert.equal(bottomStrip.props['data-axis'], 'row')
+  const bottomElement = collect(bottomTree, element => element.type === CardView)[0]
+  const bottomCard = bottomElement.type(bottomElement.props)
+  assert.equal(bottomCard.props.style.width, undefined)
+})
+
+test('previews resolve percentages and fills against the reference width', () => {
+  const half = CardPreview({ card: { ...card, width: { unit: '%', value: 50 } }, metrics: [metric], preset: PLACEMENT_PRESETS['sidebar.footer.action'], referenceWidth: 360 })
+  assert.equal(half.props.style.width, '180px')
+  assert.equal(half.props['data-shape'], 'pill')
+
+  const four = { ...card, metrics: ['m1', 'm1', 'm1', 'm1'] }
+  const fill = CardPreview({ card: four, metrics: [metric], preset: PLACEMENT_PRESETS['sidebar.footer.action'], referenceWidth: 360 })
+  assert.equal(fill.props.style.width, '360px')
+  assert.equal(fill.props['data-shape'], 'rows')
+
+  const px = CardPreview({ card: { ...card, width: { unit: 'px', value: 320 } }, metrics: [metric], preset: PLACEMENT_PRESETS['shell.bottom'], referenceWidth: 360 })
+  assert.equal(px.props.style.width, '320px')
 })
 
 test('an empty card grid offers the create action', () => {

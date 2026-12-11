@@ -27,8 +27,9 @@ Design note: the design originally used `connection.rpc.handle`. That API is unu
 ## Source layout
 
 - **Host adapters**: one file per platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; platform-neutral metadata result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
-- **Client assembly**: `src/client/index.tsx` is the only assembly point (store creation, slot registration, sidebar entry, stylesheet and component-theme injection). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `components/` holds the editor dialogs, the card runtime, the shared card preview and the error boundary; `app/` holds the snapshot store, hooks, i18n, the Arco theme bridge and constants; `ui/` holds the component entry point and the form layout helper.
-- **Layer rules** (enforced by `tests/architecture.test.mjs`): pages do not import each other except through the `BuilderSection` shell, `cards/` and `ui/` never import a page, and the pure modules (`constants`, `i18n`, `format`, `styles`, `cards/style`, `ui/preview`) stay free of React and DOM access.
+- **Client assembly**: `src/client/index.tsx` is the only assembly point (store creation, slot registration, sidebar entry, stylesheet and component-theme injection). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `components/` holds the editor dialogs, the card runtime, the shared card preview and the error boundary; `app/` holds the snapshot store, hooks, i18n, the Arco theme bridge, placement presets and constants; `ui/` holds the component entry point and the form layout helper.
+- **Placement presets**: `app/placement-presets.ts` is the single source of truth for each placement's auto width/height, container axis, alignment, viewport cap and overflow; the card runtime, slots, stack and preview all consume its resolver.
+- **Layer rules** (enforced by `tests/architecture.test.mjs`): pages do not import each other except through the `BuilderSection` shell, `components/` and `ui/` never import a page, and the pure modules (`constants`, `i18n`, `format`, `styles`, `placement-presets`, `components/style`, `ui/preview`) stay free of React and DOM access.
 - **Adding a platform**: create `lib/presets/<id>.js` exporting a `Preset` (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`), register it in `lib/presets/index.js`, and add a fixture test. No handler, validator, or UI change is needed; `presetCatalog` projects the adapter for the editor automatically.
 
 ## Anchors
@@ -39,14 +40,16 @@ A card either floats in a frame corner or is pinned into a layout slot that allo
 |---|---|
 | `floating` | One of the four corners; overlay only, never takes layout space |
 | `free` | Exact frame coordinates; drag anywhere, no grid or edge snapping |
-| `shell.bottom` | Full-width bottom bar; its height reduces the three columns |
-| `conversation.input.dock` | Full-width row above the composer, only while a session is open |
-| `conversation.composer.dock` | Row below the composer, only while a session is open |
-| `sidebar.footer.action` | Compact chip beside Settings; a dot button when the sidebar is a 56px rail |
+| `shell.bottom` | Full-width bottom bar; auto cards fit content, explicit sizes stay exact and the bar grows/scrolls |
+| `conversation.input.dock` | Full-width row above the composer; auto cards fill the composer width, only while a session is open |
+| `conversation.composer.dock` | Row below the composer; auto cards fit content, only while a session is open |
+| `sidebar.footer.action` | Full-width card block above Settings; auto cards fill the sidebar width; a dot button when the sidebar is a 56px rail |
+
+Every placement has a preset: an auto axis reads it, an explicit px/% axis overrides it. Vertical regions (sidebar foot, input dock) fill the available width; horizontal strips (bottom bar, composer dock) fit content. A card is never shrunk: when an explicit size exceeds the slot, the strip scrolls and caps its viewport (bottom bar `min(45vh, 480px)`, docks and sidebar foot `min(40vh, 420–480px)`).
 
 Dragging works from the card body (a 5px threshold separates it from a click), not just the `⋮⋮` handle. While dragging, a translucent mask dims the frame, every available slot floats above it as a labelled block (“Bottom bar · 2”), and the hovered slot gets a stronger dashed border plus a “Pin to …” tag. The dragged card is a clone of the real card, so it keeps its exact appearance; the original stays dimmed in place. The drop either pins the card (appending to that slot's order), reorders it inside its current corner or slot, or stores an exact free position. Unavailable slots never appear as targets, and a drag never opens the card popover by accident.
 
-Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot availability is detected from the slot declaration lifecycle. When a session slot disappears, the card follows its `fallback`: `hide` (default), `float` (its corner), or `bottom`. Legacy cards with only a `zone` load as floating; `composer-dock` cards become composer-slot cards.
+Pinned cards render inside their slot's strip — horizontal for the bottom bar and the two docks, a vertical full-width block for the sidebar foot — ordered by `anchor.order`. Slot cards keep the size they are configured with. When a session slot disappears, the card follows its `fallback`: `hide` (default), `float` (its corner), or `bottom`. Legacy cards with only a `zone` load as floating; `composer-dock` cards become composer-slot cards.
 
 `shell.bottom` is a single-occupant slot and is currently free; registering our entry takes it. If another plugin later occupies it, the two cannot coexist and the newer registration wins.
 
@@ -54,7 +57,7 @@ Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot
 
 - **Preset**: a built-in platform's authentication and query interfaces.
 - **Metadata** (Chinese UI: 元信息; code and data still use `Metric`/`defs`): preset or custom request + extraction paths + data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`) + display form (`text`, `bar`, `badge`, `switch`, `link`).
-- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones, and an optional size (`width` as `auto`/`px`/`%`, `height` as `auto`/`px`). Cards without a `height` load as `auto`, so files written before the field existed need no migration.
+- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones, and an optional size (`width` as `auto`/`px`/`%`, `height` as `auto`/`px`). An auto axis reads the placement preset; an explicit axis is exact in every placement. Cards without a `height` load as `auto`, so files written before the field existed need no migration.
 - **Zone**: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `composer-dock`, each with its own offsets.
 
 ## Using it
@@ -62,27 +65,27 @@ Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot
 Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page is the host's centred, readable column: one title, one summary line (`N metadata · M cards · K need attention`, where the attention count filters the list), a segmented tab bar with counts, and the active pane below it. Metadata renders as hairline rows with a status dot; cards render as a grid of previews (no placement or offset controls); settings sit in two hairline sections. The tab you pick is remembered for the session.
 
 1. **Metadata**: **New metadata item** opens an editor dialog — pick a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”. Rows stay quiet: the row itself opens the editor (Enter works too) and the `⋯` menu reveals Edit and Remove.
-2. **Cards**: **New card** opens a dialog — pick 1-4 metadata items, choose `rows`/`inline`, set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`), and check the live preview before saving. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a tile: the card renders at its stored size (scaled down when the tile is narrower), the tile labels the stored size and its placement, and **Edit** / **Remove** sit under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
+2. **Cards**: **New card** opens a dialog — pick 1-4 metadata items, choose `rows`/`inline`, set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`); while either axis is auto, the dialog states which placement default applies (for example “Auto — Sidebar foot: fill width × content height”) and the live preview uses that preset. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a tile: the card renders at its resolved size (scaled down when the tile is narrower), the tile labels the configured size and its placement, and **Edit** / **Remove** sit under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
 3. **Settings**: **Refresh policy** holds the minimum refresh interval and timeout as number fields and an `allowHttp` switch; **Save** is enabled only while the draft differs from the stored policy, and a saved policy shows a short confirmation. **Configuration** shows the data directory and exports or imports the configuration JSON.
 
 On the panel: drag the card body or the `⋮⋮` handle to move it, or use `Alt+↑/↓` inside a corner/slot. Clicking a normal card no longer opens a detail panel; a single link card still opens its usage page directly. The `⋯` menu reorders, edits or removes the card.
 
 ## Card appearance
 
-A card is an instrument, not a decoration: a tinted glass layer (`bg-layer-2` at 88% with a 10px backdrop blur), one hairline border, and two neutral shadows instead of a coloured glow — the host brand colour is near-black in light and near-white in dark, so a brand-tinted glow reads as a white neon sticker at night. Labels are small (`10.5/14`, secondary, tracked), values are the readout: the host code stack with `tabular-nums` at `12.5/18`, so a live clock or a changing balance never jitters the row width. Row cards, pills (28px) and compact chips (26px) share one radius scale: `12px` for cards, the host `8/4` steps for the menu, badge and controls, and a pill radius only for the two chip shapes.
+A card is an instrument, not a decoration: a tinted glass layer (`bg-layer-2` at 88% with a 10px backdrop blur), one hairline border, and two neutral shadows instead of a coloured glow — the host brand colour is near-black in light and near-white in dark, so a brand-tinted glow reads as a white neon sticker at night. Labels are small (`10.5/14`, secondary, tracked), values are the readout: the host code stack with `tabular-nums` at `12.5/18`, so a live clock or a changing balance never jitters the row width. Rows cards, pills and inline chips share one radius scale: `12px` for rows cards, the host `8/4` steps for the menu, badge and controls, and a pill radius for the two chip shapes. The pill minimum height comes from a preset token (`28px`), not from a fixed height rule.
 
 The **Cards** page edits two optional style fields per card:
 
 - **Background**: a hex color tint that keeps the glass translucency; clearing it returns to the theme layer.
 - **Text color**: a hex color covering labels, values, links and the default bar fill by overriding the card-scoped label tokens; clearing it returns to the host theme.
 
-A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance; pill and compact cards keep their own fixed height and ignore the setting, as do cards pinned into a slot.
+A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance. The height applies in every placement, including slots: an explicit height turns a rows-layout card into a rows box, while an inline-layout card stays a capsule. An auto axis uses the placement preset, so moving an auto card between placements can change that axis; an explicit px/% axis never changes.
 
 The editor shows a live style preview of the card with the current metadata. Width and height are edited in the card dialog; alignment stays part of the stored layout and still applies to cards that set it. Placement is not edited here: drag the card on the main view to move or pin it.
 
 ### Grid previews
 
-The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card at its stored width and height, then scales the whole thing down when the card is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. One line under the preview states the stored size and placement (`3 items · 320px × 96px · Bottom bar`), and the tile's Edit and Remove actions appear on hover or keyboard focus.
+The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card with its effective placement preset: an auto axis follows that preset, `px` keeps its value, and `%` is resolved against a 360px reference width for the preview (the label still shows the configured percentage). The whole card is then scaled down when it is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. One line under the preview states the configured size and placement (`3 items · 320px × 96px · Bottom bar`), and the tile's Edit and Remove actions appear on hover or keyboard focus.
 
 ### Page-level components
 
@@ -134,11 +137,12 @@ Writes are atomic (temp file + rename) with one `.bak`; an unreadable file is qu
 - `switch` is a read-only indicator (`aria-disabled`); no control can change a platform's state.
 - No history, charts, billing analysis, or multiple accounts per platform.
 - Custom metadata support declarative paths only (dot, bracket, index) and named derivations; no expressions.
+- Auto-sized cards follow their placement preset, so moving one can change that axis; explicit px/% sizes never change. An explicit width wider than the sidebar produces a horizontal scroll there rather than being clipped.
 - Placement is persisted and applied immediately, but a browser refresh is needed to load a new client bundle after an upgrade.
 
 ## Verification
 
-- `node --test tests/*.test.mjs`: 50 tests covering paths, extraction, validation, stores, atomic writes, the guarded fetcher, scheduler backoff, presets, and channel handlers.
+- `node --test tests/*.test.mjs`: 120 tests covering paths, extraction, validation, stores, atomic writes, the guarded fetcher, scheduler backoff, presets, placement presets, card-sizing CSS contracts, and channel handlers.
 - Route probe without browser credentials: `POST /info-card/ping` returns 403.
 - Slot inspection: `shell.overlay` contains the `info-card` occupant.
-- Visual acceptance on Desktop and `dsh web` (five zones, themes, locales, drag, popover) remains manual; see the change tasks.
+- Visual acceptance on Desktop and `dsh web` (five zones, themes, locales, drag, popover, placement presets, sidebar wide/rail, explicit oversize scrolling) remains manual; see the change tasks.

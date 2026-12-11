@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeT, DICT, statusLabel } from '../src/client/app/i18n.ts'
 import { attentionDefs, cardSummary, compact, countdown, isRowActivation, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
-import { ALIGN_X, cardCustomStyle, cardSizeStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
+import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
+import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale, sizeLabel } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, sortSlotCards } from '../src/client/app/constants.ts'
 
@@ -47,23 +48,27 @@ test('card style maps custom colors into scoped variables', () => {
   assert.match(style['--dsw-alias-label-secondary'], /^color-mix\(in srgb, #aabbcc 78%, transparent\)$/)
 })
 
-test('card size helpers keep unit semantics', () => {
-  assert.deepEqual(cardSizeStyle({}), {})
-  assert.deepEqual(cardSizeStyle({ width: { unit: 'auto', value: 240 } }), {})
-  assert.deepEqual(cardSizeStyle({ width: { unit: 'px', value: 240 } }), { width: '240px' })
-  assert.deepEqual(cardSizeStyle({ width: { unit: '%', value: 100 } }), { width: '100%' })
-  assert.deepEqual(cardSizeStyle({ width: { unit: 'auto' }, height: { unit: 'auto' } }), {})
-  assert.deepEqual(cardSizeStyle({ height: { unit: 'px', value: 96 } }), { height: '96px' })
-  assert.deepEqual(
-    cardSizeStyle({ width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }),
-    { width: '320px', height: '96px' },
-  )
+test('card size resolution keeps unit semantics and explicit priority', () => {
+  const preset = PLACEMENT_PRESETS['shell.bottom']
+  assert.equal(resolveCardBox({}, preset).width, undefined)
+  assert.equal(resolveCardBox({ width: { unit: 'auto', value: 240 } }, preset).width, undefined)
+  assert.equal(resolveCardBox({ width: { unit: 'px', value: 240 } }, preset).width, '240px')
+  assert.equal(resolveCardBox({ width: { unit: '%', value: 100 } }, preset).width, '100%')
+  assert.equal(resolveCardBox({ width: { unit: 'auto' }, height: { unit: 'auto' } }, preset).height, undefined)
+  assert.equal(resolveCardBox({ height: { unit: 'px', value: 96 } }, preset).height, '96px')
+  const both = resolveCardBox({ width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }, preset)
+  assert.equal(both.width, '320px')
+  assert.equal(both.height, '96px')
   assert.deepEqual(ALIGN_X, { left: 'flex-start', center: 'center', right: 'flex-end' })
 })
 
-test('pill and compact cards ignore a configured height', () => {
-  const card = { width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }
-  assert.deepEqual(cardSizeStyle(card, { pill: true }), { width: '320px' })
+test('an explicit height survives a pill-shaped card', () => {
+  const card = { layout: 'inline', metrics: ['m1'], width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }
+  const box = resolveCardBox(card, PLACEMENT_PRESETS['shell.bottom'])
+  assert.equal(box.width, '320px')
+  assert.equal(box.height, '96px')
+  assert.equal(box.shape, 'inline')
+  assert.equal(box.explicitHeight, true)
 })
 
 test('grid previews scale down but never up', () => {

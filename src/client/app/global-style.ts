@@ -1,5 +1,6 @@
 /** Inject the plugin-wide stylesheet once, with DSH style ownership tags. */
 import globalCss from './global.css'
+import { PLACEMENT_TOKENS } from './placement-presets.ts'
 
 export function injectGlobalStyle(ctx: any, pluginName = '@local/dsh-info-card'): void {
   ctx.effect(() => {
@@ -11,7 +12,7 @@ export function injectGlobalStyle(ctx: any, pluginName = '@local/dsh-info-card')
     const tag = document.createElement('style')
     tag.dataset.plugin = pluginName
     tag.dataset.pluginCss = tagId
-    tag.textContent = globalCss
+    tag.textContent = `${globalCss}\n:root{--dsh-ip-chip-min-height:${PLACEMENT_TOKENS.chipMinHeight}px}`
     document.head.appendChild(tag)
     return () => tag.remove()
   }, 'info-card: global styles')

@@ -5,26 +5,42 @@
    colour is near-black in light and near-white in dark, so it never glows. */
 .dsh-ip-card{
   --dsh-ip-surface: color-mix(in srgb, var(--dsh-ip-card-bg, var(--dsw-alias-bg-layer-2)) 88%, transparent);
-  display:flex;flex-direction:column;gap:4px;
-  padding:8px 10px;
+  display:flex;flex:none;
+  width:max-content;max-width:100%;min-width:0;height:auto;
   border-radius:var(--dsw-radius-md, 12px);
   background:var(--dsh-ip-surface);
   border:0.5px solid var(--dsw-alias-border-l2);
   color:var(--dsw-alias-label-primary);
   font-size:12.5px;line-height:18px;
-  min-width:150px;max-width:300px;
   box-sizing:border-box;position:relative;cursor:default;outline:none;
   -webkit-backdrop-filter:blur(10px) saturate(120%);
   backdrop-filter:blur(10px) saturate(120%);
   box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 18px rgba(0,0,0,.10);
   transition:box-shadow .16s ease;
 }
+.dsh-ip-card[data-shape="rows"]{flex-direction:column;gap:4px;padding:8px 10px;border-radius:var(--dsw-radius-md, 12px)}
+.dsh-ip-card[data-shape="inline"],.dsh-ip-card[data-shape="pill"]{flex-direction:row;align-items:center;justify-content:center;gap:8px;padding:0 10px;min-height:var(--dsh-ip-chip-min-height, 28px);border-radius:999px}
+.dsh-ip-card[data-shape="pill"]{gap:0}
+.dsh-ip-card[data-explicit-width]{max-width:none}
+.dsh-ip-card[data-explicit-height]{overflow:hidden}
 [data-ds-dark-theme] .dsh-ip-card{box-shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.45)}
+.dsh-ip-chip{
+  --dsh-ip-surface: color-mix(in srgb, var(--dsh-ip-card-bg, var(--dsw-alias-bg-layer-2)) 88%, transparent);
+  display:inline-flex;align-items:center;gap:6px;
+  box-sizing:border-box;min-height:var(--dsh-ip-chip-min-height, 28px);padding:0 10px;
+  max-width:min(420px, calc(100vw - 48px));
+  border-radius:999px;background:var(--dsh-ip-surface);
+  border:0.5px solid var(--dsw-alias-border-l2);
+  color:var(--dsw-alias-label-primary);font-size:12.5px;line-height:18px;
+  -webkit-backdrop-filter:blur(10px) saturate(120%);
+  backdrop-filter:blur(10px) saturate(120%);
+  box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 18px rgba(0,0,0,.10);
+}
+[data-ds-dark-theme] .dsh-ip-chip{box-shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.45)}
 .dsh-ip-card:hover{box-shadow:0 1px 2px rgba(0,0,0,.10),0 10px 26px rgba(0,0,0,.14)}
 [data-ds-dark-theme] .dsh-ip-card:hover{box-shadow:0 1px 2px rgba(0,0,0,.40),0 12px 30px rgba(0,0,0,.52)}
 .dsh-ip-preview{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;border:0.5px dashed var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base)}
-.dsh-ip-card[data-pill="true"]{border-radius:999px;height:28px;justify-content:center;padding:0 10px;gap:0}
-.dsh-ip-card[data-fixed-height="true"]{overflow:hidden;justify-content:flex-start}
+
 .dsh-ip-card:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
 .dsh-ip-card .dsh-ip-handle{position:absolute;left:0;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;justify-content:center;width:16px;height:22px;padding:0;border:0;border-radius:var(--dsw-radius-xs, 4px);background:var(--dsh-ip-surface);color:var(--dsw-alias-label-secondary);cursor:grab;opacity:0;font-size:10px;line-height:1;touch-action:none}
 .dsh-ip-card:hover .dsh-ip-handle,.dsh-ip-card:focus-within .dsh-ip-handle{opacity:.85}
@@ -47,6 +63,7 @@
 .dsh-ip-link{color:var(--dsw-alias-label-primary);text-decoration:underline;text-decoration-color:var(--dsw-alias-border-l3);text-underline-offset:2px}
 .dsh-ip-link:hover{text-decoration-color:currentColor}
 .dsh-ip-insert{height:2px;border-radius:2px;background:var(--dsw-alias-brand-primary);pointer-events:none}
+.dsh-ip-stack>.dsh-ip-insert{width:100%}
 .dsh-ip-insert[data-dock="true"]{width:2px;height:auto;min-height:20px}
 .dsh-ip-ghost{position:fixed;z-index:60;pointer-events:none;opacity:.9}
 .dsh-ip-pop{position:fixed;z-index:70;width:300px;max-height:60vh;overflow:auto;background:var(--dsw-alias-bg-overlay);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md, 12px);padding:10px 12px;color:var(--dsw-alias-label-primary);font-size:12.5px;line-height:18px;box-sizing:border-box;box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 26px rgba(0,0,0,.14)}
@@ -161,15 +178,19 @@
   .dsh-ip-pg-fieldlabel{flex-basis:auto}
   .dsh-ip-pg-head{align-items:center}
 }
-.dsh-ip-card[data-compact="true"]{height:26px;border-radius:999px;padding:0 8px;min-width:0;max-width:210px;flex:none;justify-content:center;overflow:hidden}
-.dsh-ip-slotstrip{display:flex;align-items:stretch;gap:8px;width:100%;min-width:0;overflow-x:auto;overflow-y:hidden;pointer-events:auto}
-.dsh-ip-slotcell{flex:1 1 0;min-width:0;display:flex;align-self:stretch}
+.dsh-ip-slotstrip{display:flex;gap:8px;width:100%;min-width:0;box-sizing:border-box;pointer-events:auto}
+.dsh-ip-slotstrip[data-axis="column"]{flex-direction:column;align-items:flex-start}
+.dsh-ip-slotstrip[data-axis="row"]{flex-direction:row;align-items:flex-start}
+.dsh-ip-slotstrip[data-overflow-x="auto"]{overflow-x:auto}
+.dsh-ip-slotstrip[data-overflow-x="hidden"]{overflow-x:hidden}
+.dsh-ip-slotstrip[data-overflow-y="auto"]{overflow-y:auto}
+.dsh-ip-slotstrip[data-overflow-y="hidden"]{overflow-y:hidden}
+.dsh-ip-slotstrip[data-axis="column"] .dsh-ip-insert{width:100%}
 .dsh-ip-bottom{padding:6px 16px;border-top:0.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-base);box-sizing:border-box;width:100%}
 .dsh-ip-dockabove{padding:2px 0 6px}
-.dsh-ip-dockbelow{padding:6px 0 2px}
-.dsh-ip-footerstrip{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
-.dsh-ip-footerstrip .dsh-ip-card{max-width:180px}
-.dsh-ip-footerstrip[data-wide="false"] .dsh-ip-card{max-width:24px;width:24px;padding:0;justify-content:center}
+.dsh-ip-dockbelow{padding:6px 0 2px;flex:1 1 auto;min-width:0}
+.dsh-ip-footerstrip{display:block;width:100%;min-width:0}
+.dsh-ip-footerstrip[data-wide="false"]{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
 .dsh-ip-dotbutton{width:24px;height:24px;border-radius:50%;border:0.5px solid var(--dsw-alias-border-l2);background:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .dsh-ip-dotbutton:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .dsh-ip-dotbutton:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}

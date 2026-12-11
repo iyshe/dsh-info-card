@@ -10,6 +10,7 @@ const PURE = new Set([
   'src/client/app/constants.ts',
   'src/client/app/i18n.ts',
   'src/client/app/format.ts',
+  'src/client/app/placement-presets.ts',
   'src/client/app/styles.ts',
   'src/client/components/style.ts',
   'src/client/ui/preview.ts',
