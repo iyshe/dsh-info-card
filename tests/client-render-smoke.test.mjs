@@ -56,6 +56,38 @@ const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SettingsPage } = await import('../src/client/pages/SettingsPage/index.tsx')
 const { BuilderSection } = await import('../src/client/pages/BuilderPage/index.tsx')
 const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
+const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
+const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
+
+/** Walk the stub element tree: element types, their children and their prop children. */
+function walk(node, visit) {
+  if (node === null || node === undefined || typeof node === 'string') return
+  if (Array.isArray(node)) {
+    for (const child of node) walk(child, visit)
+    return
+  }
+  if (typeof node !== 'object') return
+  if (node.type !== undefined) visit(node)
+  for (const child of node.children ?? []) walk(child, visit)
+  if (node.type !== undefined) walk(node.props?.children, visit)
+}
+
+/** All text nodes under a stub element tree (children live in props.children). */
+function texts(node, out = []) {
+  if (typeof node === 'string') out.push(node)
+  else if (typeof node === 'number') out.push(String(node))
+  else if (Array.isArray(node)) for (const child of node) texts(child, out)
+  else if (node !== null && typeof node === 'object') texts(node.props?.children, out)
+  return out
+}
+
+function collect(tree, predicate) {
+  const found = []
+  walk(tree, element => {
+    if (predicate(element)) found.push(element)
+  })
+  return found
+}
 
 const t = makeT('en')
 const now = Date.now()
@@ -93,7 +125,7 @@ const layout = { version: 1, revision: 1, zones: { 'top-right': { offsetX: 16, o
 const snapshot = { metrics: [metric], sources: [], revision: 1, generatedAt: now }
 const state = {
   snapshot, layout, definitions, revision: 1, banner: null, announcement: '', dragging: null,
-  ready: true, slotLive: { 'shell.bottom': true, 'conversation.input.dock': true, 'conversation.composer.dock': true, 'sidebar.footer.action': true }, drag: null,
+  ready: true, tab: 'metrics', slotLive: { 'shell.bottom': true, 'conversation.input.dock': true, 'conversation.composer.dock': true, 'sidebar.footer.action': true }, drag: null,
 }
 const store = {
   getSnapshot: () => state,
@@ -161,4 +193,152 @@ test('metric renderers cover every status and display form', () => {
   for (const variant of variants) {
     assert.equal(typeof MetricValue({ metric: variant, inline: false, t, now, card }), 'object')
   }
+})
+
+test('the page frame is the host column, not a full-width panel', () => {
+  const tree = PanelPage({ ctx, store })
+  const classes = collect(tree, element => typeof element.props?.className === 'string')
+    .map(element => element.props.className)
+  assert.ok(classes.includes('dsh-ip-page'), 'page frame class')
+  assert.ok(classes.includes('dsh-ip-pg-scroll'), 'scrolling column class')
+  assert.ok(classes.includes('dsh-ip-pg-col'), 'readable column class')
+  assert.ok(!classes.some(name => name.includes('dsh-ip-panel')), 'no bordered panel wrapper')
+})
+
+test('the page head carries one title and one tab-specific primary action', () => {
+  const previous = state.tab
+  try {
+    state.tab = 'metrics'
+    const metricsTree = BuilderSection({ ctx, store })
+    const headings = collect(metricsTree, element => element.type === 'h2')
+    assert.equal(headings.length, 1, 'exactly one page title')
+    assert.equal(texts(headings[0]).join(''), 'Info card')
+    const metricLabels = collect(metricsTree, element => element.type === 'button').map(element => texts(element).join(''))
+    assert.ok(metricLabels.includes('+ New metadata item'), 'metadata primary action')
+    assert.ok(!metricLabels.includes('+ New card'), 'cards action stays on the cards tab')
+    const tabs = collect(metricsTree, element => element.type === SegmentedTabs)[0].props.tabs
+    assert.deepEqual(tabs.map(tab => tab.key), ['metrics', 'cards', 'general'])
+    assert.deepEqual(tabs.map(tab => tab.count), [1, 1, undefined])
+
+    state.tab = 'cards'
+    const cardLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    assert.ok(cardLabels.includes('+ New card'), 'cards primary action')
+    assert.ok(!cardLabels.includes('+ New metadata item'))
+
+    state.tab = 'general'
+    const settingsLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    assert.ok(!settingsLabels.some(label => label.startsWith('+ ')), 'settings has no create action')
+  } finally {
+    state.tab = previous
+  }
+})
+
+test('the segmented tabs expose roles, counts and arrow-key order', () => {
+  const bar = SegmentedTabs({
+    label: 'Tabs',
+    tabs: [
+      { key: 'metrics', label: 'Metadata', count: 1 },
+      { key: 'cards', label: 'Cards', count: 2 },
+    ],
+    value: 'metrics',
+    onChange: noop,
+  })
+  const list = collect(bar, element => element.props?.role === 'tablist')
+  assert.equal(list.length, 1)
+  assert.equal(list[0].props['aria-label'], 'Tabs')
+  const tabs = collect(bar, element => element.props?.role === 'tab')
+  assert.equal(tabs.length, 2)
+  assert.equal(tabs[0].props['aria-selected'], true)
+  assert.equal(tabs[0].props.tabIndex, 0)
+  assert.equal(tabs[1].props['aria-selected'], false)
+  assert.equal(tabs[1].props.tabIndex, -1)
+  assert.equal(tabs[0].props['aria-controls'], 'dsh-ip-pane-metrics')
+  assert.equal(tabs[1].props['aria-controls'], 'dsh-ip-pane-cards')
+  assert.ok(texts(tabs[1]).includes('2'), 'tab count is rendered')
+  assert.equal(nextTabKey(['metrics', 'cards'], 'cards', 1), 'metrics')
+  assert.equal(nextTabKey(['metrics', 'cards'], 'metrics', -1), 'cards')
+  assert.equal(nextTabKey([], 'metrics', 1), 'metrics')
+})
+
+test('metadata rows carry status, interface and a keyboard-activatable row button', () => {
+  const page = MetricsPage({ ctx, store, definitions, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop })
+  const rows = collect(page, element => element.type === 'li')
+  assert.equal(rows.length, 1)
+  const rowText = texts(rows[0]).join(' ')
+  assert.match(rowText, /Metric/, 'row title')
+  assert.match(rowText, /deepseek · account-balance/, 'preset and interface')
+  assert.match(rowText, /OK/, 'status in words')
+  assert.match(rowText, /1 cards/, 'cards referencing the item')
+  const rowButton = collect(rows[0], element => element.props?.role === 'button')[0]
+  assert.equal(rowButton.props.tabIndex, 0)
+  assert.equal(typeof rowButton.props.onKeyDown, 'function')
+  assert.match(rowButton.props['aria-label'], /Edit/)
+  const dots = collect(rows[0], element => element.type === StateDot)
+  assert.equal(dots.length, 1)
+  assert.equal(dots[0].props.tone, 'ok')
+  const menu = collect(rows[0], element => element.type === RowMenu)[0]
+  assert.deepEqual(menu.props.items.map(item => item.key), ['edit', 'remove'])
+  assert.equal(typeof menu.props.items[1].confirm.onOk, 'function', 'remove keeps its confirmation')
+})
+
+test('row menus start closed with menu semantics', () => {
+  const menu = RowMenu({ label: 'More actions', t, items: [{ key: 'edit', label: 'Edit', onSelect: noop }] })
+  const trigger = collect(menu, element => element.type === 'button')[0]
+  assert.equal(trigger.props['aria-haspopup'], 'menu')
+  assert.equal(trigger.props['aria-expanded'], false)
+  assert.equal(trigger.props['aria-label'], 'More actions')
+  assert.equal(collect(menu, element => element.props?.role === 'menu').length, 0)
+})
+
+test('the attention filter narrows the list and can be cleared from the empty state', () => {
+  const errorSnapshot = { ...snapshot, metrics: [{ ...metric, status: 'error' }] }
+  const filtered = MetricsPage({
+    ctx, store, definitions, state: { ...state, snapshot: errorSnapshot }, active: 'en', t,
+    intent: null, onIntentHandled: noop, error: null, onError: noop, attentionOnly: true,
+  })
+  assert.equal(collect(filtered, element => element.type === 'li').length, 1, 'failing item stays')
+  assert.match(texts(filtered, []).join(' '), /Fetch failed/)
+
+  const none = MetricsPage({
+    ctx, store, definitions, state, active: 'en', t,
+    intent: null, onIntentHandled: noop, error: null, onError: noop, attentionOnly: true,
+  })
+  assert.equal(collect(none, element => element.type === 'li').length, 0)
+  assert.match(texts(none).join(' '), /Nothing needs attention/)
+  assert.equal(collect(none, element => element.type === 'button' && texts(element).join('') === 'Show all').length, 1)
+})
+
+test('an empty metadata library offers the create action', () => {
+  const blank = { ...definitions, defs: [] }
+  const page = MetricsPage({ ctx, store, definitions: blank, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop })
+  assert.match(texts(page).join(' '), /No metadata yet/)
+  assert.equal(collect(page, element => element.type === 'button' && texts(element).join('') === '+ New metadata item').length, 1)
+})
+
+test('card tiles summarise size and placement in one line and keep actions for hover', () => {
+  const page = CardsPage({ store, definitions, state, t, intent: null, onIntentHandled: noop, onNavigate: noop })
+  const tiles = collect(page, element => element.type === CardTile)
+  assert.equal(tiles.length, 1)
+  const tile = CardTile(tiles[0].props)
+  assert.match(texts(tile).join(' '), /1 items · Auto × Auto · Top right/)
+  assert.equal(collect(tile, element => element.props?.['data-actions'] === 'hover').length, 1)
+  assert.equal(collect(tile, element => element.type === 'button').length, 2, 'edit and remove')
+})
+
+test('an empty card grid offers the create action', () => {
+  const page = CardsPage({
+    store, definitions, state: { ...state, layout: { ...layout, cards: [] } }, t,
+    intent: null, onIntentHandled: noop, onNavigate: noop,
+  })
+  assert.match(texts(page).join(' '), /No cards yet/)
+  assert.equal(collect(page, element => element.type === 'button' && texts(element).join('') === '+ New card').length, 1)
+})
+
+test('settings split into policy and configuration, and save starts disabled', () => {
+  const page = SettingsPage({ store, definitions, state, t, setFormError: noop })
+  const headings = collect(page, element => element.type === 'h3').map(element => texts(element).join(''))
+  assert.deepEqual(headings, ['Refresh policy', 'Configuration'])
+  assert.match(texts(page).join(' '), /\/tmp\/info-card/)
+  const save = collect(page, element => element.type === 'button' && texts(element).join('') === 'Save')[0]
+  assert.equal(save.props.disabled, true, 'no unsaved change means no save')
 })

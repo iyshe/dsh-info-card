@@ -1,8 +1,9 @@
-/** Metadata library page: the list, deletion, and the editor dialog. */
+/** Metadata library page: the row list, row actions, and the editor dialog. */
 import * as React from 'react';
-import { useEffect, useState } from 'react';
-import { Button, Popconfirm, Space } from '../../ui/arco.tsx';
-import { popupProps } from '../../ui/arco.tsx';
+import { useEffect, useMemo, useState } from 'react';
+import { statusLabel } from '../../app/i18n.ts';
+import { attentionDefs, isRowActivation, statusTone } from '../../app/format.ts';
+import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { MetaModal } from '../../components/MetaModal/index.tsx';
 export function MetricsPage({
   ctx,
@@ -14,15 +15,18 @@ export function MetricsPage({
   intent,
   onIntentHandled,
   error,
-  onError
+  onError,
+  attentionOnly = false,
+  onShowAll = () => {}
 }) {
   const [modal, setModal] = useState(null);
   const defs = definitions.defs ?? [];
   const layout = state.layout;
   const snapshot = state.snapshot;
   const metrics = snapshot?.metrics ?? [];
-  const statusOf = id => metrics.find(metric => metric.id === id)?.status ?? 'idle';
+  const statusOf = id => metrics.find(metric => metric.id === id)?.status;
   const cardsWithMetric = id => (layout?.cards ?? []).filter(card => card.metrics.includes(id)).length;
+  const visible = useMemo(() => attentionOnly ? attentionDefs(defs, snapshot) : defs, [attentionOnly, defs, snapshot]);
   const openCreate = () => {
     onError(null);
     setModal({
@@ -53,6 +57,26 @@ export function MetricsPage({
       onIntentHandled();
     }
   }, [intent]);
-  const statusChip = status => <span className="dsh-ip-chip" data-status={status === 'ok' ? 'ok' : status === 'unconfigured' ? 'warn' : status === 'error' ? 'error' : 'idle'}>{status}</span>;
-  return <section className="dsh-ip-panel"><div className="dsh-ip-panelhead"><div><h3 className="dsh-ip-panel-title">{t('mainTab')}</h3><div className="dsh-ip-hint">{`${defs.length} ${t('metricCount')}`}</div></div><Button size="small" onClick={openCreate}>{`+ ${t('newMetric')}`}</Button></div>{defs.length === 0 ? <div className="dsh-ip-hint">{t('noMetrics')}</div> : null}<div className="dsh-ip-list">{defs.map(def => <div key={def.id} className="dsh-ip-listrow"><div className="dsh-ip-listmain"><span className="dsh-ip-strong">{def.label}</span><span className="dsh-ip-hint">{`${def.preset}${def.interface ? ` · ${def.interface}` : ''}`}</span></div>{statusChip(statusOf(def.id))}<span className="dsh-ip-hint">{`${cardsWithMetric(def.id)} ${t('cardsTab')}`}</span><div className="dsh-ip-listactions"><Space size={6}><Button size="small" onClick={() => openEdit(def)}>{t('modeEdit')}</Button><Popconfirm title={t('deleteMetricTitle')} content={`${t('deleteConfirm')} ${t('affectedCards')}: ${cardsWithMetric(def.id)}`} okText={t('remove')} cancelText={t('cancel')} onOk={() => removeDef(def.id)} {...popupProps()}><Button size="small" status="danger">{t('remove')}</Button></Popconfirm></Space></div></div>)}</div>{modal !== null ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={modal.def} onClose={closeModal} onSaved={closeModal} onError={onError} error={error} /> : null}</section>;
+  return <section className="dsh-ip-pg-pane">{visible.length === 0 ? <div className="dsh-ip-pg-empty"><p className="dsh-ip-pg-emptytext">{attentionOnly ? t('noAttention') : t('noMetrics')}</p>{attentionOnly ? <button type="button" className="dsh-ip-pg-action" data-variant="ghost" onClick={onShowAll}>{t('showAll')}</button> : <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={openCreate}>{`+ ${t('newMetric')}`}</button>}</div> : <ul className="dsh-ip-pg-rows">{visible.map(def => {
+    const tone = statusTone(statusOf(def.id));
+    const meta = `${def.preset}${def.interface ? ` · ${def.interface}` : ''}`;
+    return <li key={def.id} className="dsh-ip-pg-row"><div role="button" tabIndex={0} className="dsh-ip-pg-rowbtn" aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
+      if (isRowActivation(event.key)) {
+        event.preventDefault();
+        openEdit(def);
+      }
+    }}><StateDot tone={tone} /><span className="dsh-ip-pg-rowmain"><span className="dsh-ip-pg-rowtitle">{def.label}</span><span className="dsh-ip-pg-rowmeta">{meta}</span></span><span className="dsh-ip-pg-rowstate" data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className="dsh-ip-pg-rowrefs">{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></div><div className="dsh-ip-pg-rowactions"><RowMenu label={t('rowActions')} t={t} items={[{
+          key: 'edit',
+          label: t('modeEdit'),
+          onSelect: () => openEdit(def)
+        }, {
+          key: 'remove',
+          label: t('remove'),
+          confirm: {
+            title: t('deleteMetricTitle'),
+            content: `${t('deleteConfirm')} ${t('affectedCards')}: ${cardsWithMetric(def.id)}`,
+            onOk: () => removeDef(def.id)
+          }
+        }]} /></div></li>;
+  })}</ul>}{modal !== null ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} def={modal.def} onClose={closeModal} onSaved={closeModal} onError={onError} error={error} /> : null}</section>;
 }

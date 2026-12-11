@@ -1,12 +1,11 @@
-/** Cards page: the card grid and the editor dialog. */
+/** Cards page: the preview grid and the editor dialog. */
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Button, Empty, Popconfirm, Space } from '../../ui/arco.tsx';
-import { popupProps } from '../../ui/arco.tsx';
-import { cardAnchor } from '../../app/constants.ts';
+import { Popconfirm, popupProps } from '../../ui/arco.tsx';
+import { cardSummary } from '../../app/format.ts';
 import { CardPreview } from '../../components/CardPreview/index.tsx';
 import { CardModal } from '../../components/CardModal/index.tsx';
-import { previewScale, sizeLabel } from '../../components/scale.ts';
+import { previewScale } from '../../components/scale.ts';
 export function CardsPage({
   ctx,
   store,
@@ -48,7 +47,7 @@ export function CardsPage({
     }
   }, [intent]);
   if (layout === null) {
-    return <section className="dsh-ip-panel"><div className="dsh-ip-panelhead"><h3 className="dsh-ip-panel-title">{t('cardsTab')}</h3></div><div className="dsh-ip-hint">{t('loading')}</div></section>;
+    return <section className="dsh-ip-pg-pane"><div className="dsh-ip-pg-skeleton" /><div className="dsh-ip-pg-skeleton" /></section>;
   }
   const metricsFor = card => card.metrics.map(id => {
     const metric = metricsById.get(id);
@@ -60,11 +59,11 @@ export function CardsPage({
       text: metric.text
     };
   });
-  return <section className="dsh-ip-panel"><div className="dsh-ip-panelhead"><div><h3 className="dsh-ip-panel-title">{t('cardsTab')}</h3><div className="dsh-ip-hint">{`${layout.cards.length} ${t('cardCount')}`}</div></div><Button size="small" onClick={openCreate}>{`+ ${t('newCard')}`}</Button></div><div className="dsh-ip-hint">{t('positionHint')}</div>{layout.cards.length === 0 ? <div className="dsh-ip-empty"><Empty description={t('noCards')} /><Button size="small" onClick={openCreate}>{`+ ${t('newCard')}`}</Button></div> : <div className="dsh-ip-grid">{layout.cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
+  return <section className="dsh-ip-pg-pane"><p className="dsh-ip-pg-note">{t('positionHint')}</p>{layout.cards.length === 0 ? <div className="dsh-ip-pg-empty"><p className="dsh-ip-pg-emptytext">{t('noCards')}</p><button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={openCreate}>{`+ ${t('newCard')}`}</button></div> : <div className="dsh-ip-pg-tiles">{layout.cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
 }
 
-/** One grid cell: a 1:1 preview scaled to fit, plus the row of actions. */
-function CardTile({
+/** One grid cell: a 1:1 preview scaled to fit, then the summary and its actions. */
+export function CardTile({
   card,
   metrics,
   t,
@@ -93,34 +92,10 @@ function CardTile({
     measure();
     return () => observer.disconnect();
   }, [card, metrics]);
-  return <div className="dsh-ip-tile"><div className="dsh-ip-tilebox" ref={boxRef} style={reserved === undefined ? undefined : {
+  const summary = cardSummary(card, metrics.length, t);
+  return <div className="dsh-ip-pg-tile"><div className="dsh-ip-pg-tilebox" ref={boxRef} style={reserved === undefined ? undefined : {
       height: reserved
-    }}><div className="dsh-ip-tilepreview" ref={previewRef} style={{
+    }}><div className="dsh-ip-pg-tilepreview" ref={previewRef} style={{
       transform: `scale(${scale})`
-    }}><CardPreview card={card} metrics={metrics} emptyHint={t('cardNoMetrics')} /></div></div><div className="dsh-ip-tilemeta"><span className="dsh-ip-strong">{card.label ?? card.id}</span><span className="dsh-ip-hint">{metrics.map(metric => metric.label).join(' · ') || t('cardNoMetrics')}</span><span className="dsh-ip-inline" style={{
-        gap: 6,
-        flexWrap: 'wrap'
-      }}><span className="dsh-ip-chip">{card.layout === 'inline' ? t('inline') : t('rows')}</span><span className="dsh-ip-chip">{sizeLabel(card, t('widthAuto'))}</span><span className="dsh-ip-chip">{anchorLabel(card, t)}</span></span></div><div className="dsh-ip-tilefoot"><Space size={6}><Button size="small" onClick={onEdit}>{t('modeEdit')}</Button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={onDelete} {...popupProps()}><Button size="small" status="danger">{t('remove')}</Button></Popconfirm></Space></div></div>;
-}
-
-/** Short human label for where a card sits, kept next to the tile. */
-function anchorLabel(card, t) {
-  const anchor = cardAnchor(card);
-  if (anchor.kind === 'slot') {
-    const keys = {
-      'shell.bottom': 'slotBottom',
-      'conversation.input.dock': 'slotInputDock',
-      'conversation.composer.dock': 'slotComposerDock',
-      'sidebar.footer.action': 'slotSidebarFooter'
-    };
-    return t(keys[anchor.slot] ?? 'anchorSlot');
-  }
-  if (anchor.kind === 'free') return t('freePosition');
-  const zones = {
-    'top-left': 'zoneTopLeft',
-    'top-right': 'zoneTopRight',
-    'bottom-left': 'zoneBottomLeft',
-    'bottom-right': 'zoneBottomRight'
-  };
-  return t(zones[anchor.zone] ?? 'anchorFloating');
+    }}><CardPreview card={card} metrics={metrics} emptyHint={t('cardNoMetrics')} /></div></div><span className="dsh-ip-pg-tiletitle">{card.label ?? card.id}</span><span className="dsh-ip-pg-tilesub">{metrics.map(metric => metric.label).join(' · ') || t('cardNoMetrics')}</span><span className="dsh-ip-pg-tilesub">{summary}</span><div className="dsh-ip-pg-tileactions" data-actions="hover"><button type="button" className="dsh-ip-pg-action" data-variant="ghost" onClick={onEdit}>{t('modeEdit')}</button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={onDelete} {...popupProps()}><button type="button" className="dsh-ip-pg-action" data-variant="ghost" data-danger="true">{t('remove')}</button></Popconfirm></div></div>;
 }

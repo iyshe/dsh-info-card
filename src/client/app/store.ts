@@ -5,6 +5,7 @@ export function createStore(ctx: any): any {
   let state: Record<string, any> = {
     snapshot: null, layout: null, definitions: null, revision: 0,
     banner: null, announcement: '', dragging: null, ready: false, slotLive: {}, drag: null,
+    tab: 'metrics',
   }
   const listeners = new Set<() => void>()
   let saveTimer: any = null
@@ -377,6 +378,7 @@ export function createStore(ctx: any): any {
     announce,
     setSlotLive,
     beginDrag,
+    setTab: (key: string) => { if (state.tab !== key) set({ tab: key }) },
     shouldIgnoreClick: () => Date.now() < suppressClickUntil,
   }
 }

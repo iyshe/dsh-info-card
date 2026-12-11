@@ -139,3 +139,36 @@ test('the client module loads and registers its three slots', () => {
     delete globalThis.document
   }
 })
+
+test('the artifact ships the host-shaped page chrome', () => {
+  for (const cls of [
+    'dsh-ip-pg-scroll',
+    'dsh-ip-pg-col',
+    'dsh-ip-pg-row',
+    'dsh-ip-pg-tab',
+    'dsh-ip-pg-dot',
+    'dsh-ip-pg-skeleton',
+    'dsh-ip-pg-savebar',
+    'dsh-ip-pg-attention',
+  ]) {
+    assert.ok(source.includes(cls), `artifact carries ${cls}`)
+  }
+  assert.match(source, /--dsh-frame-top-clearance/, 'the page clears the window top strip')
+  assert.match(source, /:focus-within/, 'actions reveal on keyboard focus')
+  assert.match(source, /hover:none/, 'touch devices see the row actions')
+  assert.match(source, /max-width:960px/, 'the page keeps the host column width')
+})
+
+test('the artifact ships the instrument card surface', () => {
+  const cardRule = source.match(/\.dsh-ip-card\{[^}]*\}/)?.[0] ?? ''
+  assert.ok(cardRule.length > 0, 'the card rule is in the artifact')
+  assert.match(cardRule, /--dsh-ip-surface/, 'cards resolve one tinted surface token')
+  assert.match(cardRule, /blur\(10px\)/, 'the card blurs less than it used to')
+  assert.match(cardRule, /0 1px 2px rgba\(0,0,0,\.08\)/, 'two neutral shadow layers')
+  assert.ok(!cardRule.includes('inset 0 1px 0'), 'no inner highlight layer')
+  assert.ok(!cardRule.includes('0 0 0.5px'), 'no brand ring layer')
+  assert.match(source, /tabular-nums/, 'readouts use tabular numerals')
+  assert.match(source, /--ds-font-family-code/, 'readouts use the host code stack')
+  assert.match(source, /\[data-ds-dark-theme\] \.dsh-ip-card/, 'dark theme gets its own shadow')
+  assert.ok(!source.includes('--dsh-ip-glow'), 'the brand-colour glow variable is gone')
+})

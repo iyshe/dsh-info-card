@@ -43,6 +43,12 @@ export const DICT = {
     cardCount: '张卡片', shownMetrics: '展示元信息', cardStyle: '卡片外观',
     positionHint: '卡片位置可在主界面直接拖动调整。', emptyCardHint: '选择 1–4 项元信息后保存。',
     layout: '排布', cardNoMetrics: '未选择元信息', deleteCardConfirm: '删除这张卡片？',
+    summaryMetrics: '项元信息', summaryCards: '张卡片', summaryAttention: '项异常',
+    cardSummaryItems: '项', tabsLabel: '页签', rowActions: '更多操作',
+    statusOk: '正常', statusUnconfigured: '未配置', statusError: '取数失败', statusIdle: '未取数',
+    statusLoading: '取数中', statusLink: '链接', saved: '已保存', dirtyHint: '有未保存的修改',
+    noAttention: '没有需要处理的元信息', showAll: '显示全部',
+    sectionRefresh: '刷新策略', sectionConfig: '配置',
   },
   en: {
     drag: 'Drag', moveUp: 'Move up', moveDown: 'Move down', edit: 'Edit on plugin page', remove: 'Remove',
@@ -86,10 +92,31 @@ export const DICT = {
     cardCount: 'cards', shownMetrics: 'Shown metadata', cardStyle: 'Card appearance',
     positionHint: 'Drag a card on the main view to change its position.', emptyCardHint: 'Pick 1-4 metadata items, then save.',
     layout: 'Layout', cardNoMetrics: 'No metadata selected', deleteCardConfirm: 'Delete this card?',
+    summaryMetrics: 'metadata items', summaryCards: 'cards', summaryAttention: 'need attention',
+    cardSummaryItems: 'items', tabsLabel: 'Tabs', rowActions: 'More actions',
+    statusOk: 'OK', statusUnconfigured: 'Not configured', statusError: 'Fetch failed', statusIdle: 'Not fetched',
+    statusLoading: 'Fetching', statusLink: 'Link', saved: 'Saved', dirtyHint: 'Unsaved changes',
+    noAttention: 'Nothing needs attention', showAll: 'Show all',
+    sectionRefresh: 'Refresh policy', sectionConfig: 'Configuration',
   },
 }
 
 export function makeT(active) {
   const dict = String(active).toLowerCase().startsWith('zh') ? DICT.zh : DICT.en
   return key => dict[key] ?? DICT.en[key] ?? key
+}
+
+/** Dictionary key for a metadata status; unknown states fall back to "not fetched". */
+export function statusKey(status: string | undefined): string {
+  if (status === 'ok') return 'statusOk'
+  if (status === 'unconfigured') return 'statusUnconfigured'
+  if (status === 'error') return 'statusError'
+  if (status === 'loading') return 'statusLoading'
+  if (status === 'link') return 'statusLink'
+  return 'statusIdle'
+}
+
+/** Localized label for a metadata status. */
+export function statusLabel(t: (key: string) => string, status: string | undefined): string {
+  return t(statusKey(status))
 }

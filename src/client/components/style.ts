@@ -22,10 +22,12 @@ export function cardCustomStyle(card: any): Record<string, string> {
   const style: Record<string, string> = {}
   if (card?.colors?.background) {
     style['--dsh-ip-card-bg'] = card.colors.background
-    style['--dsh-ip-glow'] = card.colors.background
   }
+  // The custom text colour has to reach the readouts too: values use the primary
+  // label token and the default bar fill follows it, so map it alongside `color`.
   if (card?.colors?.text) {
     style.color = card.colors.text
+    style['--dsw-alias-label-primary'] = card.colors.text
     style['--dsw-alias-label-secondary'] = `color-mix(in srgb, ${card.colors.text} 78%, transparent)`
     style['--dsw-alias-brand-primary'] = card.colors.text
   }

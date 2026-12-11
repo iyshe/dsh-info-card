@@ -16,8 +16,6 @@ import Select from '@arco-design/web-react/es/Select'
 import ColorPicker from '@arco-design/web-react/es/ColorPicker'
 import Checkbox from '@arco-design/web-react/es/Checkbox'
 import Switch from '@arco-design/web-react/es/Switch'
-import Tabs from '@arco-design/web-react/es/Tabs'
-import Empty from '@arco-design/web-react/es/Empty'
 import Popconfirm from '@arco-design/web-react/es/Popconfirm'
 import Alert from '@arco-design/web-react/es/Alert'
 import Space from '@arco-design/web-react/es/Space'
@@ -32,8 +30,6 @@ import '@arco-design/web-react/es/Select/style/css.js'
 import '@arco-design/web-react/es/ColorPicker/style/css.js'
 import '@arco-design/web-react/es/Checkbox/style/css.js'
 import '@arco-design/web-react/es/Switch/style/css.js'
-import '@arco-design/web-react/es/Tabs/style/css.js'
-import '@arco-design/web-react/es/Empty/style/css.js'
 import '@arco-design/web-react/es/Popconfirm/style/css.js'
 import '@arco-design/web-react/es/Alert/style/css.js'
 import '@arco-design/web-react/es/Space/style/css.js'
@@ -48,8 +44,6 @@ export {
   ColorPicker,
   Checkbox,
   Switch,
-  Tabs,
-  Empty,
   Popconfirm,
   Alert,
   Space,

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { resolveDataDir } from '../src/host/core/paths.ts'
 import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 import { LayoutStore, defaultZones } from '../src/host/stores/layout-store.ts'
+import { createStore } from '../src/client/app/store.ts'
 
 function tempDir() {
   return mkdtempSync(join(tmpdir(), 'info-card-'))
@@ -87,4 +88,13 @@ test('a corrupt layout is quarantined and yields an empty panel', () => {
   const layout = store.load()
   assert.deepEqual(layout.cards, [])
   assert.ok(store.corruptPath)
+})
+
+test('the client store defaults to the first tab and keeps a selection', () => {
+  const store = createStore({ locale: { getSnapshot: () => ({ active: 'en' }) } })
+  assert.equal(store.getSnapshot().tab, 'metrics')
+  store.setTab('cards')
+  assert.equal(store.getSnapshot().tab, 'cards')
+  store.setTab('cards')
+  assert.equal(store.getSnapshot().tab, 'cards')
 })

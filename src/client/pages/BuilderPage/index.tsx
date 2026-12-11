@@ -1,34 +1,35 @@
-/** Builder shell: tab selection, shared definitions load, error banner, cross-page intents. */
+/** Builder shell: page head, segmented tabs, summary line and cross-page intents. */
 import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { makeT } from '../../app/i18n.ts';
-import { Button, Space, Tabs } from '../../ui/arco.tsx';
+import { summarize } from '../../app/format.ts';
+import { SegmentedTabs } from '../../components/PageParts/index.tsx';
 import { CardsPage } from '../CardsPage/index.tsx';
 import { MetricsPage } from '../MetricsPage/index.tsx';
 import { SettingsPage } from '../SettingsPage/index.tsx';
 const TAB_KEYS = ['metrics', 'cards', 'general'];
 export function BuilderSection({
   ctx,
-  store,
-  full = false
+  store
 }) {
   const state = useStore(store);
   const active = useLocale(ctx);
   const t = useMemo(() => makeT(active), [active]);
-  const [tab, setTab] = useState('metrics');
   const [intent, setIntent] = useState(null);
+  const [attentionOnly, setAttentionOnly] = useState(false);
   const [formError, setFormError] = useState(null);
   useEffect(() => {
     void store.loadDefinitions().catch(error => setFormError(error));
   }, [store]);
   const definitions = state.definitions;
+  const tab = state.tab ?? 'metrics';
   if (definitions === null) {
-    return <div className="dsh-ip-builder"><div className="dsh-ip-hint">{t('loading')}</div></div>;
+    return <div className="dsh-ip-builder"><div className="dsh-ip-pg-head"><div className="dsh-ip-pg-heading"><h2 className="dsh-ip-pg-title">{t('panelTitle')}</h2><p className="dsh-ip-pg-intro">{t('panelSubtitle')}</p></div></div><div className="dsh-ip-pg-skeleton" /><div className="dsh-ip-pg-skeleton" /></div>;
   }
-  const layout = state.layout;
-  const navigate = (nextTab: string, action?: string) => {
-    setTab(nextTab);
+  const summary = summarize(definitions, state.snapshot, state.layout);
+  const navigate = (nextTab, action?) => {
+    store.setTab?.(nextTab);
     if (action !== undefined) setIntent({
       tab: nextTab,
       action,
@@ -37,6 +38,16 @@ export function BuilderSection({
   };
   const consumeIntent = () => setIntent(null);
   const tabLabel = key => key === 'metrics' ? t('mainTab') : key === 'cards' ? t('cardsTab') : t('settingsTab');
-  const actions = <Space size={8}><Button size="small" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</Button><Button size="small" disabled={layout === null} onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</Button></Space>;
-  return <div className={`dsh-ip-builder${full ? ' dsh-ip-builder-full' : ''}`}><Tabs className="dsh-ip-builder-tabs" activeTab={tab} onChange={key => navigate(key)} type="text" extra={actions} lazyload destroyOnHide={false}>{TAB_KEYS.map(key => <Tabs.TabPane key={key} title={tabLabel(key)}>{key === 'metrics' ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} /> : key === 'cards' ? <CardsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} onError={setFormError} /> : <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} />}</Tabs.TabPane>)}</Tabs>{formError ? <div className="dsh-ip-banner">{`${formError.code ?? ''} ${formError.message ?? ''}`}</div> : null}</div>;
+  const countOf = key => key === 'metrics' ? summary.metrics : key === 'cards' ? summary.cards : undefined;
+  const tabs = TAB_KEYS.map(key => ({
+    key,
+    label: tabLabel(key),
+    count: countOf(key)
+  }));
+  const action = tab === 'metrics' ? <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</button> : tab === 'cards' ? <button type="button" className="dsh-ip-pg-action" data-variant="primary" onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</button> : null;
+  const pane = tab === 'metrics' ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} attentionOnly={attentionOnly} onShowAll={() => setAttentionOnly(false)} /> : tab === 'cards' ? <CardsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} onError={setFormError} /> : <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} />;
+  return <div className="dsh-ip-builder"><div className="dsh-ip-pg-head"><div className="dsh-ip-pg-heading"><h2 className="dsh-ip-pg-title">{t('panelTitle')}</h2><p className="dsh-ip-pg-intro">{t('panelSubtitle')}</p></div>{action === null ? null : <div className="dsh-ip-pg-headactions">{action}</div>}</div><div className="dsh-ip-pg-summary"><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><button type="button" className="dsh-ip-pg-attention" aria-pressed={attentionOnly} onClick={() => {
+      setAttentionOnly(value => !value);
+      navigate('metrics');
+    }}>{`${summary.attention} ${t('summaryAttention')}`}</button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div id={`dsh-ip-pane-${tab}`} role="tabpanel" aria-labelledby={`dsh-ip-tab-${tab}`}>{pane}</div>{formError === null ? null : <div className="dsh-ip-banner">{`${formError.code ?? ''} ${formError.message ?? ''}`}</div>}</div>;
 }

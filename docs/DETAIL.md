@@ -59,22 +59,22 @@ Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot
 
 ## Using it
 
-Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page uses the full main-column width: metadata renders as a status list, cards render as a grid of previews (no placement or offset controls), and settings sit in two panels.
+Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page is the host's centred, readable column: one title, one summary line (`N metadata · M cards · K need attention`, where the attention count filters the list), a segmented tab bar with counts, and the active pane below it. Metadata renders as hairline rows with a status dot; cards render as a grid of previews (no placement or offset controls); settings sit in two hairline sections. The tab you pick is remembered for the session.
 
-1. **Metadata**: **New metadata item** opens an editor dialog — pick a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”.
+1. **Metadata**: **New metadata item** opens an editor dialog — pick a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”. Rows stay quiet: the row itself opens the editor (Enter works too) and the `⋯` menu reveals Edit and Remove.
 2. **Cards**: **New card** opens a dialog — pick 1-4 metadata items, choose `rows`/`inline`, set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`), and check the live preview before saving. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a tile: the card renders at its stored size (scaled down when the tile is narrower), the tile labels the stored size and its placement, and **Edit** / **Remove** sit under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
-3. **Settings**: minimum refresh interval and timeout as number fields, an `allowHttp` switch, the data directory, and export/import of the configuration JSON. Saving applies the policy through the Host; an import merges definitions and replaces the layout.
+3. **Settings**: **Refresh policy** holds the minimum refresh interval and timeout as number fields and an `allowHttp` switch; **Save** is enabled only while the draft differs from the stored policy, and a saved policy shows a short confirmation. **Configuration** shows the data directory and exports or imports the configuration JSON.
 
 On the panel: drag the card body or the `⋮⋮` handle to move it, or use `Alt+↑/↓` inside a corner/slot. Clicking a normal card no longer opens a detail panel; a single link card still opens its usage page directly. The `⋯` menu reorders, edits or removes the card.
 
 ## Card appearance
 
-Cards use a translucent frosted-glass surface: a tinted theme layer with a backdrop blur, a hairline translucent border, and a soft outer glow that intensifies on hover. The look inherits both host themes.
+A card is an instrument, not a decoration: a tinted glass layer (`bg-layer-2` at 88% with a 10px backdrop blur), one hairline border, and two neutral shadows instead of a coloured glow — the host brand colour is near-black in light and near-white in dark, so a brand-tinted glow reads as a white neon sticker at night. Labels are small (`10.5/14`, secondary, tracked), values are the readout: the host code stack with `tabular-nums` at `12.5/18`, so a live clock or a changing balance never jitters the row width. Row cards, pills (28px) and compact chips (26px) share one radius scale: `12px` for cards, the host `8/4` steps for the menu, badge and controls, and a pill radius only for the two chip shapes.
 
 The **Cards** page edits two optional style fields per card:
 
-- **Background**: a hex color tint that keeps the glass translucency, and also colors the outer glow; clearing it returns to the theme layer.
-- **Text color**: a hex color covering labels, values and links by overriding the card-scoped label tokens; clearing it returns to the host theme.
+- **Background**: a hex color tint that keeps the glass translucency; clearing it returns to the theme layer.
+- **Text color**: a hex color covering labels, values, links and the default bar fill by overriding the card-scoped label tokens; clearing it returns to the host theme.
 
 A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance; pill and compact cards keep their own fixed height and ignore the setting, as do cards pinned into a slot.
 
@@ -82,13 +82,13 @@ The editor shows a live style preview of the card with the current metadata. Wid
 
 ### Grid previews
 
-The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card at its stored width and height, then scales the whole thing down when the card is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. A chip under the preview states the stored size (`320px × 96px`, or `auto` where nothing is set).
+The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card at its stored width and height, then scales the whole thing down when the card is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. One line under the preview states the stored size and placement (`3 items · 320px × 96px · Bottom bar`), and the tile's Edit and Remove actions appear on hover or keyboard focus.
 
 ### Page-level components
 
-The plugin page and its dialogs are built from a bundled component library rather than hand-written controls, so dialogs get working focus traps, Escape handling and form semantics. The floating cards keep their own markup: they interact with frame geometry, `backdrop-filter` and the drag ghost, which a generic card component would fight.
+The page's dialogs and form controls come from a bundled component library rather than hand-written controls, so dialogs get working focus traps, Escape handling and form semantics. The page chrome — segmented tabs, list rows, the row action menu and the save bar — is host-shaped markup with plugin-prefixed CSS instead: the host's own primitives are not importable from a plugin, so the page copies their structure and sizing while keeping the semantics (`role="tablist"`/`role="tab"`, arrow-key tab switching, `role="menu"`, Enter on a row). The floating cards keep their own markup: they interact with frame geometry, `backdrop-filter` and the drag ghost, which a generic card component would fight.
 
-Every colour comes from the host theme (`--dsw-alias-*`). A small bridge maps the host palette onto the component layer's tokens at mount, and again whenever the host theme attribute changes, so light and dark both follow the window. Palette entries the library stores as `r,g,b` triples are resolved in the browser; the rest are mapped in CSS.
+Every colour comes from the host theme (`--dsw-alias-*`), and focus uses the host focus ring tokens. A small bridge maps the host palette onto the component layer's tokens at mount, and again whenever the host theme attribute changes, so light and dark both follow the window. Palette entries the library stores as `r,g,b` triples are resolved in the browser; the rest are mapped in CSS.
 
 The component stylesheet is injected once into a plugin-owned `<style>` tag. Its `body`/`html` rules — the vendored copy includes normalize.css — are rewritten into a `dsh-ip-arco` scope class or dropped during the build, and dialogs mount into a plugin-owned popup host instead of `document.body`, so neither the styling nor the stacking context leaks into the rest of the window.
 

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeT, DICT } from '../src/client/app/i18n.ts'
-import { compact, countdown, relative, toneFor } from '../src/client/app/format.ts'
+import { makeT, DICT, statusLabel } from '../src/client/app/i18n.ts'
+import { attentionDefs, cardSummary, compact, countdown, isRowActivation, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
 import { ALIGN_X, cardCustomStyle, cardSizeStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { previewScale, sizeLabel } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, sortSlotCards } from '../src/client/app/constants.ts'
@@ -40,11 +40,11 @@ test('card style maps custom colors into scoped variables', () => {
   assert.deepEqual(cardCustomStyle({ colors: { background: '', text: '' } }), {})
   const style = cardCustomStyle({ colors: { background: '#112233', text: '#aabbcc' } })
   assert.equal(style['--dsh-ip-card-bg'], '#112233')
-  assert.equal(style['--dsh-ip-glow'], '#112233')
+  assert.equal(style['--dsh-ip-glow'], undefined, 'the glow variable is gone')
   assert.equal(style.color, '#aabbcc')
   assert.equal(style['--dsw-alias-brand-primary'], '#aabbcc')
+  assert.equal(style['--dsw-alias-label-primary'], '#aabbcc', 'readouts follow the custom text colour')
   assert.match(style['--dsw-alias-label-secondary'], /^color-mix\(in srgb, #aabbcc 78%, transparent\)$/)
-  assert.equal(style['--dsw-alias-label-primary'], undefined)
 })
 
 test('card size helpers keep unit semantics', () => {
@@ -93,4 +93,68 @@ test('anchor helpers migrate legacy zones and fall back when a slot is unavailab
     { id: 'a', anchor: { kind: 'slot', slot: 'shell.bottom', order: 1 } },
   ])
   assert.deepEqual(sorted.map(card => card.id), ['a', 'b'])
+})
+
+test('status labels translate every state in both languages', () => {
+  assert.equal(statusLabel(makeT('zh'), 'ok'), '正常')
+  assert.equal(statusLabel(makeT('zh'), 'unconfigured'), '未配置')
+  assert.equal(statusLabel(makeT('zh'), 'error'), '取数失败')
+  assert.equal(statusLabel(makeT('zh'), undefined), '未取数')
+  assert.equal(statusLabel(makeT('en'), 'ok'), 'OK')
+  assert.equal(statusLabel(makeT('en'), 'unconfigured'), 'Not configured')
+  assert.equal(statusLabel(makeT('en'), 'error'), 'Fetch failed')
+  assert.equal(statusLabel(makeT('en'), 'idle'), 'Not fetched')
+  assert.equal(statusLabel(makeT('zh'), 'unknown-state'), '未取数')
+  assert.equal(statusTone('ok'), 'ok')
+  assert.equal(statusTone('link'), 'ok')
+  assert.equal(statusTone('unconfigured'), 'warn')
+  assert.equal(statusTone('error'), 'error')
+  assert.equal(statusTone(undefined), 'idle')
+})
+
+test('the page summary counts metadata, cards and items needing attention', () => {
+  const defs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const definitions = { defs }
+  const layout = { cards: [{ id: 'c1' }, { id: 'c2' }] }
+  assert.deepEqual(summarize(definitions, { metrics: [] }, { cards: [] }), { metrics: 3, cards: 0, attention: 0 })
+  assert.deepEqual(
+    summarize(definitions, { metrics: [{ id: 'a', status: 'ok' }, { id: 'b', status: 'ok' }] }, layout),
+    { metrics: 3, cards: 2, attention: 0 },
+  )
+  assert.deepEqual(
+    summarize(definitions, { metrics: [{ id: 'a', status: 'ok' }, { id: 'b', status: 'error' }, { id: 'c', status: 'unconfigured' }] }, layout),
+    { metrics: 3, cards: 2, attention: 2 },
+  )
+})
+
+test('the attention filter keeps only failing and unconfigured metadata', () => {
+  const defs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.deepEqual(attentionDefs(defs, { metrics: [{ id: 'a', status: 'ok' }] }),
+    [], 'nothing to show when everything is healthy')
+  assert.deepEqual(
+    attentionDefs(defs, { metrics: [{ id: 'a', status: 'unconfigured' }, { id: 'b', status: 'ok' }, { id: 'c', status: 'error' }] }).map(def => def.id),
+    ['a', 'c'],
+  )
+  assert.deepEqual(attentionDefs([], { metrics: [] }), [], 'empty library yields an empty filter result')
+})
+
+test('row activation keys match a click', () => {
+  assert.equal(isRowActivation('Enter'), true)
+  assert.equal(isRowActivation(' '), true)
+  assert.equal(isRowActivation('a'), false)
+  assert.equal(isRowActivation(undefined), false)
+})
+
+test('card summaries read count, size and placement in one line', () => {
+  const card = { width: { unit: 'px', value: 320 }, height: { unit: 'auto' }, anchor: { kind: 'floating', zone: 'top-right' } }
+  assert.equal(cardSummary(card, 3, makeT('en')), '3 items · 320px × Auto · Top right')
+  assert.equal(cardSummary({ ...card, anchor: { kind: 'slot', slot: 'shell.bottom', order: 0 } }, 1, makeT('zh')), '1 项 · 320px × 自动 · 底栏')
+})
+
+test('settings dirtiness compares the draft with the stored policy', () => {
+  const settings = { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: false }
+  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: false }), false)
+  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 240000, timeoutMs: 8000, allowHttp: false }), true)
+  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 9000, allowHttp: false }), true)
+  assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: true }), true)
 })
