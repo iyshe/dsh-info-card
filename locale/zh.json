@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "信息卡片",
-    "description": "把一切可查询的信息做成常驻卡片：DeepSeek 余额、时间、公网 IP、token 用量、套餐额度与自定义 HTTP 指标。支持自由拖拽、固定到布局区域，并调整展示指标、背景与文字配色。",
+    "description": "把一切可查询的信息做成常驻卡片：DeepSeek 余额、时间、公网 IP、token 用量、套餐额度与自定义 HTTP 元信息。支持自由拖拽、固定到布局区域，并调整展示的元信息、背景与文字配色。",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Floating information cards for balances, time, public IP, token usage and custom HTTP metrics, pinnable to layout regions.",
+  "description": "Floating information cards for balances, time, public IP, token usage and custom HTTP metadata, pinnable to layout regions.",
   "main": "lib/index.js",
   "scripts": {
     "build": "node scripts/build.mjs",

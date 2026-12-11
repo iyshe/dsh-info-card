@@ -1,6 +1,6 @@
 # Info card
 
-Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and custom HTTP metrics — into floating cards. Drag them anywhere, pin them into layout regions, and choose which metrics and colors each card shows. The Host collects and normalizes; the browser renders only extracted values.
+Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and custom HTTP metadata — into floating cards. Drag them anywhere, pin them into layout regions, and choose which metadata and colors each card shows. The Host collects and normalizes; the browser renders only extracted values.
 
 ## Status
 
@@ -18,7 +18,7 @@ The browser half is bundled from `src/client/**`; never edit the root `client.js
 
 ## Architecture
 
-- **Host** (`host.js`, `lib/`): metric definitions and layout stores, the `lib/presets/` adapter registry, guarded HTTP fetcher, per-source scheduler, and a private route.
+- **Host** (`host.js`, `lib/`): metadata definitions and layout stores, the `lib/presets/` adapter registry, guarded HTTP fetcher, per-source scheduler, and a private route.
 - **Route**: `POST /info-card/<endpoint>` on the host web server. Every request passes `connection.requestRejection` and `connection.admit` (browser Host/Origin fence plus signed cookie), then a `principal.kind === 'owner'` check. Unauthenticated requests return 403.
 - **Client** (`client.js` generated from `src/client/**`): one snapshot store shared by all cards, five placement zones, card/popover rendering, and the builder page.
 
@@ -26,8 +26,8 @@ Design note: the design originally used `connection.rpc.handle`. That API is unu
 
 ## Source layout
 
-- **Host adapters**: one file per platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; platform-neutral metric result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
-- **Client assembly**: `src/client/main.js` is the only assembly point (store creation, slot registration, sidebar entry). `pages/` holds the panel shell and the Metrics/Cards/Settings pages; `cards/` holds the card runtime; `ui/` holds shared controls and the error boundary; `store.js`, `hooks.js`, `i18n.js`, `format.js`, `styles.js`, and `constants.js` are leaf modules.
+- **Host adapters**: one file per platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; platform-neutral metadata result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
+- **Client assembly**: `src/client/main.js` is the only assembly point (store creation, slot registration, sidebar entry). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `cards/` holds the card runtime; `ui/` holds shared controls and the error boundary; `store.js`, `hooks.js`, `i18n.js`, `format.js`, `styles.js`, and `constants.js` are leaf modules.
 - **Layer rules** (enforced by `tests/architecture.test.mjs`): pages do not import each other except through the `BuilderSection` shell, `cards/` and `ui/` never import a page, and the pure modules (`constants`, `i18n`, `format`, `styles`, `cards/style`, `ui/preview`) stay free of React and DOM access.
 - **Adding a platform**: create `lib/presets/<id>.js` exporting a `Preset` (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`), register it in `lib/presets/index.js`, and add a fixture test. No handler, validator, or UI change is needed; `presetCatalog` projects the adapter for the editor automatically.
 
@@ -53,16 +53,16 @@ Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot
 ## Data model
 
 - **Preset**: a built-in platform's authentication and query interfaces.
-- **Metric**: preset or custom request + extraction paths + data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`) + display form (`text`, `bar`, `badge`, `switch`, `link`).
-- **Card**: 1-4 metric ids, `rows` or `inline` layout, optional label, one of five zones.
+- **Metadata** (Chinese UI: 元信息; code and data still use `Metric`/`defs`): preset or custom request + extraction paths + data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`) + display form (`text`, `bar`, `badge`, `switch`, `link`).
+- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones.
 - **Zone**: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `composer-dock`, each with its own offsets.
 
 ## Using it
 
-Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metrics, cards and settings live on the sidebar page. The page uses the full main-column width: metrics render as a status list, cards render as one flat list (no placement or offset controls), and settings sit in two panels.
+Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page uses the full main-column width: metadata renders as a status list, cards render as one flat list (no placement or offset controls), and settings sit in two panels.
 
-1. **Metrics**: create a metric from a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**.
-2. **Cards**: create a card, pick 1-4 metrics, choose `rows`/`inline`, set a background and text color, then save. Edit an existing card from the same list. Position is not edited here: drag a card on the main view to move or pin it.
+1. **Metadata**: create a metadata item from a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**.
+2. **Cards**: create a card, pick 1-4 metadata items, choose `rows`/`inline`, set a background and text color, then save. Edit an existing card from the same list. Position is not edited here: drag a card on the main view to move or pin it.
 3. **Settings**: refresh interval, timeout, `allowHttp`, data directory, export/import.
 
 On the panel: drag the card body or the `⋮⋮` handle to move it, or use `Alt+↑/↓` inside a corner/slot. Clicking a normal card no longer opens a detail panel; a single link card still opens its usage page directly. The `⋯` menu reorders, edits or removes the card.
@@ -76,9 +76,9 @@ The **Cards** page edits two optional style fields per card:
 - **Background**: a hex color tint that keeps the glass translucency, and also colors the outer glow; clearing it returns to the theme layer.
 - **Text color**: a hex color covering labels, values and links by overriding the card-scoped label tokens; clearing it returns to the host theme.
 
-The editor shows a live style preview of the card with the current metrics. Width and alignment remain part of the stored layout and still apply to cards that already set them, but they are not changed from this page; drag the card on the main view to change placement.
+The editor shows a live style preview of the card with the current metadata. Width and alignment remain part of the stored layout and still apply to cards that already set them, but they are not changed from this page; drag the card on the main view to change placement.
 
-## Built-in metrics
+## Built-in metadata
 
 A fresh install seeds five definitions and one default card (top right):
 
@@ -87,7 +87,7 @@ A fresh install seeds five definitions and one default card (top right):
 - **Hostname** — the Host machine's name; platform, architecture, timezone and home directory are available from the same preset.
 - **DeepSeek balance** — recharge wallet plus a bonus note.
 
-Seeding is marked in `metrics.json`, so deleting every metric does not bring them back. Built-in labels are Chinese by default; rename them in the metric editor.
+Seeding is marked in `metrics.json`, so deleting every metadata item does not bring them back. Built-in labels are Chinese by default; rename them in the metadata editor.
 
 ## Built-in platforms
 
@@ -96,13 +96,13 @@ Seeding is marked in `metrics.json`, so deleting every metric does not bring the
 - **Volcengine Ark Coding Plan** and **Baidu Qianfan Token Plan**: their official quota endpoints are **not verified yet**, so both presets return a usage-page link only. They never fabricate numbers. Verification steps and the fields to capture are in `PLATFORM-VERIFICATION.md`.
 - **Custom HTTP**: URL, method, authentication reference, and extraction paths. HTTPS is mandatory; the Host resolves the host at save and at fetch time and refuses loopback/private/link-local/metadata addresses, does not follow redirects, enforces the configured timeout and response-size cap, and requires JSON.
 
-Signed cloud APIs (Volcengine V4, Baidu BCE) are out of scope for custom metrics; they need a built-in preset.
+Signed cloud APIs (Volcengine V4, Baidu BCE) are out of scope for custom metadata; they need a built-in preset.
 
 ## Storage and backup
 
 Data lives in the plugin's `data/` directory (or the configured directory, or the profile fallback when the plugin directory is read-only):
 
-- `metrics.json`: definitions, settings, credential reference names.
+- `metrics.json`: metadata definitions, settings, credential reference names.
 - `layout.json`: zones, cards, and a revision number.
 
 Writes are atomic (temp file + rename) with one `.bak`; an unreadable file is quarantined as `*.corrupt-<timestamp>` and the plugin starts empty. Copy both files to move a setup, or use export/import. Credential **values** never appear in either file.
@@ -112,14 +112,14 @@ Writes are atomic (temp file + rename) with one `.bak`; an unreadable file is qu
 - The browser receives only extracted values, status, timestamps and links. Credentials, cookies and raw responses stay on the Host.
 - Credential references are resolved per request through the host credential service; the editor shows only configured/masked state.
 - The route requires the owner principal; cross-origin and unauthenticated requests are refused.
-- Logs record only metric ids and failure codes, never amounts or secrets.
+- Logs record only metadata ids and failure codes, never amounts or secrets.
 
 ## Limitations
 
 - One Host process at a time: concurrent Desktop and `dsh web` instances share files without a cross-process lock; the revision only detects conflicts inside one process.
 - `switch` is a read-only indicator (`aria-disabled`); no control can change a platform's state.
 - No history, charts, billing analysis, or multiple accounts per platform.
-- Custom metrics support declarative paths only (dot, bracket, index) and named derivations; no expressions.
+- Custom metadata support declarative paths only (dot, bracket, index) and named derivations; no expressions.
 - Placement is persisted and applied immediately, but a browser refresh is needed to load a new client bundle after an upgrade.
 
 ## Verification

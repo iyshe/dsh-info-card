@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 160,
+  "revision": 168,
   "zones": {
     "top-left": {
       "offsetX": 16,
@@ -50,8 +50,8 @@
       "hidden": false,
       "anchor": {
         "kind": "free",
-        "x": 1046,
-        "y": 604
+        "x": 772,
+        "y": 174
       }
     },
     {
