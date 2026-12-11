@@ -18,9 +18,11 @@ export function useState(initial) {
   return [typeof initial === 'function' ? initial() : initial, () => {}]
 }
 export function useEffect() {}
+export function useLayoutEffect() {}
 export function useRef(initial) { return { current: initial === undefined ? null : initial } }
 export function useMemo(factory) { return factory() }
 export function useCallback(callback) { return callback }
 export function useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() }
+export function createPortal(node) { return node }
 
-export default { createElement, Fragment, Component, useState, useEffect, useRef, useMemo, useCallback, useSyncExternalStore }
+export default { createElement, Fragment, Component, useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, useSyncExternalStore, createPortal }

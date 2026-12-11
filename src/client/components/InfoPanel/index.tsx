@@ -5,11 +5,32 @@ import { cardAnchor, CORNERS, effectiveAnchor, SLOT_META } from '../../app/const
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { ArcoProvider } from '../../ui/arco.tsx';
+import { CardModal } from '../CardModal/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
 import { CardView } from '../CardView/index.tsx';
 import { Stack } from '../Stack/index.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
+
+/** The one editor host of the overlay: any card menu can open it without leaving the main view. */
+export function CardEditorHost({
+  ctx,
+  store,
+  state,
+  t,
+  active
+}) {
+  const editor = state.cardEditor;
+  const card = editor === null || editor === undefined ? undefined : state.layout?.cards?.find(entry => entry.id === editor.cardId);
+  if (editor === null || editor === undefined || card === undefined || state.definitions === null) return null;
+  const close = () => {
+    const trigger = editor.trigger;
+    store.closeCardEditor();
+    if (trigger?.isConnected !== false) setTimeout(() => trigger?.focus?.(), 0);
+  };
+  return <ArcoProvider><CardModal ctx={ctx} store={store} definitions={state.definitions} state={state} t={t} active={active} card={card} onClose={close} onSaved={close} onError={() => {}} /></ArcoProvider>;
+}
 export function InfoPanel({
   ctx,
   store
@@ -92,13 +113,13 @@ export function InfoPanel({
         }}><CardView card={card} metrics={card.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} box={box} fillParentWidth={box.width !== undefined} store={store} t={t} now={now} index={0} count={1} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
             ...current,
             cards: current.cards.filter(entry => entry.id !== id)
-          }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {
+          }))} onEdit={(trigger: any) => store.openCardEditor?.(card.id, trigger)} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {
             kind: 'free'
-          })} cardRef={() => {}} /></div>;
-      })}<div className={kit.sr} role="status" aria-live="polite">{state.announcement}</div></div>{drag?.active ? <div className={css.dragmask}></div> : null}{drag?.active ? Object.entries(drag.rects as Record<string, any>).map(([slot, rect]) => <div key={slot} className={css.slotOutline} data-active={drag.target === slot ? 'true' : 'false'} style={{
+          })} /></div>;
+      })}<div className={kit.sr} role="status" aria-live="polite">{state.announcement}</div></div>{drag?.active && drag.mode === 'pin' ? <div className={css.dragmask}></div> : null}{drag?.active && drag.mode === 'pin' ? Object.entries(drag.rects as Record<string, any>).map(([slot, rect]) => <div key={slot} className={css.slotOutline} data-active={drag.target === slot ? 'true' : 'false'} style={{
       left: rect.left,
       top: rect.top,
       width: rect.width,
       height: rect.height
-    }}><span className={css.slotTag} data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active ? <div className={css.draghint}>{t('dragHint')}</div> : null}{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
+    }}><span className={css.slotTag} data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active && drag.mode === 'pin' ? <div className={css.draghint}>{t('dragHint')}</div> : null}<CardEditorHost ctx={ctx} store={store} state={state} t={t} active={active} />{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
 }

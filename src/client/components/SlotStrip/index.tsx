@@ -7,6 +7,7 @@ import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { CardView } from '../CardView/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
+import { useFlip } from '../Flip/index.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 function probeSpan(slot) {
@@ -28,15 +29,27 @@ export function SlotStrip({
   wide = true,
   onOpen
 }) {
-  const [drag, setDrag] = useState(null);
-  const refs = useRef(new Map());
+  const state = useStore(store);
+  const stripRef = useRef(null);
   const preset = presetFor({
     kind: 'slot',
     slot
   }, {
     wide
   });
-  const ordered = useMemo(() => sortSlotCards(cards), [cards]);
+  const drag = state.drag;
+  const sorting = drag?.mode === 'sort' && drag.source?.kind === 'slot' && drag.source.slot === slot;
+  const sortIds = sorting ? drag.sort?.ids : undefined;
+  const cardsById = useMemo(() => new Map<string, any>(cards.map(card => [card.id, card])), [cards]);
+  const ordered = useMemo(() => {
+    if (Array.isArray(sortIds)) {
+      const preview = sortIds.map(id => cardsById.get(id)).filter(card => card !== undefined);
+      if (preview.length === cards.length) return preview;
+    }
+    return sortSlotCards(cards);
+  }, [cards, cardsById, sortIds]);
+  const placeholderId = sorting ? drag.cardId : undefined;
+  useFlip(stripRef, ordered.map(card => card.id), placeholderId);
   const slide = (id, delta) => {
     const ids = ordered.map(card => card.id);
     const from = ids.indexOf(id);
@@ -60,85 +73,25 @@ export function SlotStrip({
         } : card)
       };
     });
-    store.announce(`${t('slotZones')} ${to + 1}`);
-  };
-  const beginDrag = (event, card, index) => {
-    if (event.button !== undefined && event.button !== 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const rects = ordered.map(entry => ({
-      id: entry.id,
-      rect: refs.current.get(entry.id)?.getBoundingClientRect()
-    }));
-    const start = {
-      x: event.clientX,
-      y: event.clientY
-    };
-    let active = false;
-    const compute = (clientX, clientY) => {
-      let target = 0;
-      rects.forEach((entry, entryIndex) => {
-        if (entry.rect === undefined) return;
-        const vertical = preset.axis === 'column';
-        const middle = vertical ? entry.rect.top + entry.rect.height / 2 : entry.rect.left + entry.rect.width / 2;
-        if ((vertical ? clientY : clientX) > middle) target = entryIndex + 1;
-      });
-      return Math.max(0, Math.min(ordered.length - 1, target));
-    };
-    const onMoveEvent = moveEvent => {
-      if (!active && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 5) return;
-      active = true;
-      setDrag({
-        id: card.id,
-        from: index,
-        active: true,
-        x: moveEvent.clientX,
-        y: moveEvent.clientY,
-        target: compute(moveEvent.clientX, moveEvent.clientY)
-      });
-    };
-    const cleanup = () => {
-      window.removeEventListener('pointermove', onMoveEvent);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('keydown', onKey);
-    };
-    const onUp = upEvent => {
-      cleanup();
-      if (!active) {
-        setDrag(null);
-        return;
-      }
-      const target = compute(upEvent.clientX, upEvent.clientY);
-      setDrag(null);
-      if (target !== index) slide(card.id, target - index);
-    };
-    const onKey = keyEvent => {
-      if (keyEvent.key !== 'Escape') return;
-      cleanup();
-      setDrag(null);
-    };
-    window.addEventListener('pointermove', onMoveEvent);
-    window.addEventListener('pointerup', onUp);
-    window.addEventListener('keydown', onKey);
+    store.announce(`${t('sortedTo')} ${to + 1}`);
   };
   const metricsOf = (card: any): any[] => card.metrics.map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
   const boxOf = (card: any) => resolveCardBox(card, preset, {
     single: ordered.length === 1
   });
-  return <div className={css.slotstrip} data-slotstrip="" data-slot={slot} data-axis={preset.axis} data-overflow-x={preset.overflowX} data-overflow-y={preset.overflowY} style={{
+  const beginDrag = (event, cardItem) => store.beginDrag(cardItem, event, {
+    kind: 'slot',
+    slot,
+    axis: preset.axis,
+    ids: ordered.map(card => card.id),
+    container: stripRef.current
+  });
+  return <div ref={stripRef} className={css.slotstrip} data-slotstrip="" data-slot={slot} data-axis={preset.axis} data-overflow-x={preset.overflowX} data-overflow-y={preset.overflowY} style={{
     maxHeight: preset.maxHeight ?? undefined
-  }}>{ordered.map((card, index) => <React.Fragment key={card.id}>{drag?.active && drag.target === index ? <div className={kit.insert} data-dock={preset.axis === 'row' ? 'true' : 'false'}></div> : null}<CardView card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} onMove={slide} onDelete={id => store.mutateLayout(current => ({
-        ...current,
-        cards: current.cards.filter(entry => entry.id !== id)
-      }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, cardItem) => store.beginDrag(cardItem, event, {
-        kind: 'slot',
-        slot
-      })} cardRef={element => {
-        if (element) refs.current.set(card.id, element);else refs.current.delete(card.id);
-      }} /></React.Fragment>)}{drag?.active ? <div className={kit.ghost} style={{
-      left: drag.x + 12,
-      top: drag.y + 12
-    }}><div className={kit.chip}>{ordered[drag.from]?.label ?? t('drag')}</div></div> : null}</div>;
+  }}>{ordered.map((card, index) => <CardView key={card.id} card={card} metrics={metricsOf(card)} box={boxOf(card)} store={store} t={t} now={now} index={index} count={ordered.length} sortPlaceholder={placeholderId === card.id} onMove={slide} onDelete={id => store.mutateLayout(current => ({
+    ...current,
+    cards: current.cards.filter(entry => entry.id !== id)
+  }))} onEdit={(trigger: any) => store.openCardEditor?.(card.id, trigger)} onDragStart={beginDrag} />)}</div>;
 }
 export function SlotEntry({
   ctx,

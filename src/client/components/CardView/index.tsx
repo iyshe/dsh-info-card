@@ -1,11 +1,65 @@
 /** One card: menu, drag affordances and metric rows. */
 import * as React from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { MetricRow } from '../Metric/index.tsx';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
+import { arcoPortalHost } from '../../app/arco-theme.ts';
+import { Popconfirm, popupProps } from '../../ui/arco.tsx';
 import { cardCustomStyle } from '../style.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
+const MENU_WIDTH = 148;
+const MENU_HEIGHT = 74;
+function menuPosition(rect) {
+  const margin = 8;
+  const left = Math.max(margin, Math.min(window.innerWidth - MENU_WIDTH - margin, rect.right - MENU_WIDTH));
+  const below = rect.bottom + 6;
+  const top = below + MENU_HEIGHT > window.innerHeight ? Math.max(margin, rect.top - MENU_HEIGHT - 6) : below;
+  return {
+    left,
+    top
+  };
+}
+
+/** Menu surface shared by the card chrome; exported so render tests can inspect its semantics. */
+export function CardMenu({
+  t,
+  style,
+  onEdit,
+  onDelete
+}) {
+  const ref = useRef(null);
+  const items = () => [...(ref.current?.querySelectorAll('[role="menuitem"]') ?? [])];
+  const step = delta => {
+    const list = items();
+    if (list.length === 0) return;
+    const current = list.indexOf(document.activeElement);
+    const next = current < 0 ? 0 : (current + delta + list.length) % list.length;
+    list[next]?.focus?.();
+  };
+  useEffect(() => {
+    ref.current?.focus?.();
+  }, []);
+  return <div ref={ref} className={css.menu} role="menu" aria-label={t('rowActions')} tabIndex={-1} style={{
+    position: 'fixed',
+    ...style
+  }} data-card-menu="" data-card-control="" onPointerDown={event => event.stopPropagation()} onKeyDown={event => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      step(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      step(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      items()[0]?.focus?.();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      items().at(-1)?.focus?.();
+    }
+  }}><button type="button" role="menuitem" onClick={() => onEdit()}>{t('edit')}</button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={() => onDelete()} {...popupProps()}><button type="button" role="menuitem" data-danger="true">{t('remove')}</button></Popconfirm></div>;
+}
 export function CardView({
   card,
   metrics,
@@ -16,6 +70,7 @@ export function CardView({
   count,
   box,
   fillParentWidth = false,
+  sortPlaceholder = false,
   onMove,
   onDelete,
   onEdit,
@@ -23,6 +78,8 @@ export function CardView({
   cardRef
 }: any) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState(null);
+  const triggerRef = useRef(null);
   const single = metrics.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
   const label = card.label ?? metrics[0]?.label ?? t('details');
@@ -38,7 +95,43 @@ export function CardView({
   const open = event => {
     if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
   };
-  return <div ref={cardRef} className={kit.card} data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  const openMenu = () => {
+    const rect = triggerRef.current?.getBoundingClientRect?.();
+    if (rect === undefined || rect === null) return;
+    setMenuAt(menuPosition(rect));
+    setMenuOpen(true);
+  };
+  const closeMenu = returnFocus => {
+    setMenuOpen(false);
+    setMenuAt(null);
+    if (returnFocus) setTimeout(() => triggerRef.current?.focus?.(), 0);
+  };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismiss = event => {
+      const target = event?.target;
+      if (triggerRef.current?.contains?.(target)) return;
+      if (target?.closest?.('[data-card-menu]') || target?.closest?.('.dsh-ip-arco')) return;
+      setMenuOpen(false);
+      setMenuAt(null);
+    };
+    const onKey = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      closeMenu(true);
+    };
+    document.addEventListener('pointerdown', dismiss, true);
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('scroll', dismiss, true);
+    window.addEventListener('resize', dismiss);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('resize', dismiss);
+    };
+  }, [menuOpen]);
+  return <div ref={cardRef} className={kit.card} data-shape={resolved.shape} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
     if (event.target.closest?.('[data-card-control]')) return;
     open(event);
@@ -59,22 +152,19 @@ export function CardView({
     }
     if (event.key === 'Escape' && menuOpen) {
       event.stopPropagation();
-      setMenuOpen(false);
+      closeMenu(true);
     }
-  }}><button type="button" className={kit.handle} title={t('drag')} aria-label={`${t('drag')} ${label}`} data-card-control="" onKeyDown={event => event.stopPropagation()}>⋮⋮</button><button type="button" className={kit.more} aria-label={t('details')} data-card-control="" onClick={event => {
+  }}><button type="button" className={kit.handle} title={t('drag')} aria-label={`${t('drag')} ${label}`} data-card-control="" onKeyDown={event => event.stopPropagation()}>⋮⋮</button><button type="button" ref={triggerRef} className={kit.more} aria-label={t('rowActions')} aria-haspopup="menu" aria-expanded={menuOpen} data-card-control="" onPointerDown={event => event.stopPropagation()} onClick={event => {
       event.stopPropagation();
-      setMenuOpen(value => !value);
-    }}>⋯</button>{menuOpen ? <div className={css.menu} data-card-control="" onPointerDown={event => event.stopPropagation()}><button type="button" onClick={() => {
-        setMenuOpen(false);
-        onMove(card.id, -1);
-      }} disabled={index === 0}>{`↑ ${t('moveUp')}`}</button><button type="button" onClick={() => {
-        setMenuOpen(false);
-        onMove(card.id, 1);
-      }} disabled={index === count - 1}>{`↓ ${t('moveDown')}`}</button><button type="button" onClick={() => {
-        setMenuOpen(false);
-        onEdit();
-      }}>{t('edit')}</button><button type="button" onClick={() => {
-        setMenuOpen(false);
-        onDelete(card.id);
-      }}>{t('remove')}</button></div> : null}{resolved.shape !== 'rows' ? <span className={kit.inline}>{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
+      if (menuOpen) closeMenu(false);else openMenu();
+    }}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.3" fill="currentColor" /><circle cx="7" cy="7" r="1.3" fill="currentColor" /><circle cx="11" cy="7" r="1.3" fill="currentColor" /></svg></button>{menuOpen && menuAt !== null ? createPortal(<CardMenu t={t} style={{
+      left: menuAt.left,
+      top: menuAt.top
+    }} onEdit={() => {
+      closeMenu(false);
+      onEdit(triggerRef.current);
+    }} onDelete={() => {
+      closeMenu(false);
+      onDelete(card.id);
+    }} />, arcoPortalHost()) : null}{resolved.shape !== 'rows' ? <span className={kit.inline}>{metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</span> : metrics.map((metric, metricIndex) => <MetricRow key={card.metrics[metricIndex] ?? metricIndex} metric={metric} card={card} inline={false} index={metricIndex} metricsLength={metrics.length} t={t} now={now} />)}</div>;
 }

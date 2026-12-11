@@ -181,7 +181,7 @@ test('the artifact ships the instrument card surface', () => {
   assert.ok(cardRule.length > 0, 'the card rule is in the artifact')
   assert.match(cardRule, /--dsh-ip-surface/, 'cards resolve one tinted surface token')
   assert.match(cardRule, /blur\(10px\)/, 'the card blurs less than it used to')
-  assert.match(cardRule, /0 1px 2px (?:rgba\(0,0,0,\.08\)|#00000014)/, 'two neutral shadow layers')
+  assert.ok(!cardRule.includes('box-shadow:'), 'the light theme keeps a flat surface layer')
   assert.ok(!cardRule.includes('inset 0 1px 0'), 'no inner highlight layer')
   assert.ok(!cardRule.includes('0 0 0.5px'), 'no brand ring layer')
   assert.match(source, /tabular-nums/, 'readouts use tabular numerals')

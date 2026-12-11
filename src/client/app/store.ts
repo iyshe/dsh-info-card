@@ -1,10 +1,38 @@
 /** Shared snapshot/layout store (polling, layout revisions, drag state). */
-import { SLOT_KEYS, cardAnchor, effectiveAnchor, sortSlotCards } from './constants.ts'
+import { SLOT_KEYS, SORT_BUFFER, cardAnchor, effectiveAnchor, insertionIndex, sortSlotCards } from './constants.ts'
+import { makeT } from './i18n.ts'
+
+/** Rect snapshot of the source strip, keyed by card id, used for stable insertion tests. */
+function sortRects(container, ids) {
+  if (container === null || container === undefined) return []
+  const rects = new Map()
+  for (const element of container.querySelectorAll('[data-info-card]')) {
+    const id = element.getAttribute('data-info-card')
+    if (id !== null) rects.set(id, element.getBoundingClientRect())
+  }
+  return (ids ?? []).map(id => ({ id, rect: rects.get(id) })).filter(entry => entry.rect !== undefined)
+}
+
+function expandedRect(rect, buffer) {
+  return {
+    left: rect.left - buffer, top: rect.top - buffer,
+    right: rect.right + buffer, bottom: rect.bottom + buffer,
+  }
+}
+
+/** Preview order for a sort drag: the dragged card removed and re-inserted at the target slot. */
+function previewOrder(cardId, ids, entries, point, axis) {
+  const target = insertionIndex(entries, point, axis, cardId)
+  const order = (ids ?? []).filter(id => id !== cardId)
+  order.splice(target, 0, cardId)
+  return { ids: order, target }
+}
 
 export function createStore(ctx: any): any {
   let state: Record<string, any> = {
     snapshot: null, layout: null, definitions: null, revision: 0,
     banner: null, announcement: '', dragging: null, ready: false, slotLive: {}, drag: null,
+    cardEditor: null,
     tab: 'metrics',
   }
   const listeners = new Set<() => void>()
@@ -100,6 +128,16 @@ export function createStore(ctx: any): any {
     if (state.slotLive[key] === live) return
     set({ slotLive: { ...state.slotLive, [key]: live } })
   }
+
+  /** Open the shared card editor in place; the overlay host renders it without leaving the view. */
+  const openCardEditor = (cardId, trigger?) => {
+    set({ cardEditor: { cardId, trigger: trigger ?? null } })
+    if (state.definitions === null) {
+      void loadDefinitions().catch(error => set({ banner: error.message }))
+    }
+  }
+
+  const closeCardEditor = () => set({ cardEditor: null })
 
   const rectForProbe = probe => {
     let element = probe.parentElement
@@ -202,19 +240,15 @@ export function createStore(ctx: any): any {
   }
 
   const applyDrop = (card, pointer, targetSlot, source, grab, overlayRect) => {
+    const axis = source.axis ?? 'column'
     if (targetSlot !== undefined) {
       if (source.kind === 'slot' && source.slot === targetSlot) {
         const probe = document.querySelector(`[data-info-card-probe="${targetSlot}"]`)
-        const container = probe?.parentElement
-        let index = 0
-        if (container !== undefined && container !== null) {
-          for (const element of [...container.querySelectorAll('[data-info-card]')]) {
-            if (element.getAttribute('data-info-card') === card.id) continue
-            const rect = element.getBoundingClientRect()
-            if (pointer.x > rect.left + rect.width / 2) index += 1
-          }
-        }
-        reorderSlotTo(card.id, targetSlot, index)
+        const container = source.container ?? probe?.parentElement
+        const ids = container === undefined || container === null
+          ? []
+          : [...container.querySelectorAll('[data-info-card]')].map(element => element.getAttribute('data-info-card')).filter(id => id !== null)
+        reorderSlotTo(card.id, targetSlot, insertionIndex(sortRects(container, ids), pointer, axis, card.id))
         return
       }
       mutateLayout(current => ({
@@ -232,16 +266,11 @@ export function createStore(ctx: any): any {
       return
     }
     if (source.kind === 'floating') {
-      const stack = document.querySelector(`[data-stack][data-zone="${source.zone}"]`)
+      const stack = source.container ?? document.querySelector(`[data-stack][data-zone="${source.zone}"]`)
       const rect = stack?.getBoundingClientRect()
       if (rect !== undefined && rect !== null && insideRect(pointer.x, pointer.y, rect)) {
-        let index = 0
-        for (const element of [...stack.querySelectorAll('[data-info-card]')]) {
-          if (element.getAttribute('data-info-card') === card.id) continue
-          const cardRect = element.getBoundingClientRect()
-          if (pointer.y > cardRect.top + cardRect.height / 2) index += 1
-        }
-        reorderZoneTo(card.id, source.zone, index)
+        const ids = [...stack.querySelectorAll('[data-info-card]')].map(element => element.getAttribute('data-info-card')).filter(id => id !== null)
+        reorderZoneTo(card.id, source.zone, insertionIndex(sortRects(stack, ids), pointer, axis, card.id))
         return
       }
     }
@@ -264,6 +293,9 @@ export function createStore(ctx: any): any {
     const grab = cardRect ? { x: event.clientX - cardRect.left, y: event.clientY - cardRect.top } : { x: 0, y: 0 }
     const start = { x: event.clientX, y: event.clientY }
     const label = card.label ?? card.id
+    const axis = source?.axis === 'row' || source?.axis === 'column' ? source.axis : 'column'
+    const sourceIds = Array.isArray(source?.ids) ? source.ids : []
+    const entries = sortRects(source?.container, sourceIds)
     let active = false
     let ghost
     const ensureGhost = () => {
@@ -290,6 +322,26 @@ export function createStore(ctx: any): any {
       if (ghost !== undefined) { ghost.remove(); ghost = undefined }
       cardElement?.removeAttribute('data-drag-source')
     }
+    /** Sort preview while the pointer stays on the source strip; pin semantics once it leaves. */
+    const resolve = (x, y) => {
+      const rects = slotRects()
+      const target = hitSlot(x, y, rects)
+      const containerRect = source?.container?.getBoundingClientRect?.()
+      const valid = source?.kind !== 'free'
+        && containerRect !== undefined && containerRect !== null
+        && containerRect.width > 0 && containerRect.height > 0
+      const ownSlot = source?.kind === 'slot' && target === source.slot
+      const otherSlot = target !== undefined && !ownSlot
+      const inside = valid && insideRect(x, y, containerRect)
+      const withinBuffer = valid && insideRect(x, y, expandedRect(containerRect, SORT_BUFFER))
+      const mode = valid && withinBuffer && (!otherSlot || inside) ? 'sort' : 'pin'
+      return {
+        rects,
+        target,
+        mode,
+        sort: mode === 'sort' ? previewOrder(card.id, sourceIds, entries, { x, y }, axis) : null,
+      }
+    }
     const onMoveEvent = moveEvent => {
       if (!active && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 5) return
       if (!active) {
@@ -297,11 +349,13 @@ export function createStore(ctx: any): any {
         ensureGhost()
       }
       moveGhost(moveEvent.clientX, moveEvent.clientY)
-      const rects = slotRects()
+      const next = resolve(moveEvent.clientX, moveEvent.clientY)
       set({
         drag: {
           cardId: card.id, label, x: moveEvent.clientX, y: moveEvent.clientY, active: true,
-          source, rects, target: hitSlot(moveEvent.clientX, moveEvent.clientY, rects),
+          source, axis, mode: next.mode, rects: next.rects,
+          target: next.mode === 'pin' ? next.target : undefined,
+          sort: next.sort,
         },
       })
     }
@@ -315,10 +369,17 @@ export function createStore(ctx: any): any {
       if (!active) { set({ drag: null }); return }
       suppressClickUntil = Date.now() + 350
       releaseGhost()
-      const rects = slotRects()
-      const target = hitSlot(upEvent.clientX, upEvent.clientY, rects)
+      const point = { x: upEvent.clientX, y: upEvent.clientY }
+      const next = resolve(point.x, point.y)
       set({ drag: null })
-      applyDrop(card, { x: upEvent.clientX, y: upEvent.clientY }, target, source, grab, overlayRect)
+      if (next.mode === 'sort') {
+        const commit = previewOrder(card.id, sourceIds, entries, point, axis)
+        if (source.kind === 'slot') reorderSlotTo(card.id, source.slot, commit.target)
+        else if (source.kind === 'floating') reorderZoneTo(card.id, source.zone, commit.target)
+        announce(`${makeT(locale())('sortedTo')} ${commit.target + 1}`)
+        return
+      }
+      applyDrop(card, point, next.target, source, grab, overlayRect)
     }
     const onKey = keyEvent => {
       if (keyEvent.key !== 'Escape') return
@@ -343,6 +404,9 @@ export function createStore(ctx: any): any {
         set({ layout: layout.layout, revision: layout.revision, snapshot, ready: true, banner: null })
       } catch (error) {
         if (!disposed) set({ banner: error.message, ready: true })
+      }
+      if (!disposed) {
+        void loadDefinitions().catch(error => { if (!disposed) set({ banner: error.message }) })
       }
     }
     void boot()
@@ -377,6 +441,8 @@ export function createStore(ctx: any): any {
     mutateLayout,
     announce,
     setSlotLive,
+    openCardEditor,
+    closeCardEditor,
     beginDrag,
     setTab: (key: string) => { if (state.tab !== key) set({ tab: key }) },
     shouldIgnoreClick: () => Date.now() < suppressClickUntil,

@@ -12,6 +12,9 @@ registerHooks({
     if (specifier === 'react/jsx-runtime') {
       return { url: new URL('./jsx-runtime-stub.mjs', import.meta.url).href, shortCircuit: true }
     }
+    if (specifier === 'react-dom') {
+      return { url: new URL('./react-dom-stub.mjs', import.meta.url).href, shortCircuit: true }
+    }
     if (/^@arco-design\/web-react(\/|$)/.test(specifier)) {
       return { url: new URL('./arco-stub.mjs', import.meta.url).href, shortCircuit: true }
     }
@@ -45,12 +48,13 @@ registerHooks({
 
 const { makeT } = await import('../src/client/app/i18n.ts')
 const { MetricValue, MetricRow } = await import('../src/client/components/Metric/index.tsx')
-const { CardView } = await import('../src/client/components/CardView/index.tsx')
+const { CardView, CardMenu } = await import('../src/client/components/CardView/index.tsx')
+const { CardModal } = await import('../src/client/components/CardModal/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
 const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStrip/index.tsx')
 const { CardPopover } = await import('../src/client/components/CardPopover/index.tsx')
-const { InfoPanel } = await import('../src/client/components/InfoPanel/index.tsx')
+const { InfoPanel, CardEditorHost } = await import('../src/client/components/InfoPanel/index.tsx')
 const { DockEntry } = await import('../src/client/components/DockEntry/index.tsx')
 const { MetricsPage } = await import('../src/client/pages/MetricsPage/index.tsx')
 const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
@@ -386,4 +390,79 @@ test('settings split into policy and configuration, and save starts disabled', (
   assert.match(texts(page).join(' '), /\/tmp\/info-card/)
   const save = collect(page, element => element.type === 'button' && texts(element).join('') === 'Save')[0]
   assert.equal(save.props.disabled, true, 'no unsaved change means no save')
+})
+
+test('the overlay hosts the in-place card editor', () => {
+  const editingState = { ...state, cardEditor: { cardId: 'c1', trigger: null } }
+  const editingStore = { ...store, getSnapshot: () => editingState, closeCardEditor: noop }
+  const tree = InfoPanel({ ctx, store: editingStore })
+  const host = collect(tree, element => element.type === CardEditorHost)[0]
+  assert.ok(host, 'the overlay mounts the editor host')
+  const rendered = host.type(host.props)
+  const modals = collect(rendered, element => element.type === CardModal)
+  assert.equal(modals.length, 1, 'the shared editor renders for the requested card')
+  assert.equal(modals[0].props.card.id, 'c1')
+})
+
+test('the card menu offers edit and remove with menu semantics', () => {
+  const menu = CardMenu({ t, style: { left: 0, top: 0 }, onEdit: noop, onDelete: noop })
+  const surfaces = collect(menu, element => element.props?.role === 'menu')
+  assert.equal(surfaces.length, 1)
+  assert.equal(surfaces[0].props['aria-label'], 'More actions')
+  const items = collect(menu, element => element.props?.role === 'menuitem')
+  assert.deepEqual(items.map(item => texts(item).join('')), ['Edit', 'Remove'])
+  const confirm = collect(menu, element => typeof element.props?.onOk === 'function' && element.props?.title === 'Delete this card?')
+  assert.equal(confirm.length, 1, 'Remove is wrapped in a confirmation')
+})
+
+test('the card exposes a three-dot menu trigger and starts collapsed', () => {
+  const tree = CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  const trigger = collect(tree, element => element.type === 'button' && element.props['aria-haspopup'] === 'menu')[0]
+  assert.ok(trigger, 'the trigger carries the menu popup semantics')
+  assert.equal(trigger.props['aria-expanded'], false)
+  assert.equal(trigger.props['aria-label'], 'More actions')
+})
+
+test('a slot strip renders the live sort preview with a placeholder', () => {
+  const second = { ...card, id: 'c2', label: 'Card B' }
+  const cards = [card, second]
+  const previewState = {
+    ...state,
+    drag: {
+      active: true, mode: 'sort', cardId: 'c2',
+      source: { kind: 'slot', slot: 'shell.bottom' },
+      sort: { ids: ['c2', 'c1'], target: 0 },
+    },
+  }
+  const previewStore = { ...store, getSnapshot: () => previewState }
+  const tree = SlotStrip({ slot: 'shell.bottom', cards, layout, store: previewStore, t, now, wide: true, onOpen: noop })
+  const views = collect(tree, element => element.type === CardView)
+  assert.deepEqual(views.map(view => view.props.card.id), ['c2', 'c1'])
+  const first = views[0].type(views[0].props)
+  const secondView = views[1].type(views[1].props)
+  assert.equal(first.props['data-sort-placeholder'], 'true')
+  assert.equal(secondView.props['data-sort-placeholder'], undefined)
+})
+
+test('a corner stack renders the live sort preview too', () => {
+  const second = { ...card, id: 'c2', label: 'Card B' }
+  const stackLayout = { ...layout, cards: [card, second] }
+  const previewState = {
+    ...state,
+    layout: stackLayout,
+    drag: {
+      active: true, mode: 'sort', cardId: 'c2',
+      source: { kind: 'floating', zone: 'top-right' },
+      sort: { ids: ['c2', 'c1'], target: 0 },
+    },
+  }
+  const previewStore = { ...store, getSnapshot: () => previewState }
+  const tree = Stack({ zone: 'top-right', cards: [card, second], layout: stackLayout, store: previewStore, t, now, onOpen: noop })
+  const views = collect(tree, element => element.type === CardView)
+  assert.deepEqual(views.map(view => view.props.card.id), ['c2', 'c1'])
+  const first = views[0].type(views[0].props)
+  assert.equal(first.props['data-sort-placeholder'], 'true')
 })

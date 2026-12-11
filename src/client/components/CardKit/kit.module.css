@@ -70,13 +70,18 @@
 
 .link:hover{text-decoration-color:currentColor}
 
-.insert{height:2px;border-radius:2px;background:var(--dsw-alias-brand-primary);pointer-events:none}
-
 .stack>.insert{width:100%}
 
-.insert[data-dock="true"]{width:2px;height:auto;min-height:20px}
+[data-slotstrip][data-axis="column"] .insert{width:100%}
 
-.ghost{position:fixed;z-index:60;pointer-events:none;opacity:.9}
+[data-drag-source]{opacity:.3}
+
+/* Live-sort placeholder: keeps the card's box while its content is hidden. */
+[data-sort-placeholder]{opacity:1;background:transparent;border-style:dashed;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;cursor:grabbing}
+
+[data-sort-placeholder]>*{visibility:hidden}
+
+[data-drag-clone]{pointer-events:none!important;box-sizing:border-box}
 
 .btn{height:24px;padding:0 8px;border-radius:var(--dsw-radius-xs, 4px);border:0.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}
 
@@ -84,11 +89,9 @@
 
 .btn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
 
-[data-slotstrip][data-axis="column"] .insert{width:100%}
-
-[data-drag-source]{opacity:.3}
-
-[data-drag-clone]{pointer-events:none!important;box-sizing:border-box}
+@media (hover: none){
+  .card .handle,.card .more{opacity:.85}
+}
 
 @media (max-width: 640px){
   .form{grid-template-columns:1fr}

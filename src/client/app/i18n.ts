@@ -2,7 +2,7 @@
 
 export const DICT = {
   zh: {
-    drag: '拖动', moveUp: '上移', moveDown: '下移', edit: '在插件页编辑', remove: '删除',
+    drag: '拖动', edit: '编辑', remove: '删除', sortedTo: '已移至位置',
     refresh: '刷新', refreshAll: '全部刷新', details: '详情', close: '关闭', settings: '设置',
     loading: '加载中', unconfigured: '未配置', unavailable: '不可用', invalidMetric: '元信息已失效',
     usage: '用量页', updated: '更新于', justNow: '刚刚', minutesAgo: '分钟前', hoursAgo: '小时前',
@@ -53,7 +53,7 @@ export const DICT = {
     sectionRefresh: '刷新策略', sectionConfig: '配置',
   },
   en: {
-    drag: 'Drag', moveUp: 'Move up', moveDown: 'Move down', edit: 'Edit on plugin page', remove: 'Remove',
+    drag: 'Drag', edit: 'Edit', remove: 'Remove', sortedTo: 'Moved to position',
     refresh: 'Refresh', refreshAll: 'Refresh all', details: 'Details', close: 'Close', settings: 'Settings',
     loading: 'Loading', unconfigured: 'Not configured', unavailable: 'Unavailable', invalidMetric: 'Metadata is missing',
     usage: 'Usage page', updated: 'Updated', justNow: 'just now', minutesAgo: 'm ago', hoursAgo: 'h ago',

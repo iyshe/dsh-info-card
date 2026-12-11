@@ -5,7 +5,7 @@ import { attentionDefs, cardSummary, compact, countdown, isRowActivation, relati
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale, sizeLabel } from '../src/client/components/scale.ts'
-import { cardAnchor, effectiveAnchor, sortSlotCards } from '../src/client/app/constants.ts'
+import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
   assert.equal(makeT('zh')( 'cards'), '卡片')
@@ -162,4 +162,36 @@ test('settings dirtiness compares the draft with the stored policy', () => {
   assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 240000, timeoutMs: 8000, allowHttp: false }), true)
   assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 9000, allowHttp: false }), true)
   assert.equal(settingsDirty(settings, { refreshMinIntervalMs: 180000, timeoutMs: 8000, allowHttp: true }), true)
+})
+
+test('insertion honours the container axis and ignores the dragged card', () => {
+  const column = [
+    { id: 'a', rect: { left: 0, top: 0, width: 200, height: 40 } },
+    { id: 'b', rect: { left: 0, top: 48, width: 200, height: 60 } },
+    { id: 'c', rect: { left: 0, top: 116, width: 200, height: 30 } },
+  ]
+  assert.equal(insertionIndex(column, { x: 10, y: 10 }, 'column', 'c'), 0)
+  assert.equal(insertionIndex(column, { x: 10, y: 70 }, 'column', 'c'), 1)
+  assert.equal(insertionIndex(column, { x: 10, y: 400 }, 'column', 'c'), 2, 'clamped to the remaining list')
+  assert.equal(insertionIndex(column, { x: 900, y: 10 }, 'column', 'c'), 0, 'a column ignores x')
+
+  const row = [
+    { id: 'a', rect: { left: 0, top: 0, width: 80, height: 28 } },
+    { id: 'b', rect: { left: 88, top: 0, width: 120, height: 28 } },
+  ]
+  assert.equal(insertionIndex(row, { x: 10, y: 900 }, 'row', 'b'), 0)
+  assert.equal(insertionIndex(row, { x: 200, y: 900 }, 'row', 'b'), 1, 'a row ignores y')
+  assert.equal(insertionIndex(row, { x: 500, y: 0 }, 'row', 'b'), 1)
+  assert.equal(insertionIndex(row, { x: -50, y: 0 }, 'row', 'b'), 0)
+  assert.equal(insertionIndex([], { x: 0, y: 0 }, 'row', 'a'), 0, 'an empty strip yields the only slot')
+  assert.equal(SORT_BUFFER, 24)
+})
+
+test('the card menu vocabulary is edit, remove and a spoken sort position', () => {
+  assert.equal(DICT.zh.edit, '编辑')
+  assert.equal(DICT.en.edit, 'Edit')
+  assert.equal(makeT('zh')('sortedTo'), '已移至位置')
+  assert.equal(makeT('en')('sortedTo'), 'Moved to position')
+  assert.equal('moveUp' in DICT.zh, false, 'the up entry is gone')
+  assert.equal('moveDown' in DICT.en, false, 'the down entry is gone')
 })

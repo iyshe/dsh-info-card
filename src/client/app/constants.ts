@@ -40,3 +40,25 @@ export function slotOrder(card) {
 export function sortSlotCards(cards) {
   return [...cards].sort((left, right) => (slotOrder(left) - slotOrder(right)) || 0)
 }
+
+/** How far the pointer may leave the source container and still count as sorting. */
+export const SORT_BUFFER = 24
+
+/**
+ * Insertion slot for a pointer inside a strip of cards.
+ * Entries are the visible cards in current order; a column compares the
+ * vertical midpoint, a row the horizontal one. The dragged card never counts
+ * against itself, and the result is clamped to the remaining list.
+ */
+export function insertionIndex(entries, point, axis: 'row' | 'column' | 'none', draggedId?: string): number {
+  const remaining = entries.filter(entry => entry.id !== draggedId)
+  const coordinate = axis === 'row' ? point.x : point.y
+  let index = 0
+  for (const entry of remaining) {
+    const middle = axis === 'row'
+      ? entry.rect.left + entry.rect.width / 2
+      : entry.rect.top + entry.rect.height / 2
+    if (coordinate > middle) index += 1
+  }
+  return Math.max(0, Math.min(remaining.length, index))
+}
