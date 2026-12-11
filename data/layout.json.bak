@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "revision": 160,
+  "zones": {
+    "top-left": {
+      "offsetX": 16,
+      "offsetY": 16
+    },
+    "top-right": {
+      "offsetX": 16,
+      "offsetY": 16
+    },
+    "bottom-left": {
+      "offsetX": 16,
+      "offsetY": 16
+    },
+    "bottom-right": {
+      "offsetX": 16,
+      "offsetY": 16
+    },
+    "composer-dock": {
+      "offsetX": 16,
+      "offsetY": 16
+    }
+  },
+  "cards": [
+    {
+      "id": "card-default",
+      "zone": "top-right",
+      "metrics": [
+        "ds-balance",
+        "sys-hostname",
+        "sys-ip",
+        "sys-date"
+      ],
+      "layout": "rows",
+      "label": null,
+      "width": {
+        "unit": "auto",
+        "value": 240
+      },
+      "align": {
+        "horizontal": "left",
+        "vertical": "top"
+      },
+      "colors": {
+        "background": "",
+        "text": ""
+      },
+      "hidden": false,
+      "anchor": {
+        "kind": "free",
+        "x": 1046,
+        "y": 604
+      }
+    },
+    {
+      "id": "chh4w7k",
+      "zone": "top-right",
+      "metrics": [
+        "sys-clock"
+      ],
+      "layout": "rows",
+      "label": null,
+      "width": {
+        "unit": "auto",
+        "value": 240
+      },
+      "align": {
+        "horizontal": "left",
+        "vertical": "top"
+      },
+      "colors": {
+        "background": "",
+        "text": ""
+      },
+      "hidden": false,
+      "anchor": {
+        "kind": "slot",
+        "slot": "sidebar.footer.action",
+        "order": 0,
+        "fallback": "hide"
+      }
+    }
+  ],
+  "seeded": true
+}

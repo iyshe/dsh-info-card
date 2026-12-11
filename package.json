@@ -1,0 +1,52 @@
+{
+  "name": "@local/dsh-info-card",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Floating information cards for balances, time, public IP, token usage and custom HTTP metrics, pinnable to layout regions.",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:check": "node scripts/build.mjs --check",
+    "typecheck": "tsc --noEmit",
+    "watch": "node scripts/build.mjs --watch",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./host": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "lib",
+    "scripts",
+    "src",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
+    }
+  },
+  "devDependencies": {
+    "@babel/generator": "7.27.1",
+    "@babel/parser": "7.27.1",
+    "@babel/traverse": "7.27.1",
+    "@babel/types": "7.27.1",
+    "@types/node": "26.6.11",
+    "@types/react": "~18.3.32",
+    "esbuild": "0.28.2",
+    "lightningcss": "1.33.0",
+    "typescript": "7.0.2"
+  }
+}

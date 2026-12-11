@@ -1,0 +1,168 @@
+/** Declarative extraction and display shaping for one metric. */
+import { getPath, parsePath } from './path.ts'
+import { formatCompact, formatCurrency, formatPercent, toNumber } from './format.ts'
+
+/** A rejection carrying a stable code and the field that caused it. */
+export class ExtractError extends Error {
+  code: string
+  field: string
+  /** @param {string} code @param {string} field @param {string} message */
+  constructor(code: string, field: string, message: string) {
+    super(message)
+    this.code = code
+    this.field = field
+  }
+}
+
+const PATH_FIELDS = ['value', 'limit', 'currency', 'resetsAt']
+
+/**
+ * Read the declared fields out of a decoded response.
+ * @param {Record<string, any>} def - metric definition.
+ * @param {unknown} raw - decoded JSON response.
+ * @returns {{value: unknown, limit: unknown, currency: unknown, resetsAt: unknown, link?: string}}
+ */
+export function extractFields(def, raw) {
+  const extract = def.extract ?? {}
+  const parsed = {}
+  for (const field of PATH_FIELDS) {
+    const expression = extract[field]
+    if (expression === undefined) continue
+    const segments = parsePath(expression)
+    if (segments === null) throw new ExtractError('invalid-path', `extract.${field}`, `invalid path: ${expression}`)
+    parsed[field] = segments
+  }
+  const pick = field => {
+    const segments = parsed[field]
+    if (segments === undefined) return undefined
+    const result = getPath(raw, segments)
+    if (!result.found) throw new ExtractError('invalid-path', `extract.${field}`, `path not found: ${extract[field]}`)
+    return result.value
+  }
+  let value = pick('value')
+  if (extract.derive === 'sum') {
+    if (!Array.isArray(value)) throw new ExtractError('invalid-value', 'extract.value', 'sum requires an array at the value path')
+    const numbers = value.map(toNumber)
+    if (numbers.some(number => number === undefined)) {
+      throw new ExtractError('invalid-value', 'extract.value', 'sum requires numeric array members')
+    }
+    value = numbers.reduce((total, number) => total + number, 0)
+  }
+  return {
+    value,
+    limit: pick('limit'),
+    currency: pick('currency'),
+    resetsAt: pick('resetsAt'),
+    link: def.link?.url,
+  }
+}
+
+function toBoolean(value) {
+  if (typeof value === 'boolean') return value
+  if (typeof value === 'number') return value !== 0
+  if (typeof value === 'string') {
+    const lower = value.trim().toLowerCase()
+    if (['true', '1', 'on', 'yes'].includes(lower)) return true
+    if (['false', '0', 'off', 'no', ''].includes(lower)) return false
+  }
+  return undefined
+}
+
+function currencySymbol(def, fields) {
+  const code = String(fields.currency ?? def.format?.currency ?? 'CNY').toUpperCase()
+  if (def.format?.symbol === '¥' || def.format?.symbol === '$') return def.format.symbol
+  return code === 'USD' ? '$' : '¥'
+}
+
+/**
+ * Shape one metric for the panel payload.
+ * @param {Record<string, any>} def - metric definition.
+ * @param {{value?: unknown, limit?: unknown, currency?: unknown, resetsAt?: unknown, link?: string}} fields
+ * @param {number} fetchedAt - epoch milliseconds.
+ * @returns {Record<string, unknown>} client-safe metric.
+ */
+export function finalizeMetric(def, fields, fetchedAt) {
+  const kind = def.format?.kind ?? 'text'
+  const display = def.display ?? { type: 'text' }
+  const base = {
+    id: def.id,
+    label: def.label,
+    preset: def.preset,
+    kind,
+    display,
+    format: def.format ?? {},
+    fetchedAt,
+    ...(fields.link === undefined ? {} : { link: { url: fields.link } }),
+  }
+
+  if (kind === 'link') {
+    return {
+      ...base,
+      status: 'link',
+      text: 'link',
+      link: fields.link ? { url: fields.link } : undefined,
+      fetchedAt,
+    }
+  }
+
+  if (kind === 'percent') {
+    const used = toNumber(fields.value)
+    const limit = toNumber(fields.limit)
+    if (used === undefined) throw new ExtractError('invalid-value', 'extract.value', 'value is not numeric')
+    let percent
+    if (def.extract?.derive === 'remainingPercent') {
+      if (limit === undefined || limit === 0) throw new ExtractError('invalid-value', 'extract.limit', 'limit is missing or zero')
+      percent = ((limit - used) / limit) * 100
+    } else {
+      if (limit === undefined || limit === 0) throw new ExtractError('invalid-value', 'extract.limit', 'limit is missing or zero')
+      percent = (used / limit) * 100
+    }
+    const decimals = Number.isInteger(display.options?.decimals) ? display.options.decimals : 0
+    return {
+      ...base,
+      status: 'ok',
+      value: used,
+      limit,
+      percent: Math.max(0, Math.min(100, percent)),
+      percentRaw: percent,
+      text: formatPercent(Math.max(0, percent), decimals),
+      resetsAt: fields.resetsAt ?? undefined,
+      fetchedAt,
+    }
+  }
+
+  if (kind === 'boolean') {
+    const value = toBoolean(fields.value)
+    if (value === undefined) throw new ExtractError('invalid-value', 'extract.value', 'value is not boolean')
+    return { ...base, status: 'ok', value, text: value ? 'on' : 'off', fetchedAt }
+  }
+
+  if (kind === 'text') {
+    if (fields.value === undefined || fields.value === null) {
+      throw new ExtractError('invalid-value', 'extract.value', 'value is missing')
+    }
+    return { ...base, status: 'ok', value: fields.value, text: String(fields.value), fetchedAt }
+  }
+
+  const numeric = toNumber(fields.value)
+  if (numeric === undefined) throw new ExtractError('invalid-value', 'extract.value', 'value is not numeric')
+  const limit = toNumber(fields.limit)
+  const derive = def.extract?.derive ?? 'value'
+  let text
+  if (kind === 'currency') {
+    text = formatCurrency(numeric, currencySymbol(def, fields))
+  } else if (derive === 'remaining' && limit !== undefined) {
+    text = formatCompact(limit - numeric)
+  } else {
+    text = formatCompact(numeric)
+  }
+  if (def.format?.unit && kind !== 'currency') text = `${text} ${def.format.unit}`
+  return {
+    ...base,
+    status: 'ok',
+    value: numeric,
+    limit,
+    text,
+    fetchedAt,
+  }
+}

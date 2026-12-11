@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Info card",
+    "description": "Turn anything you can query — DeepSeek balance, time, public IP, token usage, quotas and custom HTTP metrics — into floating cards. Drag them anywhere, pin them to layout regions, and choose the metrics and colors each card shows.",
+    "detail": "docs/DETAIL.md"
+  }
+}

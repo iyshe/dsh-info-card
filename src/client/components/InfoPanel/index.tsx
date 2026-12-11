@@ -1,0 +1,100 @@
+/** Frame-level overlay that places every floating card and drag affordance. */
+import * as React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { cardAnchor, CORNERS, effectiveAnchor, SLOT_META } from '../../app/constants.ts';
+import { makeT } from '../../app/i18n.ts';
+import { useLocale, useStore } from '../../app/hooks.ts';
+import { CardPopover } from '../CardPopover/index.tsx';
+import { CardView } from '../CardView/index.tsx';
+import { Stack } from '../Stack/index.tsx';
+import { cardWidthStyle } from '../style.ts';
+export function InfoPanel({
+  ctx,
+  store
+}) {
+  const state = useStore(store);
+  const active = useLocale(ctx);
+  const t = useMemo(() => makeT(active), [active]);
+  const [now, setNow] = useState(Date.now());
+  const [popover, setPopover] = useState(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    const dispose = store.start();
+    return dispose;
+  }, [store]);
+  const snapshot = state.snapshot;
+  const layout = state.layout;
+  if (snapshot === null || layout === null) {
+    if (state.ready === true && state.banner) {
+      return <><div className="dsh-ip-layer"><div className="dsh-ip-stack" style={{
+            top: 'calc(var(--dsh-frame-top-clearance, 0px) + 16px)',
+            right: 16,
+            alignItems: 'flex-end',
+            pointerEvents: 'auto'
+          }}><div className="dsh-ip-card" data-pill="true" style={{
+              color: 'var(--dsw-alias-state-error-primary)'
+            }}><span>{`info-card: ${state.banner}`}</span><button type="button" className="dsh-ip-btn" onClick={() => {
+                void store.loadSnapshot('refresh');
+              }}>{t('reload')}</button></div></div></div></>;
+    }
+    return null;
+  }
+  const all = layout.cards.filter(card => card.hidden !== true).map(card => ({
+    card,
+    anchor: effectiveAnchor(card, state.slotLive)
+  })).filter(entry => entry.anchor !== undefined);
+  const anchored = all.filter(entry => entry.anchor.kind === 'floating');
+  const freeCards = all.filter(entry => entry.anchor.kind === 'free');
+  const cornerCards = zone => anchored.filter(entry => entry.anchor.zone === zone).map(entry => entry.card);
+  const byId = new Map<string, any>(all.map(entry => [entry.card.id, entry.card]));
+  const popoverCard = popover === null ? undefined : byId.get(popover.cardId);
+  const drag = state.drag;
+  const slotCount = slot => layout.cards.filter(card => {
+    const anchor = cardAnchor(card);
+    return anchor.kind === 'slot' && anchor.slot === slot;
+  }).length;
+  const openPopover = ({
+    cardId,
+    rect,
+    trigger
+  }) => setPopover({
+    cardId,
+    rect,
+    trigger
+  });
+  const closePopover = () => {
+    const trigger = popover?.trigger;
+    setPopover(null);
+    if (trigger !== undefined) setTimeout(() => trigger.focus?.(), 0);
+  };
+  return <><div className="dsh-ip-layer">{CORNERS.map(zone => {
+        const list = cornerCards(zone);
+        if (list.length === 0) return null;
+        return <Stack key={zone} zone={zone} cards={list} layout={layout} store={store} t={t} now={now} onOpen={openPopover} />;
+      })}{freeCards.map(({
+        card,
+        anchor
+      }) => {
+        const width = cardWidthStyle(card);
+        return <div key={card.id} className="dsh-ip-free" style={{
+          left: anchor.x,
+          top: anchor.y,
+          ...(width === undefined ? {} : {
+            width
+          })
+        }}><CardView card={card} metrics={card.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} store={store} t={t} now={now} index={0} count={1} zone="free" stretchWidth={width !== undefined} onMove={() => {}} onDelete={id => store.mutateLayout(current => ({
+            ...current,
+            cards: current.cards.filter(entry => entry.id !== id)
+          }))} onEdit={() => store.openBuilder?.()} onDragStart={(event, dragged) => store.beginDrag(dragged, event, {
+            kind: 'free'
+          })} cardRef={() => {}} /></div>;
+      })}<div className="dsh-ip-sr" role="status" aria-live="polite">{state.announcement}</div></div>{drag?.active ? <div className="dsh-ip-dragmask"></div> : null}{drag?.active ? Object.entries(drag.rects as Record<string, any>).map(([slot, rect]) => <div key={slot} className="dsh-ip-slot-outline" data-active={drag.target === slot ? 'true' : 'false'} style={{
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height
+    }}><span className="dsh-ip-slot-tag" data-active={drag.target === slot ? 'true' : 'false'}>{drag.target === slot ? `${t('pinHere')} ${t(SLOT_META[slot].label)} · ${slotCount(slot)}` : `${t(SLOT_META[slot].label)} · ${slotCount(slot)}`}</span></div>) : null}{drag?.active ? <div className="dsh-ip-draghint">{t('dragHint')}</div> : null}{popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={popoverCard.metrics.map(id => snapshot.metrics.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={closePopover} onEdit={() => store.openBuilder?.()} /> : null}</>;
+}
