@@ -20,7 +20,7 @@ function writeV1(dir) {
         request: { url: 'https://example.com/a', method: 'GET', auth: { type: 'none' } },
       },
       {
-        id: 'volc', label: 'Volc', preset: 'volcengine', interface: 'coding-plan-quota', fields: { includeBonus: true },
+        id: 'volc', label: 'Volc', preset: 'system', interface: 'public-ip', fields: { nope: 'x' },
         format: { kind: 'link' }, display: { type: 'link' }, link: { url: 'https://example.com/usage' },
       },
     ],

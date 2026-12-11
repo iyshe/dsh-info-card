@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MetricsStore } from '../src/host/stores/metrics-store.ts'
@@ -50,14 +50,22 @@ function harness() {
   return { handler, store, layout, scheduler, dir, vault }
 }
 
+const linkPlatform = {
+  id: 'links',
+  label: 'Links',
+  baseUrl: 'https://links.example',
+  auth: { type: 'none' },
+  params: [],
+  interfaces: [{ id: 'usage', label: 'Usage', method: 'GET', path: '/usage', fields: [] }],
+}
 const linkDef = {
-  id: 'volc-link',
-  label: '火山',
-  preset: 'volcengine',
-  interface: 'coding-plan-quota',
+  id: 'usage-link',
+  label: '使用页',
+  preset: 'links',
+  interface: 'usage',
   format: { kind: 'link' },
   display: { type: 'link' },
-  link: { url: 'https://console.volcengine.com/ark' },
+  link: { url: 'https://example.test/usage' },
 }
 
 test('ping answers', async () => {
@@ -71,8 +79,8 @@ test('definitions expose presets, settings and data directory', async () => {
   const { handler } = harness()
   const result = await handler('definitions', {}, undefined)
   assert.equal(result.ok, true)
-  assert.equal(result.value.presets.length, 4)
-  assert.equal(result.value.platforms.length, 4)
+  assert.equal(result.value.presets.length, 3)
+  assert.equal(result.value.platforms.length, 3)
   assert.equal(result.value.platforms.every(platform => platform.builtin === true), true)
   assert.equal(result.value.settings.timeoutMs, 8000)
   assert.equal(Object.prototype.hasOwnProperty.call(result.value.settings, 'refreshMinIntervalMs'), false)
@@ -81,28 +89,31 @@ test('definitions expose presets, settings and data directory', async () => {
 
 test('define, update, delete and snapshot for a link metric', async () => {
   const { handler } = harness()
+  const platform = await handler('platform/define', { platform: linkPlatform }, undefined)
+  assert.equal(platform.ok, true)
   const created = await handler('define', { def: linkDef }, undefined)
   assert.equal(created.ok, true)
   const snapshot = await handler('refresh', { force: true }, undefined)
   assert.equal(snapshot.ok, true)
   assert.equal(typeof snapshot.value.nextDueAt, 'number')
-  const metric = snapshot.value.metrics.find(entry => entry.id === 'volc-link')
+  const metric = snapshot.value.metrics.find(entry => entry.id === 'usage-link')
   assert.equal(metric.status, 'link')
   assert.equal(metric.link.url, linkDef.link.url)
   const cached = await handler('snapshot', {}, undefined)
   assert.equal(typeof cached.value.nextDueAt, 'number')
 
-  const updated = await handler('update', { id: 'volc-link', def: { ...linkDef, label: '火山额度' } }, undefined)
+  const updated = await handler('update', { id: 'usage-link', def: { ...linkDef, label: '使用页（改）' } }, undefined)
   assert.equal(updated.ok, true)
-  assert.equal(updated.value.def.label, '火山额度')
+  assert.equal(updated.value.def.label, '使用页（改）')
 
-  const removed = await handler('delete', { id: 'volc-link' }, undefined)
+  const removed = await handler('delete', { id: 'usage-link' }, undefined)
   assert.equal(removed.ok, true)
-  assert.equal(removed.value.removed, 'volc-link')
+  assert.equal(removed.value.removed, 'usage-link')
 })
 
 test('a duplicate id and an incompatible display are refused', async () => {
   const { handler } = harness()
+  await handler('platform/define', { platform: linkPlatform }, undefined)
   await handler('define', { def: linkDef }, undefined)
   const duplicate = await handler('define', { def: linkDef }, undefined)
   assert.equal(duplicate.ok, false)
@@ -140,10 +151,11 @@ test('layout saves and reports revision conflicts', async () => {
 
 test('test returns values without the raw response', async () => {
   const { handler } = harness()
+  await handler('platform/define', { platform: linkPlatform }, undefined)
   const result = await handler('test', { def: linkDef }, undefined)
   assert.equal(result.ok, true)
-  assert.equal(result.value.status, 'link')
-  assert.equal(result.value.values.length, 1)
+  assert.equal(result.value.status, 'ok')
+  assert.equal(typeof result.value.shape, 'object')
   assert.equal(Object.prototype.hasOwnProperty.call(result.value, 'raw'), false)
 })
 
@@ -286,4 +298,62 @@ test('unknown endpoints and malformed payloads are reported, never thrown', asyn
   assert.equal(unknown.error.code, 'unknown-endpoint')
   const malformed = await handler('define', { def: null }, undefined)
   assert.equal(malformed.error.code, 'bad-request')
+})
+
+test('built-in definitions are merged into reads but never persisted', async () => {
+  const { handler, store, dir } = harness()
+  store.persist()
+  const listed = await handler('definitions', { locale: 'zh-CN' }, undefined)
+  assert.equal(listed.ok, true)
+  const ids = listed.value.defs.map(def => def.id)
+  for (const id of ['sys-clock', 'sys-weekday', 'sys-local-ip', 'dsh-version', 'dsh-memory']) {
+    assert.ok(ids.includes(id), `definitions should include ${id}`)
+  }
+  const clock = listed.value.defs.find(def => def.id === 'sys-clock')
+  assert.equal(clock.locked, true)
+  assert.equal(clock.label, '时间')
+  assert.equal(store.defs.some(def => def.id === 'sys-clock'), false)
+  const onDisk = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
+  assert.equal(onDisk.defs.some(def => def.id === 'sys-clock'), false)
+
+  const snapshot = await handler('snapshot', {}, undefined)
+  assert.equal(snapshot.ok, true)
+  const metricIds = snapshot.value.metrics.map(metric => metric.id)
+  for (const id of ['sys-clock', 'dsh-uptime']) assert.ok(metricIds.includes(id))
+})
+
+test('built-in ids are reserved against creation', async () => {
+  const { handler } = harness()
+  const payload = {
+    id: 'sys-clock',
+    label: '冒充',
+    preset: 'system',
+    interface: 'clock',
+    fields: { mode: 'time' },
+    format: { kind: 'text', live: 'time' },
+    display: { type: 'text', options: {} },
+    extract: { value: '$' },
+  }
+  const created = await handler('define', { def: payload }, undefined)
+  assert.equal(created.ok, false)
+  assert.equal(created.error.code, 'reserved-id')
+})
+test('a shaped interface saves without an extraction path and fills the default', async () => {
+  const { handler } = harness()
+  const payload = {
+    id: 'my-dsh',
+    label: '我的 DSH',
+    preset: 'dsh',
+    interface: 'info',
+    fields: { field: 'version' },
+    format: { kind: 'text' },
+    display: { type: 'text' },
+  }
+  const created = await handler('define', { def: payload }, undefined)
+  assert.equal(created.ok, true)
+  assert.deepEqual(created.value.def.extract, { value: '$' })
+
+  const updated = await handler('update', { id: 'my-dsh', def: { ...payload, label: '改名' } }, undefined)
+  assert.equal(updated.ok, true)
+  assert.deepEqual(updated.value.def.extract, { value: '$' })
 })

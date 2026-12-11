@@ -69,7 +69,7 @@ export function PlatformsPage({
         event.preventDefault();
         openEdit(platform);
       }
-    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${count} ${t('interfaces')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${count} ${t('interfaces')} · ${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
           key: 'interfaces',
           label: t('sectionInterfaces'),
           onSelect: () => setInterfaceModal({
@@ -88,5 +88,5 @@ export function PlatformsPage({
             onOk: () => removePlatform(platform.id)
           }
         }]} /></div>}</li>;
-  })}</ul>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={modal.platform} readOnly={modal.platform?.builtin === true} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}{interfaceModal !== null ? <InterfaceModal store={store} t={t} active={active} platform={interfaceModal.platform} onClose={() => setInterfaceModal(null)} onError={onError} /> : null}</section>;
+  })}</ul><button type="button" className={css.addrow} onClick={openCreate}>{`+ ${t('newPlatform')}`}</button><p className={chrome.note}>{t('builtinPlatformHint')}</p>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={modal.platform} readOnly={modal.platform?.builtin === true} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}{interfaceModal !== null ? <InterfaceModal store={store} t={t} active={active} platform={interfaceModal.platform} onClose={() => setInterfaceModal(null)} onError={onError} /> : null}</section>;
 }

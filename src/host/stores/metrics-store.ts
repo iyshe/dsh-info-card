@@ -21,7 +21,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 2, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false }
+  return { version: 3, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false }
 }
 
 function normalizeState(raw) {
@@ -165,6 +165,42 @@ export class MetricsStore {
     state.defs = next
     this.persist()
     return { removed: id }
+  }
+
+  /**
+   * Remove every definition whose id is listed. Does not write when nothing
+   * matches, so an idempotent startup pass costs no file churn.
+   * @param {Iterable<string>} ids
+   * @returns {string[]} removed ids.
+   */
+  pruneDefs(ids) {
+    const state = this.load()
+    const doomed = new Set(ids)
+    const removed = state.defs.filter(entry => doomed.has(entry.id)).map(entry => entry.id)
+    if (removed.length === 0) return []
+    state.defs = state.defs.filter(entry => !doomed.has(entry.id))
+    this.persist()
+    return removed
+  }
+
+  /**
+   * Rewrite definitions in place, persisting once. The mapper returns the same
+   * object to leave a definition untouched; a new object marks it as changed.
+   * @param {(def: Record<string, any>) => Record<string, any>} mapper
+   * @returns {string[]} ids whose definition changed.
+   */
+  mapDefs(mapper) {
+    const state = this.load()
+    const touched = []
+    const next = state.defs.map(def => {
+      const mapped = mapper(def)
+      if (mapped !== def) touched.push(def.id)
+      return mapped
+    })
+    if (touched.length === 0) return []
+    state.defs = next
+    this.persist()
+    return touched
   }
 
   /** @param {Record<string, any>} platform */

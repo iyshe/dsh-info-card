@@ -24,7 +24,7 @@ export function BuilderSection({
   const [formError, setFormError] = useState(null);
   useEffect(() => {
     void store.loadDefinitions().catch(error => setFormError(error));
-  }, [store]);
+  }, [store, active]);
   const definitions = state.definitions;
   const tab = state.tab ?? 'platforms';
   if (definitions === null) {

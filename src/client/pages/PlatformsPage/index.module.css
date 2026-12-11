@@ -28,10 +28,10 @@
 
 .rowstate[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
 
-.rowactions{flex:none;display:flex;align-items:center;opacity:0;pointer-events:none;transition:opacity 120ms ease;margin-inline-end:-4px}
+.rowactions{flex:none;display:flex;align-items:center;margin-inline-end:-4px}
 
-.row:hover .rowactions,.row:focus-within .rowactions{opacity:1;pointer-events:auto}
+.addrow{margin-top:8px;padding:10px 8px;border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md, 8px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;line-height:18px;text-align:center;cursor:pointer}
 
-@media (hover:none){
-  .rowactions{opacity:1;pointer-events:auto}
-}
+.addrow:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+
+.addrow:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}

@@ -1,31 +1,33 @@
 # Platform verification
 
-Status: **pending for Volcengine Ark and Baidu Qianfan.** Both presets currently expose a usage-page link only and never report a number.
+Status: **no unverified built-in platforms remain.** The project ships three built-in platforms — System, DeepSeek Harness and wttr.in. Volcengine Ark, Baidu Qianfan and the stock quote adapter were removed from the built-in catalog.
 
-## What to capture for one platform
+## Verified built-in platforms
 
-Open the plan/quota page in the platform console, then:
+### wttr.in weather
 
-1. DevTools → Network → Fetch/XHR; reload the page.
-2. Find the request whose response carries the quota/remaining values.
-3. Record:
-   - HTTP method and full URL;
-   - request header **names** only (never paste cookies or keys);
-   - a response sample with numeric values replaced by placeholders;
-   - whether the origin is an official API domain (`ark.cn-beijing.volces.com`, `qianfan.baidubce.com`, ...) or a console-only domain (`console.volcengine.com`, `console.bce.baidu.com`, ...).
-4. If the origin is console-only, the platform stays `link` — cookie replay is intentionally out of scope.
-5. If an official API exists, record its authentication (AK/SK signature, plan-specific bearer key) and the action/version or endpoint path.
+Probed from the plugin host on 2026-12-11:
 
-## Acceptance for adding a `quota` preset
+- `https://wttr.in/北京?format=j1` → HTTP 200, JSON, `request[0].query = "Lat 39.91 and Lon 116.39"`: **Chinese city names resolve**.
+- `https://wttr.in/Shanghai?format=j1` → HTTP 200, JSON, resolves to Shanghai.
+- One response carries `current_condition[0]` plus three days under `weather[]` (roughly 15–20 KB), so today and tomorrow high/low come from the same request.
+- The adapter sends the city percent-encoded, requires HTTPS and JSON (the request guard), and maps a 503, a non-JSON body or a missing field to `unavailable` with a reason.
+- Grouping: `sourceKey` is the lowercased city, so every metadata item of the same city shares one fetch. Temperatures are reported in Celsius.
 
-- Endpoint and authentication documented above.
-- One recorded response drives a fixture test in the repository.
-- The adapter maps every available window separately (for example 5 hours / week / month for Volcengine, monthly credits and an optional 7-day window for Baidu).
-- Missing or renamed fields degrade to `link`, never to zero.
-- `docs/DETAIL.md` updated with the change.
+### Public IP providers
+
+Probed on 2026-12-11:
+
+- `https://api.ipify.org?format=json` failed from this host (connection reset after ~2.5s).
+- `https://api64.ipify.org?format=json` returned `{"ip":"..."}` in ~0.5s.
+- `https://ipinfo.io/json` returned JSON with an `ip` field in ~0.5s.
+- The System adapter tries `api64.ipify.org`, then `ipinfo.io`, then `api.ipify.org`; one lookup serves the whole fetch group and only an all-provider failure reports unavailable.
+
+## Removed built-in platforms
+
+- **Volcengine Ark Coding Plan** and **Baidu Qianfan Token Plan**: their official quota endpoints were never verified, and their console-only pages are not usable as an API. The link-only adapters were removed. Anyone with a confirmed official JSON endpoint can recreate them as a user HTTP platform on the Platforms tab.
+- **Stock quotes**: relied on the unofficial Eastmoney JSON endpoint (`push2.eastmoney.com`), which can throttle or rename fields. Removed from the built-in catalog; it is no longer maintained here.
 
 ## Known platform notes
 
-- **Volcengine Ark Coding Plan**: quota windows are 5 hours, week and month. Whether an official OpenAPI exposes them is unconfirmed.
-- **Baidu Qianfan Token Plan**: monthly credits; the product page states the previous three-tier rate limits were removed and the 7-day cap is temporarily lifted, so a window may disappear from the response. The plan uses a dedicated API key, isolated from pay-as-you-go billing.
-- **DeepSeek**: only wallet balances are available through the host account service; no usage numbers are exposed.
+- **DeepSeek (the DSH platform's balance interface)**: only wallet balances are available through the host account service; no usage numbers are exposed.

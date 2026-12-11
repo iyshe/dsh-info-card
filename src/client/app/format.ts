@@ -43,6 +43,14 @@ export function toneFor(percent: any, options: any, _t?: any) {
 /** Statuses that ask the person to act: not signed in, or the fetch failed. */
 const ATTENTION_STATUSES = ['unconfigured', 'error']
 
+/** Tone of a rise, a fall or an unchanged value, using the host semantic tokens. */
+export function directionColor(direction: string | undefined): string | undefined {
+  if (direction === 'up') return 'var(--dsw-alias-state-error-primary)'
+  if (direction === 'down') return 'var(--dsw-alias-state-success-primary)'
+  if (direction === 'flat') return 'var(--dsw-alias-label-secondary)'
+  return undefined
+}
+
 /** Tone of a status, for the dot rendered beside a metadata row. */
 export function statusTone(status: string | undefined): string {
   if (status === 'ok' || status === 'link') return 'ok'
@@ -57,16 +65,31 @@ function statusById(snapshot: any): Map<string, string> {
 }
 
 /**
- * Counts for the page summary line: metadata, cards, and the items that ask for
- * attention. `layout` is optional so callers that only have definitions still get
- * the metadata counts.
+ * Counts for the page summary line: user metadata, cards, and the user items that
+ * ask for attention. Built-in items are counted separately: the summary must not
+ * inflate with the catalog, but the built-in group still reports its own failures.
+ * `layout` is optional so callers that only have definitions still get the
+ * metadata counts.
  */
 export function summarize(definitions: any, snapshot: any, layout?: any) {
   const defs = definitions?.defs ?? []
   const statuses = statusById(snapshot)
+  let metrics = 0
   let attention = 0
-  for (const def of defs) if (statuses.get(def.id) === ATTENTION_STATUSES[0] || statuses.get(def.id) === ATTENTION_STATUSES[1]) attention += 1
-  return { metrics: defs.length, cards: layout?.cards?.length ?? 0, attention }
+  let builtin = 0
+  let builtinAttention = 0
+  for (const def of defs) {
+    const status = statuses.get(def.id)
+    const needsAttention = status === ATTENTION_STATUSES[0] || status === ATTENTION_STATUSES[1]
+    if (def.locked === true) {
+      builtin += 1
+      if (needsAttention) builtinAttention += 1
+      continue
+    }
+    metrics += 1
+    if (needsAttention) attention += 1
+  }
+  return { metrics, cards: layout?.cards?.length ?? 0, attention, builtin, builtinAttention }
 }
 
 /** The metadata items the attention filter keeps. */

@@ -116,15 +116,39 @@ test('the page summary counts metadata, cards and items needing attention', () =
   const defs = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   const definitions = { defs }
   const layout = { cards: [{ id: 'c1' }, { id: 'c2' }] }
-  assert.deepEqual(summarize(definitions, { metrics: [] }, { cards: [] }), { metrics: 3, cards: 0, attention: 0 })
+  assert.deepEqual(summarize(definitions, { metrics: [] }, { cards: [] }), { metrics: 3, cards: 0, attention: 0, builtin: 0, builtinAttention: 0 })
   assert.deepEqual(
     summarize(definitions, { metrics: [{ id: 'a', status: 'ok' }, { id: 'b', status: 'ok' }] }, layout),
-    { metrics: 3, cards: 2, attention: 0 },
+    { metrics: 3, cards: 2, attention: 0, builtin: 0, builtinAttention: 0 },
   )
   assert.deepEqual(
     summarize(definitions, { metrics: [{ id: 'a', status: 'ok' }, { id: 'b', status: 'error' }, { id: 'c', status: 'unconfigured' }] }, layout),
-    { metrics: 3, cards: 2, attention: 2 },
+    { metrics: 3, cards: 2, attention: 2, builtin: 0, builtinAttention: 0 },
   )
+})
+
+test('the page summary excludes built-in metadata but reports their failures', () => {
+  const definitions = {
+    defs: [
+      { id: 'mine' },
+      { id: 'sys-clock', locked: true },
+      { id: 'sys-ip', locked: true },
+    ],
+  }
+  const snapshot = {
+    metrics: [
+      { id: 'mine', status: 'ok' },
+      { id: 'sys-clock', status: 'ok' },
+      { id: 'sys-ip', status: 'error' },
+    ],
+  }
+  assert.deepEqual(summarize(definitions, snapshot, { cards: [{ id: 'c1' }] }), {
+    metrics: 1,
+    cards: 1,
+    attention: 0,
+    builtin: 2,
+    builtinAttention: 1,
+  })
 })
 
 test('the attention filter keeps only failing and unconfigured metadata', () => {

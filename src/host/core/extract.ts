@@ -14,7 +14,41 @@ export class ExtractError extends Error {
   }
 }
 
-const PATH_FIELDS = ['value', 'limit', 'currency', 'resetsAt']
+const PATH_FIELDS = ['value', 'limit', 'currency', 'resetsAt', 'direction']
+
+/** @type {Record<string, 'up'|'down'|'flat'>} */
+const NAMED_DIRECTIONS = {
+  up: 'up',
+  rise: 'up',
+  rising: 'up',
+  gain: 'up',
+  down: 'down',
+  fall: 'down',
+  falling: 'down',
+  loss: 'down',
+  flat: 'flat',
+  unchanged: 'flat',
+  steady: 'flat',
+}
+
+/**
+ * Map a resolved direction value onto `up`, `down` or `flat`. Unknown values
+ * yield no direction, so a metric keeps its default styling.
+ * @param {unknown} value
+ * @returns {'up'|'down'|'flat'|undefined}
+ */
+export function normalizeDirection(value) {
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return undefined
+    return value > 0 ? 'up' : value < 0 ? 'down' : 'flat'
+  }
+  if (typeof value !== 'string') return undefined
+  const text = value.trim().toLowerCase()
+  if (Object.prototype.hasOwnProperty.call(NAMED_DIRECTIONS, text)) return NAMED_DIRECTIONS[text]
+  const numeric = Number(text.replace(/[%\s]/g, '').replace(/^\+/, ''))
+  if (!Number.isFinite(numeric) || text === '') return undefined
+  return numeric > 0 ? 'up' : numeric < 0 ? 'down' : 'flat'
+}
 
 /**
  * Read the declared fields out of a decoded response.
@@ -53,6 +87,7 @@ export function extractFields(def, raw) {
     limit: pick('limit'),
     currency: pick('currency'),
     resetsAt: pick('resetsAt'),
+    direction: pick('direction'),
     link: def.link?.url,
   }
 }
@@ -84,6 +119,7 @@ function currencySymbol(def, fields) {
 export function finalizeMetric(def, fields, fetchedAt) {
   const kind = def.format?.kind ?? 'text'
   const display = def.display ?? { type: 'text' }
+  const direction = normalizeDirection(fields.direction)
   const base = {
     id: def.id,
     label: def.label,
@@ -92,6 +128,7 @@ export function finalizeMetric(def, fields, fetchedAt) {
     display,
     format: def.format ?? {},
     fetchedAt,
+    ...(direction === undefined ? {} : { direction }),
     ...(fields.link === undefined ? {} : { link: { url: fields.link } }),
   }
 

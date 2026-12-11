@@ -13,6 +13,24 @@ const DEFAULT_ZONES = {
   'composer-dock': { offsetX: 16, offsetY: 16 },
 }
 
+/**
+ * The former standalone `deepseek` platform now lives on `dsh`: rewrite stored
+ * references once so existing metadata keeps working against the merged
+ * platform. Idempotent — with no legacy reference it does not write.
+ * @param {import('../stores/metrics-store.ts').MetricsStore} store
+ * @returns {string[]} rewritten definition ids.
+ */
+export function mergeDeepseekPlatform(store) {
+  return store.mapDefs(def => {
+    if (def?.preset !== 'deepseek') return def
+    return {
+      ...def,
+      preset: 'dsh',
+      interface: def.interface === 'account-balance' ? 'balance' : def.interface,
+    }
+  })
+}
+
 function backup(file) {
   if (!existsSync(file)) return
   try {

@@ -4,7 +4,14 @@ import { createPresets } from '../src/host/presets/index.ts'
 
 test('every preset satisfies the adapter contract', () => {
   const presets = createPresets()
-  assert.deepEqual(presets.map(preset => preset.id), ['deepseek', 'volcengine', 'qianfan', 'system'])
+  assert.deepEqual(presets.map(preset => preset.id), ['system', 'dsh', 'wttr'])
+  const byId = new Map(presets.map(preset => [preset.id, preset]))
+  assert.equal(byId.get('system').interfaces.length, 3)
+  assert.equal(byId.get('dsh').interfaces.length, 2)
+  assert.equal(byId.get('dsh').interfaces.some(entry => entry.id === 'balance'), true)
+  assert.equal(byId.get('dsh').interfaces.some(entry => entry.id === 'info'), true)
+  assert.equal(byId.get('wttr').interfaces.length, 7)
+  assert.equal(byId.get('wttr').interfaces.every(entry => entry.shaped === true), true)
 
   const ids = new Set()
   for (const preset of presets) {

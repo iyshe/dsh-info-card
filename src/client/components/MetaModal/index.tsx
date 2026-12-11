@@ -198,6 +198,7 @@ export function MetaModal({
   const currentInterface = (currentPlatform?.interfaces ?? []).find(entry => entry.id === draft.interface);
   const showsLimit = !['boolean', 'text', 'link'].includes(kind);
   const live = draft.format?.live !== undefined;
+  const shaped = currentInterface?.shaped === true;
   const errorText = error ? `${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim() : '';
   const testText = testResult ? `${t('testResult')}: ${testResult.status}${testResult.values?.length ? ` · ${testResult.values.map(value => value.text).join(' / ')}` : ''}` : '';
   const title = editing ? t('metaEditTitle') : t('metaCreateTitle');
@@ -216,7 +217,13 @@ export function MetaModal({
   const fieldControl = entry => {
     const value = (draft.fields ?? {})[entry.id];
     if (entry.type === 'boolean') return <Checkbox checked={value === true} onChange={checked => setField(entry.id, checked)} />;
-    if (entry.type === 'select') return <Select size="small" value={value ?? entry.options?.[0]} onChange={next => setField(entry.id, next)} options={optionsFrom(entry.options ?? [])} />;
+    if (entry.type === 'select') {
+      const options = (entry.options ?? []).map(option => ({
+        value: option,
+        label: localized(entry.optionLabels?.[option], active) || option
+      }));
+      return <Select size="small" value={value ?? entry.options?.[0]} onChange={next => setField(entry.id, next)} options={options} />;
+    }
     return <Input size="small" value={typeof value === 'string' ? value : ''} onChange={next => setField(entry.id, next)} />;
   };
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
@@ -238,11 +245,11 @@ export function MetaModal({
         link: {
           url: value
         }
-      })} /></Field> : <Field label={t('valuePath')} wide help={t('helpValuePath')}><Input size="small" value={draft.extract?.value ?? ''} onChange={value => setExtract({
+      })} /></Field> : shaped ? null : <Field label={t('valuePath')} wide help={t('helpValuePath')}><Input size="small" value={draft.extract?.value ?? ''} onChange={value => setExtract({
         value
       })} /></Field>}{showsLimit ? <Field label={t('limitPath')} wide help={t('helpLimitPath')}><Input size="small" value={draft.extract?.limit ?? ''} onChange={value => setExtract({
         limit: value
-      })} /></Field> : null}{kind === 'link' ? null : <Field label={t('derive')} help={t('helpDerive')}><Select size="small" value={derive} onChange={value => setExtract({
+      })} /></Field> : null}{kind === 'link' || shaped ? null : <Field label={t('derive')} help={t('helpDerive')}><Select size="small" value={derive} onChange={value => setExtract({
         derive: value
       })} options={optionsFrom(kind === 'percent' ? ['ratio', 'remainingPercent'] : ['value', 'remaining', 'sum'])} /></Field>}</FieldGrid></DialogSection><DialogSection title={t('sectionDisplay')}><FieldGrid><Field label={t('decimals')} help={t('helpDecimals')}><InputNumber size="small" style={{
         width: 96

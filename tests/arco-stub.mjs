@@ -15,6 +15,7 @@ Component.Title = Component
 Component.Paragraph = Component
 Component.Group = Component
 Component.Option = Component
+Component.OptGroup = Component
 Component.TextArea = Component
 Component.confirm = () => ({ close() {}, update() {} })
 Component.info = Component.confirm

@@ -60,7 +60,7 @@ const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStri
 const { CardPopover } = await import('../src/client/components/CardPopover/index.tsx')
 const { InfoPanel, CardEditorHost } = await import('../src/client/components/InfoPanel/index.tsx')
 const { DockEntry } = await import('../src/client/components/DockEntry/index.tsx')
-const { MetricsPage } = await import('../src/client/pages/MetricsPage/index.tsx')
+const { MetricsPage, BuiltinGroup } = await import('../src/client/pages/MetricsPage/index.tsx')
 const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
 const { PlatformsPage } = await import('../src/client/pages/PlatformsPage/index.tsx')
 const { SettingsPage } = await import('../src/client/pages/SettingsPage/index.tsx')
@@ -101,7 +101,7 @@ function collect(tree, predicate) {
 }
 
 /** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
-const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell])
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup])
 function expandLayout(node, depth = 0) {
   if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
   if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
@@ -317,7 +317,10 @@ test('the platform editor shows connection, authentication and parameters', () =
   const builtin = PlatformModal({
     ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: true, onClose: noop, onSaved: noop, onError: noop,
   })
-  assert.match(texts(expandLayout(builtin)).join(' '), /Built-in platforms are read-only/)
+  const builtinText = texts(expandLayout(builtin)).join(' ')
+  assert.match(builtinText, /Built-in platforms are read-only/)
+  assert.match(builtinText, /Metric/, 'the detail lists the metadata that reference this platform')
+  assert.match(builtinText, /Balance/, 'each item shows its interface label')
 })
 
 test('the interface dialog lists and edits a platform interface', () => {
@@ -373,7 +376,7 @@ test('metadata rows carry status, interface and a keyboard-activatable row butto
   assert.equal(rows.length, 1)
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /Metric/, 'row title')
-  assert.match(rowText, /deepseek · account-balance/, 'preset and interface')
+  assert.match(rowText, /DeepSeek · Balance/, 'platform and interface labels, not raw ids')
   assert.match(rowText, /OK/, 'status in words')
   assert.match(rowText, /1 cards/, 'cards referencing the item')
   const rowButton = collect(rows[0], element => element.props?.role === 'button')[0]
@@ -430,6 +433,7 @@ test('the platforms page lists built-ins read-only and offers the create action'
   assert.match(rowText, /DeepSeek/)
   assert.match(rowText, /Built-in/)
   assert.match(rowText, /1 interfaces/)
+  assert.match(rowText, /1 metadata items/, 'the row shows how many metadata items use the platform')
   assert.match(rowText, /Signed in/)
   assert.equal(collect(rows[0], element => element.type === RowMenu).length, 0, 'built-in rows have no actions')
 
@@ -628,4 +632,130 @@ test('a corner stack renders the live sort preview too', () => {
   assert.deepEqual(views.map(view => view.props.card.id), ['c2', 'c1'])
   const first = views[0].type(views[0].props)
   assert.equal(first.props['data-sort-placeholder'], 'true')
+})
+
+test('a direction tints the readout with the host semantic tokens', () => {
+  const colorOf = variant => {
+    const tree = MetricValue({ metric: variant, inline: false, t, now, card })
+    const styled = collect(tree, element => typeof element.props?.style?.color === 'string')
+    return styled[0]?.props.style.color
+  }
+  assert.equal(colorOf({ ...metric, direction: 'up' }), 'var(--dsw-alias-state-error-primary)')
+  assert.equal(colorOf({ ...metric, direction: 'down' }), 'var(--dsw-alias-state-success-primary)')
+  assert.equal(colorOf({ ...metric, direction: 'flat' }), 'var(--dsw-alias-label-secondary)')
+  assert.equal(colorOf(metric), undefined, 'no direction keeps the default styling')
+  const badge = colorOf({ ...metric, direction: 'up', display: { type: 'badge' }, percent: 90 })
+  assert.equal(badge, 'var(--dsw-alias-state-error-primary)')
+})
+
+test('built-in metadata is a read-only group that opens on demand', () => {
+  const defs = [{ id: 'sys-clock', label: 'Time', locked: true, preset: 'system', interface: 'clock' }]
+  const renderRow = def => ({ type: 'li', props: { 'data-row': def.id }, children: [] })
+  const collapsed = BuiltinGroup({ defs, attention: 0, open: false, onToggle: noop, t, renderRow })
+  const collapsedText = texts(collapsed).join(' ')
+  assert.match(collapsedText, /Built-in/)
+  assert.match(collapsedText, /Read-only/)
+  assert.doesNotMatch(collapsedText, /Time/, 'a collapsed group hides its rows')
+
+  const expanded = BuiltinGroup({ defs, attention: 1, open: true, onToggle: noop, t, renderRow })
+  assert.equal(collect(expanded, element => element.props?.['data-row'] === 'sys-clock').length, 1)
+  assert.match(texts(expanded).join(' '), /1 need attention/)
+})
+
+test('the metadata page keeps built-in rows out of the user list', () => {
+  const defs = [
+    { id: 'mine', label: 'Mine item', preset: 'deepseek', interface: 'account-balance' },
+    { id: 'sys-clock', label: 'Built-in time', locked: true, preset: 'system', interface: 'clock' },
+  ]
+  const page = MetricsPage({
+    ctx, store, definitions: { ...definitions, defs }, state, t, active: 'en',
+    intent: null, onIntentHandled: noop, error: null, onError: noop,
+  })
+  const pageText = texts(expandLayout(page)).join(' ')
+  assert.match(pageText, /Built-in/)
+  assert.match(pageText, /Mine item/)
+  assert.doesNotMatch(pageText, /Built-in time/, 'the catalog stays collapsed by default')
+})
+
+test('the card editor groups metadata by origin', () => {
+  const defs = [
+    { id: 'm1', label: 'Metric', preset: 'deepseek', interface: 'account-balance' },
+    { id: 'sys-clock', label: 'Time', locked: true, preset: 'system', interface: 'clock' },
+  ]
+  const tree = CardModal({
+    ctx, store, definitions: { ...definitions, defs }, state, t, active: 'en',
+    card, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const labels = collect(tree, element => typeof element.props?.label === 'string').map(element => element.props.label)
+  assert.ok(labels.includes('Built-in'), 'built-in options are grouped')
+  assert.ok(labels.includes('Mine'), 'user options are grouped')
+})
+
+test('the metadata editor hides the extraction controls for a shaped interface', () => {
+  const shapedPlatform = {
+    id: 'wttr', label: { en: 'wttr.in', zh: 'wttr.in' }, status: 'ready', builtin: true,
+    interfaces: [{
+      id: 'current-temp', label: { en: 'Current temperature', zh: '当前温度' }, capability: 'weather',
+      status: 'ready', shaped: true, fields: [{ id: 'city', label: { en: 'City', zh: '城市' }, type: 'text' }],
+    }],
+  }
+  const shapedDefinitions = {
+    ...definitions,
+    defs: [{
+      id: 'm1', label: 'Weather', preset: 'wttr', interface: 'current-temp', fields: { city: 'Shanghai' },
+      format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+    }],
+    platforms: [shapedPlatform],
+    presets: [shapedPlatform],
+  }
+  const shapedTree = MetaModal({
+    ctx, store, t, active: 'en', definitions: shapedDefinitions, def: shapedDefinitions.defs[0],
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const shapedText = texts(expandLayout(shapedTree)).join(' ')
+  assert.match(shapedText, /City/, 'the interface field still renders')
+  assert.doesNotMatch(shapedText, /Value path/)
+  assert.doesNotMatch(shapedText, /Derivation/)
+
+  const plainTree = MetaModal({
+    ctx, store, t, active: 'en', definitions, def: definitions.defs[0],
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.match(texts(expandLayout(plainTree)).join(' '), /Value path/)
+})
+
+test('a select field shows localized option labels, not raw field ids', () => {
+  const platform = {
+    id: 'dsh', label: { en: 'DeepSeek Harness', zh: 'DeepSeek Harness' }, status: 'ready', builtin: true,
+    interfaces: [{
+      id: 'info', label: { en: 'Runtime', zh: '运行时' }, capability: 'local', status: 'ready', shaped: true,
+      fields: [{
+        id: 'field', label: { en: 'Field', zh: '字段' }, type: 'select',
+        options: ['version', 'uptime'],
+        optionLabels: {
+          version: { en: 'Version', zh: '版本' },
+          uptime: { en: 'Uptime', zh: '运行时长' },
+        },
+      }],
+    }],
+  }
+  const def = {
+    id: 'd1', label: 'DSH', preset: 'dsh', interface: 'info', fields: { field: 'version' },
+    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+  }
+  const tree = MetaModal({
+    ctx, store, t: makeT('zh'), active: 'zh',
+    definitions: { ...definitions, defs: [def], platforms: [platform], presets: [platform] },
+    def, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const selects = collect(expandLayout(tree), element => Array.isArray(element.props?.options) && element.props.options.some(option => option.value === 'version'))
+  assert.equal(selects.length, 1)
+  assert.deepEqual(selects[0].props.options.map(option => option.label), ['版本', '运行时长'])
+})
+
+test('the platforms page makes the create action and the read-only rule visible', () => {
+  const page = PlatformsPage({ ctx, store, definitions, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
+  const create = collect(page, element => element.type === 'button' && texts(element).join('') === '+ New platform')
+  assert.equal(create.length, 1, 'a create action sits under the built-in list')
+  assert.match(texts(page).join(' '), /read-only/i)
 })

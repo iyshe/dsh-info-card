@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHandlers } from './host/channel/handlers.ts'
 import { registerInfoCardRoute } from './host/channel/route.ts'
+import { pruneBuiltinCollisions } from './host/catalog.ts'
 import { isCredentialRef } from './host/core/credential.ts'
-import { migrateDataV2 } from './host/core/migrate.ts'
+import { migrateDataV2, mergeDeepseekPlatform } from './host/core/migrate.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createPresets } from './host/presets/index.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
@@ -29,6 +30,12 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
 
   const store = new MetricsStore(dataDir.dir)
   const layout = new LayoutStore(dataDir.dir)
+  // Built-in metadata now comes from the catalog, so a stored definition with the
+  // same id is a leftover from an older seed: prune it, and let cards resolve the id
+  // against the catalog. Idempotent: no collision means no write.
+  pruneBuiltinCollisions(store)
+  // The DeepSeek platform merged into DSH: stored references follow it.
+  mergeDeepseekPlatform(store)
   store.seed(seedDefs())
   layout.seed(seedCard())
   const presets = () => createPresets(store.platforms)

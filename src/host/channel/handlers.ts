@@ -1,4 +1,5 @@
 /** Private panel channel handlers: definitions, platforms, layout, settings, snapshot, test. */
+import { mergedDefs } from '../catalog.ts'
 import { validateDef, validateLayout, validatePlatform } from '../core/validate.ts'
 import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
@@ -19,10 +20,33 @@ function validationFailure(error) {
 }
 
 function normalizeDef(def) {
-  return {
+  const stored = {
     ...def,
     label: typeof def.label === 'string' ? def.label.trim() : def.label,
     fields: isRecord(def.fields) ? def.fields : {},
+  }
+  // A shaped interface produces the value itself, so a definition that omitted
+  // the extraction block gets the neutral placeholder every adapter ignores.
+  if (isRecord(def.extract)) stored.extract = def.extract
+  else if (def.format?.kind !== 'link') stored.extract = { value: '$' }
+  else delete stored.extract
+  return stored
+}
+
+/**
+ * Relabel built-in metrics for the locale of this request. Cached results carry
+ * the label of the locale they were fetched under; the catalog is the source of
+ * truth for those ids.
+ */
+function localize(result, defs) {
+  const labels = new Map(defs.filter(def => def.locked === true).map(def => [def.id, def.label]))
+  if (labels.size === 0) return result
+  return {
+    ...result,
+    metrics: result.metrics.map(metric => {
+      const label = labels.get(metric.id)
+      return label === undefined || metric.label === label ? metric : { ...metric, label }
+    }),
   }
 }
 
@@ -74,6 +98,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
       const current = presetList()
       const byId = new Map(current.map(preset => [preset.id, preset]))
       const catalog = presetCatalog(current)
+      const defs = mergedDefs(store, locale)
 
       const checkDef = (def, { isCreate, allowSameId = false }): any => {
         const id = isRecord(def) && typeof def.id === 'string' ? def.id : undefined
@@ -91,14 +116,14 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           return ok({ ok: true, ts: Date.now() })
 
         case 'snapshot': {
-          const result = scheduler.snapshot(store.defs, byId)
-          return ok({ ...result, nextDueAt: scheduler.nextDueAt(store.defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
+          const result = localize(scheduler.snapshot(defs, byId), defs)
+          return ok({ ...result, nextDueAt: scheduler.nextDueAt(defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
         }
 
         case 'refresh': {
           const force = isRecord(payload) && payload.force === true
-          const result = await scheduler.refresh(store.defs, byId, env, { force, signal })
-          return ok({ ...result, nextDueAt: scheduler.nextDueAt(store.defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
+          const result = localize(await scheduler.refresh(defs, byId, env, { force, signal }), defs)
+          return ok({ ...result, nextDueAt: scheduler.nextDueAt(defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
         }
 
         case 'definitions': {
@@ -110,7 +135,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           return ok({
             presets: catalog,
             platforms,
-            defs: store.defs,
+            defs,
             settings: store.settings,
             secretRefs: store.load().secretRefs,
             dataDir,
@@ -123,7 +148,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           const checked = checkDef(payload.def, { isCreate: true })
           if (!checked.ok) return validationFailure(checked.error)
           await checkEndpoint(payload.def)
-          const stored = normalizeDef(payload.def)
+          const stored = normalizeDef(checked.def)
           store.define(stored)
           return ok({ def: stored })
         }
@@ -137,7 +162,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           const checked = checkDef(def, { isCreate: false, allowSameId: true })
           if (!checked.ok) return validationFailure(checked.error)
           await checkEndpoint(def)
-          const stored = normalizeDef(def)
+          const stored = normalizeDef(checked.def)
           store.update(payload.id, stored)
           return ok({ def: stored })
         }
@@ -183,27 +208,6 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           const affected = store.defs.filter(def => def.preset === payload.id).map(def => def.id)
           store.removePlatform(payload.id)
           return ok({ removed: payload.id, affected })
-        }
-
-        case 'platform/test': {
-          if (!isRecord(payload) || !isRecord(payload.platform)) return failure('bad-request', 'platform', 'platform is required')
-          if (!isRecord(payload) || typeof payload.interface !== 'string') return failure('bad-request', 'interface', 'interface is required')
-          const checked: any = validatePlatform(payload.platform, {
-            existing: store.platforms.filter(entry => entry.id !== payload.platform.id),
-            builtin: builtinIds(),
-            allowHttp: store.settings.allowHttp,
-          })
-          if (!checked.ok) return validationFailure(checked.error)
-          await checkHost(new URL(payload.platform.baseUrl))
-          const preset = createHttpPreset(payload.platform)
-          const probe = await preset.probe({
-            id: 'platform-probe',
-            label: 'probe',
-            preset: payload.platform.id,
-            interface: payload.interface,
-            fields: isRecord(payload.fields) ? payload.fields : {},
-          }, env, signal)
-          return ok({ status: probe.status, shape: probe.shape ?? null, error: probe.error ?? null })
         }
 
         case 'layout': {

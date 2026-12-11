@@ -190,6 +190,6 @@ test('the artifact ships the instrument card surface', () => {
   assert.match(source, /tabular-nums/, 'readouts use tabular numerals')
   assert.match(source, /card:"dsh-ip-card-[A-Za-z0-9_-]+"/, 'module exports resolve to class-name strings')
   assert.match(source, /--ds-font-family-code/, 'readouts use the host code stack')
-  assert.match(source, /\[data-ds-dark-theme\] \.dsh-ip-card-/, 'dark theme gets its own shadow')
+  assert.doesNotMatch(source, /\[data-ds-dark-theme\] \.dsh-ip-card-[^{]*\{[^}]*box-shadow/, 'the card stays flat in dark theme too')
   assert.ok(!source.includes('--dsh-ip-glow'), 'the brand-colour glow variable is gone')
 })

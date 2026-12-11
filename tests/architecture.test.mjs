@@ -18,7 +18,7 @@ const PURE = new Set([
   'src/client/components/style.ts',
   'src/client/ui/preview.ts',
 ])
-const ADAPTERS = new Set(['deepseek', 'system', 'volcengine', 'qianfan'])
+const ADAPTERS = new Set(['dsh', 'system', 'wttr'])
 const stem = file => file.split('/').pop().replace(/\.[^.]+$/, '')
 const pageOf = file => file.startsWith('src/client/pages/') ? file.split('/')[3] : undefined
 
@@ -202,7 +202,7 @@ test('the checker catches page-to-page and component-to-page imports', () => {
 test('the checker catches pure-module React/DOM use and adapter coupling', () => {
   const entries = [
     { path: 'src/client/app/constants.ts', text: "import React from 'react'\nwindow.alert('x')" },
-    { path: 'src/host/presets/deepseek.ts', text: "import { system } from './system.ts'" },
+    { path: 'src/host/presets/dsh.ts', text: "import { system } from './system.ts'" },
     { path: 'src/host/presets/system.ts', text: 'export const system = 1' },
   ]
   const violations = violationsFor(entries).join('\n')

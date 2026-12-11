@@ -1,6 +1,6 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
-import { countdown, remainingText, toneFor } from '../../app/format.ts';
+import { countdown, directionColor, remainingText, toneFor } from '../../app/format.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function MetricValue({
@@ -31,6 +31,10 @@ export function MetricValue({
     }}>{`${t('usage')} ↗`}</a>;
   }
   const staleDot = metric.stale === true ? <span className={kit.dot} title={metric.error?.message ?? t('stale')}></span> : null;
+  const direction = directionColor(metric.direction);
+  const directionStyle = direction === undefined ? undefined : {
+    color: direction
+  };
   const live = metric.format?.live;
   if (live === 'time' || live === 'date' || live === 'weekday') {
     const date = new Date(now);
@@ -52,7 +56,7 @@ export function MetricValue({
   if (display.type === 'badge') {
     const tone = typeof metric.percent === 'number' ? toneFor(metric.percent, options, t) : 'var(--dsw-alias-label-primary)';
     return <span className={css.badge} style={{
-      color: tone
+      color: direction ?? tone
     }}>{metric.text ?? ''}{staleDot}</span>;
   }
   if (display.type === 'switch') {
@@ -69,7 +73,7 @@ export function MetricValue({
   if (display.type !== 'text') {
     return <span className={kit.value} title={t('unknownDisplay')}>{metric.text ?? ''}</span>;
   }
-  return <span className={kit.inline}><span className={kit.value}>{metric.text ?? ''}</span>{staleDot}</span>;
+  return <span className={kit.inline}><span className={kit.value} style={directionStyle}>{metric.text ?? ''}</span>{staleDot}</span>;
 }
 
 /** One cell: the label sits left, the readout right, even when a row shares several cells. */

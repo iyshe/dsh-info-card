@@ -10,8 +10,28 @@ test('the card is one box: column flow, padding and a single radius', () => {
   const card = blockOf(kit, /\.card\{([^}]*)\}/)
   assert.ok(card)
   assert.match(card, /flex-direction:column/)
-  assert.match(card, /padding:8px 10px/)
+  assert.match(card, /padding:12px 16px/)
+  assert.match(card, /gap:8px/)
   assert.match(card, /border-radius:var\(--dsw-radius-md, 12px\)/)
+  assert.match(card, /overflow:hidden/, 'content never leaves the card box')
+  assert.doesNotMatch(card, /box-shadow/)
+  assert.doesNotMatch(kit, /\[data-ds-dark-theme\] \.card\{box-shadow/)
+  assert.doesNotMatch(card, /transition:box-shadow/)
+})
+
+test('label and value carry a quiet hierarchy', () => {
+  const label = blockOf(kit, /\.label\{([^}]*)\}/)
+  const value = blockOf(kit, /\.value\{([^}]*)\}/)
+  assert.match(label, /font-size:11\.5px/)
+  assert.match(label, /line-height:15px/)
+  assert.match(value, /font-size:13\.5px/)
+  assert.match(value, /line-height:19px/)
+  assert.match(value, /font-variant-numeric:tabular-nums/)
+})
+
+test('the hover drag handle is gone and no other drag chrome remains', () => {
+  assert.doesNotMatch(kit, /\.handle/)
+  assert.doesNotMatch(kit, /data-drag-handle/)
 })
 
 test('the capsule and inline shape variants are gone', () => {
@@ -30,6 +50,8 @@ test('cells in one row share the width without carrying card geometry', () => {
   assert.match(kit, /\.cell\+\.cell\{border-left:1px solid var\(--dsw-alias-border-l2\)\}/)
   assert.match(kit, /\.cell\{[^}]*justify-content:space-between/)
   assert.match(kit, /\.label\{[^}]*text-overflow:ellipsis/)
+  assert.match(kit, /\.value\{[^}]*text-overflow:ellipsis/, 'a long readout truncates instead of overflowing')
+  assert.match(kit, /\.value\{[^}]*min-width:0/)
 })
 
 test('cards never shrink and auto widths are intrinsic', () => {

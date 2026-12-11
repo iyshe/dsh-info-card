@@ -1,4 +1,4 @@
-/** Declarative HTTP platform: one descriptor materialized into a Preset. */
+/** Declarative HTTP platform: the platform holds the connection, each metadata item its request. */
 import { extractFields, finalizeMetric } from '../core/extract.ts'
 import { safeFetchJson } from '../core/fetch-guard.ts'
 import { blank, failed, unconfigured } from '../metric-result.ts'
@@ -28,16 +28,19 @@ function renderValue(value, values) {
   return value
 }
 
-/** Parameter context for one definition: platform-level values first, item-level fields override. */
-export function platformContext(platform, def) {
+/** Parameter context for a metadata item: the platform's shared params only. */
+export function platformContext(platform) {
   const context = {}
   for (const param of platform?.params ?? []) {
     if (param?.value !== undefined) context[param.key] = param.value
   }
-  for (const [key, value] of Object.entries(def?.fields ?? {})) {
-    if (value !== undefined) context[key] = value
-  }
   return context
+}
+
+/** @param {Record<string, any>} def @returns {Record<string, any>|undefined} */
+function requestOf(def) {
+  const request = def?.request
+  return request !== null && typeof request === 'object' && !Array.isArray(request) ? request : undefined
 }
 
 function authHeaders(auth, secret) {
@@ -62,19 +65,16 @@ async function resolveSecret(platform, env) {
 
 /** @param {Record<string, any>} platform @param {Record<string, any>} def @param {Record<string, any>} env @param {AbortSignal} [signal] */
 async function buildRequest(platform, def, env, signal) {
-  const iface = (platform.interfaces ?? []).find(entry => entry.id === def.interface)
-  if (iface === undefined) throw Object.assign(new Error(`unknown interface: ${String(def.interface)}`), { code: 'unknown-interface' })
-  const values = platformContext(platform, def)
+  const request = requestOf(def)
+  if (request === undefined) throw Object.assign(new Error('request definition is missing'), { code: 'missing-request' })
+  const values = platformContext(platform)
   const secret = await resolveSecret(platform, env)
   const auth = platform.auth ?? { type: 'none' }
 
   const target = new URL(platform.baseUrl)
-  const path = renderText(iface.path, values)
-  target.pathname = `${target.pathname.replace(/\/+$/, '')}${path}`
-  if (iface.query !== undefined) {
-    for (const [name, value] of Object.entries(iface.query)) {
-      target.searchParams.set(name, renderText(value, values))
-    }
+  target.pathname = `${target.pathname.replace(/\/+$/, '')}${renderText(request.path ?? '/', values)}`
+  for (const [name, value] of Object.entries(request.query ?? {})) {
+    target.searchParams.set(name, renderText(value, values))
   }
   if (auth.type === 'query') target.searchParams.set(auth.name, secret)
 
@@ -82,10 +82,10 @@ async function buildRequest(platform, def, env, signal) {
   for (const [name, value] of Object.entries(platform.headers ?? {})) headers[name.toLowerCase()] = renderText(value, values)
   Object.assign(headers, authHeaders(auth, secret))
 
-  const body = iface.body === undefined ? undefined : JSON.stringify(renderValue(iface.body, values))
+  const body = request.body === undefined ? undefined : JSON.stringify(renderValue(request.body, values))
   return safeFetchJson({
     url: target.href,
-    method: iface.method,
+    method: request.method ?? 'GET',
     headers,
     body,
     timeoutMs: env.fetchPolicy?.timeoutMs,
@@ -116,6 +116,12 @@ function stable(value) {
   return JSON.stringify(value)
 }
 
+/** Two items share a fetch only when their request definitions are identical. */
+function requestKey(def) {
+  const request = requestOf(def) ?? {}
+  return `http:${request.method ?? 'GET'}|${request.path ?? ''}|${stable(request.query ?? null)}|${stable(request.body ?? null)}`
+}
+
 /** @param {Record<string, any>} platform @returns {import('./types.ts').Preset} */
 export function createHttpPreset(platform) {
   return {
@@ -124,23 +130,15 @@ export function createHttpPreset(platform) {
     builtin: false,
     status: 'ready',
     platform,
-    interfaces: (platform.interfaces ?? []).map(iface => ({
-      id: iface.id,
-      label: { en: iface.label, zh: iface.label },
-      capability: 'http',
-      status: 'ready',
-      fields: iface.fields ?? [],
-    })),
-    sourceKey(def) {
-      return `${def.interface}|${stable(platformContext(platform, def))}`
-    },
+    interfaces: [],
+    sourceKey: requestKey,
     async read(defs, env, signal) {
       const at = Date.now()
       let raw
       try {
         raw = await buildRequest(platform, defs[0], env, signal)
-      } catch (error: any) {
-        if (error.code === 'missing-param' || error.code === 'missing-credential') {
+      } catch (error) {
+        if (error.code === 'missing-param' || error.code === 'missing-credential' || error.code === 'missing-request') {
           return unconfigured(defs, error.code, at)
         }
         return failed(defs, { code: error.code ?? 'request-failed', message: error.message ?? 'request failed' }, at)
@@ -149,7 +147,7 @@ export function createHttpPreset(platform) {
       for (const def of defs) {
         try {
           map.set(def.id, finalizeMetric(def, extractFields(def, raw), at))
-        } catch (error: any) {
+        } catch (error) {
           map.set(def.id, blank(def, 'error', at, {
             error: { code: error.code ?? 'invalid-path', message: error.message ?? 'extraction failed' },
           }))
@@ -165,12 +163,14 @@ export function createHttpPreset(platform) {
         if (def?.extract?.value === undefined) return { status: 'ok', shape }
         try {
           return { status: 'ok', shape, metric: finalizeMetric(def, extractFields(def, raw), at) }
-        } catch (error: any) {
+        } catch (error) {
           return { status: 'error', shape, error: { code: error.code ?? 'invalid-path', message: error.message } }
         }
-      } catch (error: any) {
+      } catch (error) {
         return {
-          status: error.code === 'missing-param' || error.code === 'missing-credential' ? 'unconfigured' : 'error',
+          status: error.code === 'missing-param' || error.code === 'missing-credential' || error.code === 'missing-request'
+            ? 'unconfigured'
+            : 'error',
           error: { code: error.code ?? 'request-failed', message: error.message ?? 'request failed' },
         }
       }

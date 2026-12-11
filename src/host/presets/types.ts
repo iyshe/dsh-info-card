@@ -3,8 +3,8 @@
  * runtime effect.
  *
  * @typedef {{ en: string, zh: string }} LocalizedText
- * @typedef {{ id: string, label: LocalizedText, type?: string, options?: string[] }} PresetField
- * @typedef {{ id: string, label: LocalizedText, capability: string, status: string, fields: PresetField[] }} PresetInterface
+ * @typedef {{ id: string, label: LocalizedText, type?: string, options?: string[], optionLabels?: Record<string, LocalizedText> }} PresetField
+ * @typedef {{ id: string, label: LocalizedText, capability: string, status: string, fields: PresetField[], shaped?: boolean }} PresetInterface
  * @typedef {{ status: string, metric?: any, shape?: any, error?: { code?: string, message?: string } }} PresetProbe
  *
  * @typedef {Object} Preset

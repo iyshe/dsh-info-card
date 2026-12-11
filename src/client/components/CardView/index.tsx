@@ -158,7 +158,7 @@ export function CardView({
       event.stopPropagation();
       closeMenu(true);
     }
-  }}><button type="button" className={kit.handle} title={t('drag')} aria-label={`${t('drag')} ${label}`} data-card-control="" onKeyDown={event => event.stopPropagation()}>⋮⋮</button><button type="button" ref={triggerRef} className={kit.more} aria-label={t('rowActions')} aria-haspopup="menu" aria-expanded={menuOpen} data-card-control="" onPointerDown={event => event.stopPropagation()} onClick={event => {
+  }}><button type="button" ref={triggerRef} className={kit.more} aria-label={t('rowActions')} aria-haspopup="menu" aria-expanded={menuOpen} data-card-control="" onPointerDown={event => event.stopPropagation()} onClick={event => {
       event.stopPropagation();
       if (menuOpen) closeMenu(false);else openMenu();
     }}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.3" fill="currentColor" /><circle cx="7" cy="7" r="1.3" fill="currentColor" /><circle cx="11" cy="7" r="1.3" fill="currentColor" /></svg></button>{menuOpen && menuAt !== null ? createPortal(<CardMenu t={t} style={{

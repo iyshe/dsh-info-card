@@ -1,4 +1,5 @@
 /** Save-time validation for metric definitions and panel layout. */
+import { isReservedId } from '../catalog.ts'
 import { parsePath } from './path.ts'
 import { isRecord } from './path.ts'
 
@@ -28,7 +29,6 @@ export const DERIVES_BY_KIND = {
   text: ['value'],
   link: ['value'],
 }
-export const MAX_DEFS = 32
 export const MAX_PATHS = 6
 export const MAX_PATH_LENGTH = 256
 export const MAX_CARDS = 24
@@ -37,9 +37,7 @@ export const MAX_ROWS_PER_CARD = 4
 export const MAX_CELLS_PER_ROW = 4
 export const MAX_CELLS_PER_CARD = 8
 export const MAX_PLATFORMS = 16
-export const MAX_PLATFORM_INTERFACES = 8
 export const MAX_PLATFORM_PARAMS = 8
-export const MAX_INTERFACE_FIELDS = 6
 export const MAX_PLATFORM_HEADERS = 16
 export const AUTH_TYPES = ['none', 'bearer', 'header', 'query', 'basic']
 export const PARAM_TYPES = ['text', 'boolean', 'select']
@@ -122,6 +120,9 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
   if (typeof def.id !== 'string' || !ID_PATTERN.test(def.id)) {
     return fail('invalid-id', 'id', 'id must be 1-32 lowercase letters, digits or hyphens')
   }
+  if (isReservedId(def.id)) {
+    return fail('reserved-id', 'id', 'ids starting with sys- or dsh- are reserved for built-in metadata')
+  }
   if (typeof def.label !== 'string' || def.label.trim().length === 0 || def.label.trim().length > 40) {
     return fail('invalid-label', 'label', 'label must be 1-40 characters')
   }
@@ -137,15 +138,43 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
   if (isCreate && existing.some(entry => entry.id === def.id)) {
     return fail('duplicate-id', 'id', 'id already exists')
   }
-  const iface = preset.interfaces.find(entry => entry.id === def.interface)
-  if (iface === undefined) return fail('unknown-interface', 'interface', 'unknown interface for this platform')
-  if (def.fields !== undefined && !isRecord(def.fields)) return fail('invalid-fields', 'fields', 'fields must be an object')
-  const declared = new Map((iface.fields ?? []).map(field => [field.id, field]))
-  for (const [key, value] of Object.entries(def.fields ?? {})) {
-    const field = declared.get(key)
-    if (field === undefined) return fail('unknown-field', `fields.${key}`, 'field is not declared by this interface')
-    const problem = fieldValueProblem(field, value)
-    if (problem !== undefined) return fail('invalid-field', `fields.${key}`, problem)
+  const builtin = preset.builtin === true
+  let shaped = false
+  if (builtin) {
+    const iface = preset.interfaces.find(entry => entry.id === def.interface)
+    if (iface === undefined) return fail('unknown-interface', 'interface', 'unknown readout for this platform')
+    shaped = iface.shaped === true
+    if (def.fields !== undefined && !isRecord(def.fields)) return fail('invalid-fields', 'fields', 'fields must be an object')
+    const declared = new Map((iface.fields ?? []).map(field => [field.id, field]))
+    for (const [key, value] of Object.entries(def.fields ?? {})) {
+      const field = declared.get(key)
+      if (field === undefined) return fail('unknown-field', `fields.${key}`, 'field is not declared by this readout')
+      const problem = fieldValueProblem(field, value)
+      if (problem !== undefined) return fail('invalid-field', `fields.${key}`, problem)
+    }
+  } else {
+    if (def.interface !== undefined) return fail('invalid-interface', 'interface', 'a metadata item defines its own request, not an interface')
+    const request = def.request
+    if (!isRecord(request)) return fail('invalid-request', 'request', 'a request definition is required')
+    if (!['GET', 'POST'].includes(request.method)) return fail('invalid-request', 'request.method', 'method must be GET or POST')
+    if (typeof request.path !== 'string' || !request.path.startsWith('/') || request.path.length > MAX_PATH_LENGTH || /\s/.test(request.path)) {
+      return fail('invalid-request', 'request.path', 'path must start with /, contain no spaces and stay within the length limit')
+    }
+    if (request.query !== undefined) {
+      if (!isRecord(request.query) || Object.keys(request.query).length > 16) {
+        return fail('invalid-request', 'request.query', 'query must be an object with at most 16 entries')
+      }
+      for (const [name, value] of Object.entries(request.query)) {
+        if (!HEADER_PATTERN.test(name)) return fail('invalid-request', `request.query.${name}`, 'query parameter name is malformed')
+        if (typeof value !== 'string' || value.length > 256) return fail('invalid-request', `request.query.${name}`, 'query values must be short strings')
+      }
+    }
+    if (request.body !== undefined && JSON.stringify(request.body).length > 8192) {
+      return fail('invalid-request', 'request.body', 'request body is too large')
+    }
+    if (def.fields !== undefined && Object.keys(def.fields).length > 0) {
+      return fail('invalid-fields', 'fields', 'a metadata item uses its request definition; it declares no fields')
+    }
   }
   if (def.format === null || typeof def.format !== 'object') return fail('invalid-format', 'format', 'format is required')
   if (!KINDS.includes(def.format.kind)) return fail('invalid-kind', 'format.kind', 'unknown data semantics')
@@ -174,12 +203,16 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
     return { ok: true, def }
   }
 
+  if (def.extract === undefined) {
+    if (shaped) return { ok: true, def }
+    return fail('invalid-extract', 'extract', 'extract is required')
+  }
   if (def.extract === null || typeof def.extract !== 'object') {
     return fail('invalid-extract', 'extract', 'extract is required')
   }
-  const fields = ['value', 'limit', 'currency', 'resetsAt'].filter(key => def.extract[key] !== undefined)
+  const fields = ['value', 'limit', 'currency', 'resetsAt', 'direction'].filter(key => def.extract[key] !== undefined)
   if (fields.length > MAX_PATHS) return fail('invalid-extract', 'extract', 'too many paths')
-  if (def.extract.value === undefined) return fail('invalid-extract', 'extract.value', 'value path is required')
+  if (def.extract.value === undefined && !shaped) return fail('invalid-extract', 'extract.value', 'value path is required')
   for (const key of fields) {
     if (typeof def.extract[key] !== 'string' || def.extract[key].length > MAX_PATH_LENGTH) {
       return fail('invalid-extract', `extract.${key}`, 'path must be a string within the length limit')
@@ -192,7 +225,6 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
     if (def.extract.limit === undefined) return fail('invalid-extract', 'extract.limit', 'a ratio needs a limit path')
   }
 
-  if (isCreate && existing.length >= MAX_DEFS) return fail('too-many-definitions', 'defs', 'definition limit reached')
   return { ok: true, def }
 }
 
@@ -334,18 +366,6 @@ export function validateLayout(raw) {
   return { ok: true, layout: raw }
 }
 
-function validateInterfaceField(field) {
-  if (!isRecord(field)) return 'field must be an object'
-  if (typeof field.id !== 'string' || !REF_PATTERN.test(field.id)) return 'field id is malformed'
-  if (typeof field.label !== 'string' || field.label.trim().length === 0 || field.label.trim().length > 40) return 'field label must be 1-40 characters'
-  if (!PARAM_TYPES.includes(field.type)) return 'field type must be text, boolean or select'
-  if (field.type === 'select') {
-    if (!Array.isArray(field.options) || field.options.length === 0 || field.options.length > 10) return 'select fields need 1-10 options'
-    if (field.options.some(option => typeof option !== 'string')) return 'select options must be strings'
-  }
-  return undefined
-}
-
 /**
  * Validate one user HTTP platform descriptor.
  * @param {unknown} raw
@@ -415,46 +435,8 @@ export function validatePlatform(raw, { existing = [], builtin = [], allowHttp =
     }
   }
 
-  if (!Array.isArray(platform.interfaces) || platform.interfaces.length > MAX_PLATFORM_INTERFACES) {
-    return fail('invalid-interfaces', 'interfaces', `interfaces must be an array with at most ${MAX_PLATFORM_INTERFACES} entries`)
-  }
-  const interfaceIds = new Set()
-  for (const iface of platform.interfaces) {
-    if (!isRecord(iface)) return fail('invalid-interfaces', 'interfaces', 'each interface must be an object')
-    if (typeof iface.id !== 'string' || !ID_PATTERN.test(iface.id) || interfaceIds.has(iface.id)) {
-      return fail('invalid-interfaces', `interfaces.${iface.id}`, 'interface id is malformed or duplicated')
-    }
-    interfaceIds.add(iface.id)
-    if (typeof iface.label !== 'string' || iface.label.trim().length === 0 || iface.label.trim().length > 40) {
-      return fail('invalid-interfaces', `interfaces.${iface.id}.label`, 'interface label must be 1-40 characters')
-    }
-    if (!['GET', 'POST'].includes(iface.method)) return fail('invalid-interfaces', `interfaces.${iface.id}.method`, 'method must be GET or POST')
-    if (typeof iface.path !== 'string' || !iface.path.startsWith('/') || iface.path.length > 256 || /\s/.test(iface.path)) {
-      return fail('invalid-interfaces', `interfaces.${iface.id}.path`, 'path must start with / and contain no spaces')
-    }
-    if (iface.query !== undefined) {
-      if (!isRecord(iface.query) || Object.keys(iface.query).length > 16) {
-        return fail('invalid-interfaces', `interfaces.${iface.id}.query`, 'query must be an object with at most 16 entries')
-      }
-      for (const [name, value] of Object.entries(iface.query)) {
-        if (!HEADER_PATTERN.test(name)) return fail('invalid-interfaces', `interfaces.${iface.id}.query.${name}`, 'query parameter name is malformed')
-        if (typeof value !== 'string' || value.length > 256) return fail('invalid-interfaces', `interfaces.${iface.id}.query.${name}`, 'query value must be a short string')
-      }
-    }
-    if (iface.body !== undefined && JSON.stringify(iface.body).length > 8192) {
-      return fail('invalid-interfaces', `interfaces.${iface.id}.body`, 'request body is too large')
-    }
-    const fields = iface.fields ?? []
-    if (!Array.isArray(fields) || fields.length > MAX_INTERFACE_FIELDS) {
-      return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, `fields must hold at most ${MAX_INTERFACE_FIELDS} entries`)
-    }
-    const fieldIds = new Set()
-    for (const field of fields) {
-      const problem = validateInterfaceField(field)
-      if (problem !== undefined) return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, problem)
-      if (fieldIds.has(field.id)) return fail('invalid-interfaces', `interfaces.${iface.id}.fields`, 'field id is duplicated')
-      fieldIds.add(field.id)
-    }
+  if (platform.interfaces !== undefined && Array.isArray(platform.interfaces) && platform.interfaces.length > 0) {
+    return fail('invalid-platform', 'interfaces', 'platforms no longer carry interfaces: a metadata item defines its request')
   }
 
   if (existing.length >= MAX_PLATFORMS) return fail('too-many-platforms', 'platforms', 'platform limit reached')

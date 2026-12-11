@@ -78,9 +78,9 @@ test('extraction paths are bounded and parsed', () => {
   assert.equal(validateDef({ ...base, format: { kind: 'percent' }, display: { type: 'bar' }, extract: { value: '$.a', derive: 'ratio' } }, { presets }).error.code, 'invalid-extract')
 })
 
-test('definition count is capped on create', () => {
-  const existing = Array.from({ length: 32 }, (_, index) => ({ id: `x${index}` }))
-  assert.equal(validateDef(base, { presets, existing }).error.code, 'too-many-definitions')
+test('definition count is not capped', () => {
+  const existing = Array.from({ length: 200 }, (_, index) => ({ id: `x${index}` }))
+  assert.equal(validateDef(base, { presets, existing }).ok, true)
 })
 
 test('rows cards validate and are bounded', () => {
@@ -194,4 +194,22 @@ test('card height is optional and bounded', () => {
   assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 2000 } }] }).error.code, 'invalid-layout')
   assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: '%', value: 50 } }] }).error.code, 'invalid-layout')
   assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: '96' } }] }).error.code, 'invalid-layout')
+})
+test('built-in id prefixes are reserved', () => {
+  assert.equal(validateDef({ ...base, id: 'sys-clock' }, { presets }).error.code, 'reserved-id')
+  assert.equal(validateDef({ ...base, id: 'dsh-version' }, { presets }).error.code, 'reserved-id')
+  assert.equal(validateDef({ ...base, id: 'my-sys-clock' }, { presets }).ok, true)
+})
+
+test('a shaped interface does not require an extraction path', () => {
+  const shapedPresets = [{ id: 'weather', interfaces: [{ id: 'temp', shaped: true, fields: [{ id: 'city', type: 'text' }] }] }]
+  const weather = {
+    id: 'w1', label: '温度', preset: 'weather', interface: 'temp', fields: { city: '上海' },
+    format: { kind: 'text' }, display: { type: 'text' },
+  }
+  assert.equal(validateDef(weather, { presets: shapedPresets }).ok, true)
+  assert.equal(validateDef({
+    id: 'w2', label: 'x', preset: 'openrouter', interface: 'credits',
+    format: { kind: 'text' }, display: { type: 'text' },
+  }, { presets }).error.code, 'invalid-extract')
 })

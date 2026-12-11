@@ -83,7 +83,8 @@ export function createStore(ctx: any): any {
   }
 
   const loadDefinitions = async () => {
-    const value = await call('definitions')
+    // The locale matters: built-in catalog labels are resolved on the Host.
+    const value = await call('definitions', { locale: locale() })
     set({ definitions: value })
     return value
   }
