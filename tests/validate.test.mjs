@@ -109,3 +109,16 @@ test('card width, alignment and colors validate', () => {
   assert.equal(validateLayout({ ...layout, cards: [{ ...card, colors: { background: '#112233', text: '#ffffff' } }] }).ok, true)
   assert.equal(validateLayout({ ...layout, cards: [{ ...card, colors: { background: 'red' } }] }).error.code, 'invalid-layout')
 })
+
+test('card height is optional and bounded', () => {
+  const card = layout.cards[0]
+  assert.equal(validateLayout(layout).ok, true, 'cards without a height still load')
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'auto' } }] }).ok, true)
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 96 } }] }).ok, true)
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 40 } }] }).ok, true)
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 800 } }] }).ok, true)
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 5 } }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: 2000 } }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: '%', value: 50 } }] }).error.code, 'invalid-layout')
+  assert.equal(validateLayout({ ...layout, cards: [{ ...card, height: { unit: 'px', value: '96' } }] }).error.code, 'invalid-layout')
+})

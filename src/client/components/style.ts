@@ -1,9 +1,21 @@
 /** Pure card sizing, color and alignment helpers. */
 
-export function cardWidthStyle(card: any) {
+/**
+ * Width and height overrides for one card.
+ * Pill and compact cards fix their own height, so `height` is ignored there.
+ */
+export function cardSizeStyle(card: any, options: { pill?: boolean } = {}): { width?: string; height?: string } {
+  const style: { width?: string; height?: string } = {}
   const width = card?.width
-  if (width === undefined || width.unit === 'auto') return undefined
-  return width.unit === 'px' ? `${width.value}px` : `${width.value}%`
+  if (width !== undefined && width.unit !== 'auto' && Number.isFinite(width.value)) {
+    style.width = width.unit === 'px' ? `${width.value}px` : `${width.value}%`
+  }
+  if (options.pill === true) return style
+  const height = card?.height
+  if (height !== undefined && height.unit === 'px' && Number.isFinite(height.value)) {
+    style.height = `${height.value}px`
+  }
+  return style
 }
 
 export function cardCustomStyle(card: any): Record<string, string> {

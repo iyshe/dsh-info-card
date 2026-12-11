@@ -27,7 +27,7 @@ Design note: the design originally used `connection.rpc.handle`. That API is unu
 ## Source layout
 
 - **Host adapters**: one file per platform under `lib/presets/<platform>.js`, gathered by `lib/presets/index.js`; platform-neutral metadata result builders live in `lib/metric-result.js`. Adapters may import those core helpers but never each other.
-- **Client assembly**: `src/client/main.js` is the only assembly point (store creation, slot registration, sidebar entry). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `cards/` holds the card runtime; `ui/` holds shared controls and the error boundary; `store.js`, `hooks.js`, `i18n.js`, `format.js`, `styles.js`, and `constants.js` are leaf modules.
+- **Client assembly**: `src/client/index.tsx` is the only assembly point (store creation, slot registration, sidebar entry, stylesheet and component-theme injection). `pages/` holds the panel shell and the Metadata/Cards/Settings pages; `components/` holds the editor dialogs, the card runtime, the shared card preview and the error boundary; `app/` holds the snapshot store, hooks, i18n, the Arco theme bridge and constants; `ui/` holds the component entry point and the form layout helper.
 - **Layer rules** (enforced by `tests/architecture.test.mjs`): pages do not import each other except through the `BuilderSection` shell, `cards/` and `ui/` never import a page, and the pure modules (`constants`, `i18n`, `format`, `styles`, `cards/style`, `ui/preview`) stay free of React and DOM access.
 - **Adding a platform**: create `lib/presets/<id>.js` exporting a `Preset` (`id`, bilingual `label`, `status`, `interfaces`, `sourceKey`, `read`), register it in `lib/presets/index.js`, and add a fixture test. No handler, validator, or UI change is needed; `presetCatalog` projects the adapter for the editor automatically.
 
@@ -54,16 +54,16 @@ Pinned cards render as one compact row per slot, ordered by `anchor.order`. Slot
 
 - **Preset**: a built-in platform's authentication and query interfaces.
 - **Metadata** (Chinese UI: 元信息; code and data still use `Metric`/`defs`): preset or custom request + extraction paths + data semantics (`currency`, `percent`, `tokens`, `credits`, `count`, `boolean`, `text`, `link`) + display form (`text`, `bar`, `badge`, `switch`, `link`).
-- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones.
+- **Card**: 1-4 metadata ids, `rows` or `inline` layout, optional label, one of five zones, and an optional size (`width` as `auto`/`px`/`%`, `height` as `auto`/`px`). Cards without a `height` load as `auto`, so files written before the field existed need no migration.
 - **Zone**: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `composer-dock`, each with its own offsets.
 
 ## Using it
 
-Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page uses the full main-column width: metadata renders as a status list, cards render as one flat list (no placement or offset controls), and settings sit in two panels.
+Open **Info card** in the left sidebar. The plugin's **Details page is introduction-only**; metadata, cards and settings live on the sidebar page. The page uses the full main-column width: metadata renders as a status list, cards render as a grid of previews (no placement or offset controls), and settings sit in two panels.
 
-1. **Metadata**: create a metadata item from a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**.
-2. **Cards**: create a card, pick 1-4 metadata items, choose `rows`/`inline`, set a background and text color, then save. Edit an existing card from the same list. Position is not edited here: drag a card on the main view to move or pin it.
-3. **Settings**: refresh interval, timeout, `allowHttp`, data directory, export/import.
+1. **Metadata**: **New metadata item** opens an editor dialog — pick a preset or a custom HTTP endpoint, press **Test** to preview extracted values (raw responses never leave the Host), then **Save**. Editing an existing item opens the same dialog with its current values; closing it with unsaved edits asks before discarding. Deleting asks for confirmation first and names the cards that will show “Metadata is missing”.
+2. **Cards**: **New card** opens a dialog — pick 1-4 metadata items, choose `rows`/`inline`, set a background and text colour, set a width (`auto`/`px`/`%`) and a height (`auto`/`px`), and check the live preview before saving. When no metadata exists yet, the dialog can open the metadata editor on top of itself, so the card draft survives. The page lists every card as a tile: the card renders at its stored size (scaled down when the tile is narrower), the tile labels the stored size and its placement, and **Edit** / **Remove** sit under it. Removing asks for confirmation. Position is not edited here: drag a card on the main view to move or pin it.
+3. **Settings**: minimum refresh interval and timeout as number fields, an `allowHttp` switch, the data directory, and export/import of the configuration JSON. Saving applies the policy through the Host; an import merges definitions and replaces the layout.
 
 On the panel: drag the card body or the `⋮⋮` handle to move it, or use `Alt+↑/↓` inside a corner/slot. Clicking a normal card no longer opens a detail panel; a single link card still opens its usage page directly. The `⋯` menu reorders, edits or removes the card.
 
@@ -76,7 +76,21 @@ The **Cards** page edits two optional style fields per card:
 - **Background**: a hex color tint that keeps the glass translucency, and also colors the outer glow; clearing it returns to the theme layer.
 - **Text color**: a hex color covering labels, values and links by overriding the card-scoped label tokens; clearing it returns to the host theme.
 
-The editor shows a live style preview of the card with the current metadata. Width and alignment remain part of the stored layout and still apply to cards that already set them, but they are not changed from this page; drag the card on the main view to change placement.
+A card with a fixed height shows its rows from the top and clips whatever does not fit. It never scrolls internally, so a short card still reads at a glance; pill and compact cards keep their own fixed height and ignore the setting, as do cards pinned into a slot.
+
+The editor shows a live style preview of the card with the current metadata. Width and height are edited in the card dialog; alignment stays part of the stored layout and still applies to cards that set it. Placement is not edited here: drag the card on the main view to move or pin it.
+
+### Grid previews
+
+The Cards page is a grid of tiles, each showing the card itself rather than a summary row. A tile renders the card at its stored width and height, then scales the whole thing down when the card is wider than the tile, so a size change is visible immediately. The scale is computed from measured layout sizes, and the tile reserves the scaled height so the grid rows stay even. A chip under the preview states the stored size (`320px × 96px`, or `auto` where nothing is set).
+
+### Page-level components
+
+The plugin page and its dialogs are built from a bundled component library rather than hand-written controls, so dialogs get working focus traps, Escape handling and form semantics. The floating cards keep their own markup: they interact with frame geometry, `backdrop-filter` and the drag ghost, which a generic card component would fight.
+
+Every colour comes from the host theme (`--dsw-alias-*`). A small bridge maps the host palette onto the component layer's tokens at mount, and again whenever the host theme attribute changes, so light and dark both follow the window. Palette entries the library stores as `r,g,b` triples are resolved in the browser; the rest are mapped in CSS.
+
+The component stylesheet is injected once into a plugin-owned `<style>` tag. Its `body`/`html` rules — the vendored copy includes normalize.css — are rewritten into a `dsh-ip-arco` scope class or dropped during the build, and dialogs mount into a plugin-owned popup host instead of `document.body`, so neither the styling nor the stacking context leaks into the rest of the window.
 
 ## Built-in metadata
 

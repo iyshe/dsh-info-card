@@ -1,0 +1,66 @@
+/* Arco token bridge: every colour resolves from the Harness theme. */
+
+.dsh-ip-arco {
+  font-family: inherit;
+  --color-text-1: var(--dsw-alias-label-primary);
+  --color-text-2: var(--dsw-alias-label-secondary);
+  --color-text-3: var(--dsw-alias-label-secondary);
+  --color-text-4: var(--dsw-alias-label-secondary);
+  --color-bg-1: var(--dsw-alias-bg-base);
+  --color-bg-2: var(--dsw-alias-bg-layer-1);
+  --color-bg-3: var(--dsw-alias-bg-layer-1);
+  --color-bg-4: var(--dsw-alias-bg-overlay);
+  --color-bg-5: var(--dsw-alias-bg-overlay);
+  --color-bg-white: var(--dsw-alias-bg-layer-1);
+  --color-bg-popup: var(--dsw-alias-bg-overlay);
+  --color-border-1: var(--dsw-alias-border-l1);
+  --color-border-2: var(--dsw-alias-border-l2);
+  --color-border-3: var(--dsw-alias-border-l2);
+  --color-border-4: var(--dsw-alias-border-l2);
+  --color-fill-1: var(--dsw-alias-bg-layer-1);
+  --color-fill-2: var(--dsw-alias-bg-layer-2);
+  --color-fill-3: var(--dsw-alias-bg-layer-2);
+  --color-fill-4: var(--dsw-alias-bg-layer-2);
+  --color-neutral-1: var(--dsw-alias-bg-base);
+  --color-neutral-2: var(--dsw-alias-border-l1);
+  --color-neutral-3: var(--dsw-alias-border-l2);
+  --color-neutral-8: var(--dsw-alias-label-secondary);
+  --color-neutral-10: var(--dsw-alias-label-primary);
+  --border-radius-small: 6px;
+  --border-radius-medium: 8px;
+  --border-radius-large: 12px;
+}
+
+/* Popups live in their own stacking context so they never join the host one. */
+.dsh-ip-arco-portal {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  pointer-events: none;
+}
+
+.dsh-ip-arco-portal * {
+  pointer-events: auto;
+}
+
+.dsh-ip-arco-portal .arco-modal-mask {
+  z-index: 1;
+}
+
+.dsh-ip-arco-portal .arco-modal-wrapper {
+  z-index: 2;
+}
+
+.dsh-ip-arco .arco-modal {
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.24);
+}
+
+.dsh-ip-arco .arco-modal-header {
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.dsh-ip-arco .arco-modal-body {
+  max-height: min(62vh, 640px);
+  overflow: auto;
+}

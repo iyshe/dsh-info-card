@@ -6,12 +6,13 @@
  *   --check   rebuild in memory and fail when either artifact is stale
  *   --watch   rebuild on source changes
  */
-import { readFile, mkdir } from 'node:fs/promises'
-import { watch, statSync } from 'node:fs'
+import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { watch } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'esbuild'
 import { transform } from 'lightningcss'
+import { findGlobalSelectors, processVendorCss } from './vendor-css.mjs'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const packagePath = join(root, 'package.json')
@@ -25,6 +26,9 @@ const srcDir = join(root, 'src')
 const args = new Set(process.argv.slice(2))
 const check = args.has('--check')
 const watchMode = args.has('--watch')
+
+/** Where the client factory ends; vendor styles are injected just before it. */
+const CLIENT_FOOTER = '    return module.exports\n  },\n})\n'
 
 /** Compile `.module.css` to scoped classes plus the DSH style-ownership injection. */
 function cssModulesPlugin(pkgName) {
@@ -60,14 +64,82 @@ export default ${JSON.stringify(result.exports ?? {})}
   }
 }
 
-function configs(pkg, write) {
+/**
+ * Collect every stylesheet imported from node_modules so the client artifact
+ * can inject one scoped stylesheet. Plain `.css` imports are otherwise loaded
+ * as inert strings and never reach the document.
+ */
+function vendorCssPlugin(state) {
+  return {
+    name: 'dsh-vendor-css',
+    setup(build) {
+      build.onLoad({ filter: /\.css$/ }, async args => {
+        if (!args.path.includes('node_modules')) return undefined
+        state.files.set(args.path, await readFile(args.path, 'utf8'))
+        return { loader: 'js', contents: 'export default ""' }
+      })
+    },
+  }
+}
+
+/**
+ * Build the injected vendor-stylesheet snippet, scoped to the plugin.
+ * Files are concatenated in path order so the artifact stays byte-identical
+ * across runs; module discovery order is not stable enough for `--check`.
+ * @throws when a selector would still style the whole document
+ */
+export function vendorInjection(pkgName, files) {
+  const scoped = processVendorCss([...files.keys()]
+    .sort()
+    .map(path => files.get(path))
+    .join('\n'))
+  const css = scoped.trim() === '' ? '' : transform({
+    filename: 'vendor-arco.css',
+    code: Buffer.from(scoped),
+    minify: true,
+  }).code.toString()
+  if (css.trim() === '') return ''
+  const offenders = findGlobalSelectors(css)
+  if (offenders.length > 0) {
+    throw new Error(`vendor css would style the whole document: ${offenders.slice(0, 5).join(', ')}`)
+  }
+  const tagId = `${pkgName}/vendor/arco.css`
+  return `    /* vendor stylesheet, scoped by scripts/vendor-css.mjs */
+    ;(function () {
+      var css = ${JSON.stringify(css)}
+      var tagId = ${JSON.stringify(tagId)}
+      if (typeof document === 'undefined' || typeof document.createElement !== 'function' || document.head === undefined) return
+      if (document.querySelector('style[data-plugin-css=' + JSON.stringify(tagId) + ']') !== null) return
+      var tag = document.createElement('style')
+      tag.dataset.plugin = ${JSON.stringify(pkgName)}
+      tag.dataset.pluginCss = tagId
+      tag.textContent = css
+      document.head.appendChild(tag)
+    })()
+`
+}
+
+/** Insert the vendor stylesheet before the end of the client module factory. */
+export function injectVendorStyles(pkgName, clientText, files) {
+  const injection = vendorInjection(pkgName, files)
+  if (injection === '') return clientText
+  const marker = CLIENT_FOOTER.trimEnd()
+  const index = clientText.lastIndexOf(marker)
+  if (index < 0) {
+    throw new Error('client bundle no longer ends with the expected factory footer')
+  }
+  const rest = clientText.slice(index + marker.length)
+  return `${clientText.slice(0, index)}${injection}${marker}${rest}`
+}
+
+function configs(pkg, vendorState) {
   return [
     {
       absWorkingDir: root,
       entryPoints: [hostEntry],
-      outfile: write ? hostOut : undefined,
+      outfile: hostOut,
       bundle: true,
-      write,
+      write: false,
       platform: 'node',
       format: 'esm',
       target: ['node22'],
@@ -78,15 +150,17 @@ function configs(pkg, write) {
     {
       absWorkingDir: root,
       entryPoints: [clientEntry],
-      outfile: write ? clientOut : undefined,
+      outfile: clientOut,
       bundle: true,
-      write,
+      write: false,
       platform: 'browser',
       format: 'cjs',
       target: ['chrome120'],
       jsx: 'automatic',
+      minify: true,
       loader: { '.css': 'text' },
-      plugins: [cssModulesPlugin(pkg.name)],
+      define: { 'process.env.NODE_ENV': '"production"' },
+      plugins: [cssModulesPlugin(pkg.name), vendorCssPlugin(vendorState)],
       external: ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client'],
       legalComments: 'none',
       logLevel: 'silent',
@@ -99,30 +173,31 @@ window.__ModuleLoader__.load({
     var module = { exports: {} }
     var exports = module.exports`,
       },
-      footer: {
-        js: `    return module.exports
-  },
-})
-`,
-      },
+      footer: { js: CLIENT_FOOTER },
     },
   ]
 }
 
+/** Build both artifacts in memory and return their final text. */
 async function generateAll() {
   const pkg = JSON.parse(await readFile(packagePath, 'utf8'))
-  const [host, client] = configs(pkg, false)
+  const vendorState = { files: new Map() }
+  const [host, client] = configs(pkg, vendorState)
   const [hostResult, clientResult] = await Promise.all([build(host), build(client)])
-  return { host: hostResult.outputFiles[0].text, client: clientResult.outputFiles[0].text }
+  return {
+    host: hostResult.outputFiles[0].text,
+    client: injectVendorStyles(pkg.name, clientResult.outputFiles[0].text, vendorState.files),
+  }
 }
 
 async function writeAll() {
-  const pkg = JSON.parse(await readFile(packagePath, 'utf8'))
+  const generated = await generateAll()
   await mkdir(libDir, { recursive: true })
-  const [host, client] = configs(pkg, true)
-  await Promise.all([build(host), build(client)])
-  const sizes = await Promise.all([hostOut, clientOut].map(async file => statSync(file).size))
-  console.log(`built lib/index.js (${sizes[0]} bytes) and lib/client.js (${sizes[1]} bytes)`)
+  await Promise.all([
+    writeFile(hostOut, generated.host),
+    writeFile(clientOut, generated.client),
+  ])
+  console.log(`built lib/index.js (${generated.host.length} bytes) and lib/client.js (${generated.client.length} bytes)`)
 }
 
 async function checkAll() {

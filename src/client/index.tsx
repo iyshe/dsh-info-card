@@ -1,9 +1,11 @@
 /** Client half of the info card bundle: assembly, slots and the left-nav entry. */
 import * as React from 'react';
 import { createStore } from './app/store.ts';
+import { injectArcoTheme } from './app/arco-theme.ts';
 import { PACKAGE, SLOT_KEYS } from './app/constants.ts';
 import { makeT } from './app/i18n.ts';
 import { injectGlobalStyle } from './app/global-style.ts';
+import { ArcoProvider } from './ui/arco.tsx';
 import { Boundary } from './components/Boundary/index.tsx';
 import { PanelPage } from './pages/PanelPage/index.tsx';
 import { InfoPanel } from './components/InfoPanel/index.tsx';
@@ -24,6 +26,7 @@ function PanelIcon({
 function apply(ctx) {
   const store = createStore(ctx);
   injectGlobalStyle(ctx);
+  injectArcoTheme(ctx);
   const navigation = ctx.get?.('pluginNavigation') ?? null;
   const layoutService = ctx.get?.('layout') ?? null;
   store.navigation = navigation;
@@ -34,7 +37,7 @@ function apply(ctx) {
   const dispose = store.start();
   ctx.effect(() => dispose, 'info-card: polling');
   const Overlay = () => <Boundary><InfoPanel ctx={ctx} store={store} /></Boundary>;
-  const PanelEntry = () => <PanelPage ctx={ctx} store={store} />;
+  const PanelEntry = () => <ArcoProvider><PanelPage ctx={ctx} store={store} /></ArcoProvider>;
   for (const slot of SLOT_KEYS) {
     ctx.slots.inject(slot, () => {
       store.setSlotLive(slot, true);

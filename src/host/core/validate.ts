@@ -250,6 +250,19 @@ export function validateLayout(raw) {
         }
       }
     }
+    if (card.height !== undefined) {
+      if (!isRecord(card.height) || !['auto', 'px'].includes(card.height.unit)) {
+        return fail('invalid-layout', 'cards.height', 'height unit must be auto or px')
+      }
+      if (card.height.unit !== 'auto') {
+        if (typeof card.height.value !== 'number' || !Number.isFinite(card.height.value)) {
+          return fail('invalid-layout', 'cards.height.value', 'height needs a numeric value')
+        }
+        if (card.height.value < 40 || card.height.value > 800) {
+          return fail('invalid-layout', 'cards.height.value', 'pixel height must be within 40..800')
+        }
+      }
+    }
     if (card.align !== undefined) {
       if (!isRecord(card.align)) return fail('invalid-layout', 'cards.align', 'align must be an object')
       if (card.align.horizontal !== undefined && !['left', 'center', 'right'].includes(card.align.horizontal)) {

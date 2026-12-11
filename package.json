@@ -39,6 +39,7 @@
     }
   },
   "devDependencies": {
+    "@arco-design/web-react": "2.66.19",
     "@babel/generator": "7.27.1",
     "@babel/parser": "7.27.1",
     "@babel/traverse": "7.27.1",

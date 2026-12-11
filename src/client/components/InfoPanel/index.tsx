@@ -7,7 +7,7 @@ import { useLocale, useStore } from '../../app/hooks.ts';
 import { CardPopover } from '../CardPopover/index.tsx';
 import { CardView } from '../CardView/index.tsx';
 import { Stack } from '../Stack/index.tsx';
-import { cardWidthStyle } from '../style.ts';
+import { cardSizeStyle } from '../style.ts';
 export function InfoPanel({
   ctx,
   store
@@ -78,7 +78,7 @@ export function InfoPanel({
         card,
         anchor
       }) => {
-        const width = cardWidthStyle(card);
+        const width = cardSizeStyle(card).width;
         return <div key={card.id} className="dsh-ip-free" style={{
           left: anchor.x,
           top: anchor.y,

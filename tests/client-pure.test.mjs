@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeT, DICT } from '../src/client/app/i18n.ts'
 import { compact, countdown, relative, toneFor } from '../src/client/app/format.ts'
-import { ALIGN_X, cardCustomStyle, cardWidthStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
+import { ALIGN_X, cardCustomStyle, cardSizeStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
+import { previewScale, sizeLabel } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, sortSlotCards } from '../src/client/app/constants.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
@@ -46,12 +47,38 @@ test('card style maps custom colors into scoped variables', () => {
   assert.equal(style['--dsw-alias-label-primary'], undefined)
 })
 
-test('card width and alignment helpers keep unit semantics', () => {
-  assert.equal(cardWidthStyle({}), undefined)
-  assert.equal(cardWidthStyle({ width: { unit: 'auto', value: 240 } }), undefined)
-  assert.equal(cardWidthStyle({ width: { unit: 'px', value: 240 } }), '240px')
-  assert.equal(cardWidthStyle({ width: { unit: '%', value: 100 } }), '100%')
+test('card size helpers keep unit semantics', () => {
+  assert.deepEqual(cardSizeStyle({}), {})
+  assert.deepEqual(cardSizeStyle({ width: { unit: 'auto', value: 240 } }), {})
+  assert.deepEqual(cardSizeStyle({ width: { unit: 'px', value: 240 } }), { width: '240px' })
+  assert.deepEqual(cardSizeStyle({ width: { unit: '%', value: 100 } }), { width: '100%' })
+  assert.deepEqual(cardSizeStyle({ width: { unit: 'auto' }, height: { unit: 'auto' } }), {})
+  assert.deepEqual(cardSizeStyle({ height: { unit: 'px', value: 96 } }), { height: '96px' })
+  assert.deepEqual(
+    cardSizeStyle({ width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }),
+    { width: '320px', height: '96px' },
+  )
   assert.deepEqual(ALIGN_X, { left: 'flex-start', center: 'center', right: 'flex-end' })
+})
+
+test('pill and compact cards ignore a configured height', () => {
+  const card = { width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }
+  assert.deepEqual(cardSizeStyle(card, { pill: true }), { width: '320px' })
+})
+
+test('grid previews scale down but never up', () => {
+  assert.deepEqual(previewScale(240, 88, 480), { scale: 1, height: 88 })
+  assert.deepEqual(previewScale(480, 96, 240), { scale: 0.5, height: 48 })
+  assert.deepEqual(previewScale(240, 100, 120), { scale: 0.5, height: 50 })
+  assert.deepEqual(previewScale(240, 88, 0), { scale: 1, height: 88 })
+  assert.deepEqual(previewScale(0, 88, 120), { scale: 1, height: 88 })
+  assert.deepEqual(previewScale(Number.NaN, 88, 120), { scale: 1, height: 88 })
+})
+
+test('grid size labels show the stored units', () => {
+  assert.equal(sizeLabel({ width: { unit: 'px', value: 320 }, height: { unit: 'px', value: 96 } }, 'auto'), '320px × 96px')
+  assert.equal(sizeLabel({ width: { unit: '%', value: 50 }, height: { unit: 'auto' } }, 'auto'), '50% × auto')
+  assert.equal(sizeLabel({}, 'auto'), 'auto × auto')
 })
 
 test('anchor helpers migrate legacy zones and fall back when a slot is unavailable', () => {

@@ -12,6 +12,9 @@ registerHooks({
     if (specifier === 'react/jsx-runtime') {
       return { url: new URL('./jsx-runtime-stub.mjs', import.meta.url).href, shortCircuit: true }
     }
+    if (/^@arco-design\/web-react(\/|$)/.test(specifier)) {
+      return { url: new URL('./arco-stub.mjs', import.meta.url).href, shortCircuit: true }
+    }
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {

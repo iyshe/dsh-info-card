@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { makeT } from '../../app/i18n.ts';
+import { Button, Space, Tabs } from '../../ui/arco.tsx';
 import { CardsPage } from '../CardsPage/index.tsx';
 import { MetricsPage } from '../MetricsPage/index.tsx';
 import { SettingsPage } from '../SettingsPage/index.tsx';
@@ -16,7 +17,6 @@ export function BuilderSection({
   const active = useLocale(ctx);
   const t = useMemo(() => makeT(active), [active]);
   const [tab, setTab] = useState('metrics');
-  const [visited, setVisited] = useState(() => new Set(['metrics']));
   const [intent, setIntent] = useState(null);
   const [formError, setFormError] = useState(null);
   useEffect(() => {
@@ -29,7 +29,6 @@ export function BuilderSection({
   const layout = state.layout;
   const navigate = (nextTab: string, action?: string) => {
     setTab(nextTab);
-    setVisited(previous => previous.has(nextTab) ? previous : new Set([...previous, nextTab]));
     if (action !== undefined) setIntent({
       tab: nextTab,
       action,
@@ -38,7 +37,6 @@ export function BuilderSection({
   };
   const consumeIntent = () => setIntent(null);
   const tabLabel = key => key === 'metrics' ? t('mainTab') : key === 'cards' ? t('cardsTab') : t('settingsTab');
-  return <div className={`dsh-ip-builder${full ? ' dsh-ip-builder-full' : ''}`}><div className="dsh-ip-builderhead"><div className="dsh-ip-tabs" role="tablist">{TAB_KEYS.map(key => <button key={key} type="button" className="dsh-ip-tab" role="tab" aria-selected={tab === key} onClick={() => navigate(key)}>{tabLabel(key)}</button>)}</div><div className="dsh-ip-inline" style={{
-        gap: 8
-      }}><button type="button" className="dsh-ip-btn" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</button><button type="button" className="dsh-ip-btn" disabled={layout === null} onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</button></div></div>{formError ? <div className="dsh-ip-banner">{`${formError.code ?? ''} ${formError.message ?? ''}`}</div> : null}<div hidden={tab !== 'metrics'}>{visited.has('metrics') ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} /> : null}</div><div hidden={tab !== 'cards'}>{visited.has('cards') ? <CardsPage store={store} definitions={definitions} state={state} t={t} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} /> : null}</div><div hidden={tab !== 'general'}>{visited.has('general') ? <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} /> : null}</div></div>;
+  const actions = <Space size={8}><Button size="small" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</Button><Button size="small" disabled={layout === null} onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</Button></Space>;
+  return <div className={`dsh-ip-builder${full ? ' dsh-ip-builder-full' : ''}`}><Tabs className="dsh-ip-builder-tabs" activeTab={tab} onChange={key => navigate(key)} type="text" extra={actions} lazyload destroyOnHide={false}>{TAB_KEYS.map(key => <Tabs.TabPane key={key} title={tabLabel(key)}>{key === 'metrics' ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} /> : key === 'cards' ? <CardsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} onError={setFormError} /> : <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} />}</Tabs.TabPane>)}</Tabs>{formError ? <div className="dsh-ip-banner">{`${formError.code ?? ''} ${formError.message ?? ''}`}</div> : null}</div>;
 }

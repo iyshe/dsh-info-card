@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "revision": 169,
+  "revision": 196,
   "zones": {
     "top-left": {
       "offsetX": 16,
@@ -36,22 +36,27 @@
       "layout": "rows",
       "label": null,
       "width": {
-        "unit": "auto",
-        "value": 240
+        "unit": "%",
+        "value": 100
+      },
+      "height": {
+        "unit": "px",
+        "value": 110
       },
       "align": {
         "horizontal": "left",
         "vertical": "top"
       },
       "colors": {
-        "background": "",
-        "text": ""
+        "background": "#62CF758C",
+        "text": "#0CACB1"
       },
       "hidden": false,
       "anchor": {
-        "kind": "free",
-        "x": 1110,
-        "y": 124
+        "kind": "slot",
+        "slot": "shell.bottom",
+        "order": 0,
+        "fallback": "hide"
       }
     },
     {
@@ -76,10 +81,9 @@
       },
       "hidden": false,
       "anchor": {
-        "kind": "slot",
-        "slot": "sidebar.footer.action",
-        "order": 0,
-        "fallback": "hide"
+        "kind": "free",
+        "x": 395,
+        "y": 624
       }
     }
   ],

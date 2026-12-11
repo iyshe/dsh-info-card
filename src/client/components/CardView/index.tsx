@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useState } from 'react';
 import { MetricRow } from '../Metric/index.tsx';
-import { ALIGN_X, cardCustomStyle, cardWidthStyle } from '../style.ts';
+import { ALIGN_X, cardCustomStyle, cardSizeStyle } from '../style.ts';
 export function CardView({
   card,
   metrics,
@@ -25,19 +25,23 @@ export function CardView({
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
   const label = card.label ?? metrics[0]?.label ?? t('details');
   const pill = compact || card.layout === 'inline' || metrics.length === 1;
-  const widthStyle = cardWidthStyle(card);
+  const size = cardSizeStyle(card, {
+    pill
+  });
+  const fixedHeight = size.height !== undefined;
   const rootStyle: any = {};
-  if (widthStyle !== undefined) {
-    rootStyle.width = stretchWidth ? '100%' : widthStyle;
+  if (size.width !== undefined) {
+    rootStyle.width = stretchWidth ? '100%' : size.width;
     rootStyle.maxWidth = 'none';
     rootStyle.minWidth = 0;
   }
+  if (size.height !== undefined) rootStyle.height = size.height;
   if (card.align?.horizontal !== undefined) rootStyle.alignSelf = ALIGN_X[card.align.horizontal];
   Object.assign(rootStyle, cardCustomStyle(card));
   const open = event => {
     if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
   };
-  return <div ref={cardRef} className="dsh-ip-card" data-pill={pill ? 'true' : 'false'} data-compact={compact ? 'true' : 'false'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  return <div ref={cardRef} className="dsh-ip-card" data-pill={pill ? 'true' : 'false'} data-compact={compact ? 'true' : 'false'} data-fixed-height={fixedHeight ? 'true' : 'false'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
     if (event.target.closest?.('.dsh-ip-handle,.dsh-ip-more,.dsh-ip-menu,.dsh-ip-link')) return;
     open(event);
