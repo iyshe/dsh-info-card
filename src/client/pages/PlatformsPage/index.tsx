@@ -20,7 +20,6 @@ export function PlatformsPage({
 }) {
   const [modal, setModal] = useState(null);
   const platforms = definitions.platforms ?? [];
-  const platformTypes = definitions.platformTypes ?? [];
   const openCreate = () => setModal({
     platform: null
   });
@@ -40,13 +39,15 @@ export function PlatformsPage({
     if (label !== null && typeof label === 'object') return label[active.startsWith('zh') ? 'zh' : 'en'] ?? platform.id;
     return label ?? platform.id;
   };
-  const refs = id => (definitions.defs ?? []).filter(def => def.preset === id).length;
-  const typeLabelOf = platform => {
-    if (platform.kind !== 'adapter') return undefined;
-    const type = platformTypes.find(entry => (entry.adapter ?? entry.id) === platform.adapter);
-    const label = type?.label;
-    if (label !== null && typeof label === 'object') return label[active.startsWith('zh') ? 'zh' : 'en'] ?? platform.adapter;
-    return label ?? platform.adapter;
+  const refs = id => (definitions.defs ?? []).filter(def => def.platform === id).length;
+  const crossRefs = id => {
+    const token = `$${id}.`;
+    const params = (definitions.platforms ?? [])
+      .filter(platform => platform.id !== id)
+      .flatMap(platform => platform.params ?? [])
+      .filter(param => typeof param.expression === 'string' && param.expression.includes(token));
+    const items = (definitions.defs ?? []).filter(def => def.platform !== id && JSON.stringify(def).includes(token));
+    return { params: params.length, items: items.length };
   };
   const removePlatform = async id => {
     try {
@@ -68,7 +69,7 @@ export function PlatformsPage({
         event.preventDefault();
         openEdit(platform);
       }
-    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}{platform.kind === 'adapter' ? <span className={css.badge}>{typeLabelOf(platform) ?? t('adapterPlatform')}</span> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')} · ${(platform.params ?? []).length} ${t('platformParams')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
       key: 'edit',
       label: t('modeEdit'),
       onSelect: () => openEdit(platform)
@@ -77,7 +78,7 @@ export function PlatformsPage({
       label: t('remove'),
       confirm: {
         title: t('deletePlatformTitle'),
-        content: `${t('deletePlatformConfirm')} ${t('affectedCards')}: ${refs(platform.id)}`,
+        content: `${t('deletePlatformConfirm')} ${t('affectedCards')}: ${refs(platform.id)} · ${t('platformParams')}: ${crossRefs(platform.id).params} · ${t('summaryMetrics')}: ${crossRefs(platform.id).items}`,
         onOk: () => removePlatform(platform.id)
       }
     }]} /></div>}</li>;

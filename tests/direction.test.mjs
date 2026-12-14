@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { extractFields, finalizeMetric, normalizeDirection } from '../src/host/core/extract.ts'
 import { validateDef } from '../src/host/core/validate.ts'
 
-const presets = [{ id: 'http', builtin: false, interfaces: [] }]
+const platforms = [{ id: 'http', builtin: false, params: [] }]
 
 const def = {
   id: 'q1',
   label: '报价',
-  preset: 'http',
-  request: { method: 'GET', path: '/quote' },
+  platform: 'http',
+  value: { kind: 'request', method: 'GET', url: 'https://api.test/quote' },
   format: { kind: 'text' },
   display: { type: 'text' },
   extract: { value: '$.price', direction: '$.change' },
@@ -29,7 +29,7 @@ test('direction values normalize onto three states', () => {
 })
 
 test('a direction path is allowed and flows into the metric', () => {
-  const checked = validateDef(def, { presets })
+  const checked = validateDef(def, { platforms })
   assert.equal(checked.ok, true, checked.error?.message)
 
   const fields = extractFields(def, { price: '1542.00 +1.08%', change: '+1.08%' })
@@ -41,7 +41,7 @@ test('a direction path is allowed and flows into the metric', () => {
 
 test('a malformed direction path is rejected', () => {
   const broken = { ...def, extract: { value: '$.price', direction: '$.change[' } }
-  assert.equal(validateDef(broken, { presets }).error.code, 'invalid-path')
+  assert.equal(validateDef(broken, { platforms }).error.code, 'invalid-path')
 })
 
 test('a metric without direction keeps its default shape', () => {

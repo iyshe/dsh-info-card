@@ -10,9 +10,12 @@ import { cardRows, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
 import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 import {
   buildPlatform,
+  defaultParam,
+  metadataSourceOf,
   newPlatformDraft,
+  paramDraftOf,
   platformDraftOf,
-  platformTypeOptions,
+  secretRefForParam,
   secretRefForPattern,
 } from '../src/client/app/platform.ts'
 
@@ -39,71 +42,56 @@ test('unconfigured reasons and failed sources get actionable labels', () => {
   assert.equal(errorLabel(makeT('en'), undefined), 'Unavailable')
 })
 
-test('a new HTTP platform draft keeps the declarative connection shape', () => {
+test('a new platform draft is just a label and parameters', () => {
   const draft = newPlatformDraft()
-  assert.equal(draft.kind, 'http')
-  assert.equal(draft.adapter, undefined)
-  assert.deepEqual(draft.auth, { type: 'none' })
   assert.deepEqual(draft.params, [])
-  const built = buildPlatform({ ...draft, label: 'OpenRouter', baseUrl: 'https://openrouter.ai' })
+  const built = buildPlatform({
+    ...draft,
+    label: 'OpenRouter',
+    params: [
+      { ...defaultParam('text'), key: 'orgId', label: 'Org', value: 'acct' },
+      { ...defaultParam('secret'), key: 'apiKey', ref: 'IC_OPENROUTER' },
+    ],
+  })
   assert.deepEqual(built, {
     id: draft.id,
     label: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai',
-    auth: { type: 'none' },
-    params: [],
+    params: [
+      { key: 'orgId', label: 'Org', type: 'text', value: 'acct' },
+      { key: 'apiKey', label: 'apiKey', type: 'secret', ref: 'IC_OPENROUTER' },
+    ],
   })
 })
 
-test('a new Ark draft starts from the platform type contract', () => {
-  const type = {
-    id: 'volcengine-ark',
-    adapter: 'volcengine-ark',
-    label: { en: 'Volcengine Ark', zh: '火山方舟' },
-    connection: {
-      baseUrl: 'https://open.volcengineapi.com',
-      auth: { type: 'secret', secretRefPattern: 'IC_{id}' },
-      fields: [
-        { id: 'region', label: { en: 'Region' }, type: 'select', target: 'param', options: ['cn-beijing'], default: 'cn-beijing' },
-        { id: 'accessKeyId', label: { en: 'AccessKey ID' }, type: 'text', target: 'param' },
-        { id: 'secretAccessKey', label: { en: 'SecretAccessKey' }, type: 'secret', target: 'secret' },
-      ],
-    },
-  }
-  const draft = newPlatformDraft(type, 'ark-prod')
-  assert.equal(draft.kind, 'adapter')
-  assert.equal(draft.adapter, 'volcengine-ark')
-  assert.equal(draft.baseUrl, 'https://open.volcengineapi.com')
-  assert.deepEqual(draft.auth, { type: 'secret', secretRef: 'IC_ark_prod' })
-  assert.deepEqual(draft.params.map(param => [param.key, param.type, param.value]), [
-    ['region', 'select', 'cn-beijing'],
-    ['accessKeyId', 'text', ''],
-  ])
-  const built = buildPlatform({
-    ...draft,
-    label: 'Ark',
-    params: draft.params.map(param => param.key === 'accessKeyId' ? { ...param, value: 'AKLTexample' } : param),
-  })
-  assert.equal(built.kind, 'adapter')
-  assert.equal(built.adapter, 'volcengine-ark')
-  assert.equal(built.auth.type, 'secret')
-  assert.equal(built.params.length, 2)
-  assert.equal(secretRefForPattern('IC_{id}', 'ark-prod'), 'IC_ark_prod')
-  assert.deepEqual(platformTypeOptions([type], 'zh'), [{ value: 'volcengine-ark', label: '火山方舟' }])
-})
-
-test('a stored platform without a kind loads as HTTP', () => {
+test('a stored platform round-trips through parameter drafts', () => {
   const draft = platformDraftOf({
     id: 'openrouter',
     label: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai',
-    auth: { type: 'bearer', secretRef: 'OR_KEY' },
-    params: [{ key: 'orgId', label: 'Org', type: 'text', value: 'acct' }],
+    params: [
+      { key: 'region', label: 'Region', type: 'select', options: ['cn', 'us'], value: 'cn' },
+      { key: 'apiKey', label: 'Key', type: 'secret', ref: 'IC_OPENROUTER_KEY' },
+      { key: 'loc', label: 'Location', type: 'expression', expression: '$ipToLocation()' },
+    ],
   }, 'en')
-  assert.equal(draft.kind, 'http')
-  assert.equal(draft.adapter, undefined)
-  assert.equal(draft.auth.type, 'bearer')
-  assert.deepEqual(draft.params.map(param => param.key), ['orgId'])
+  assert.equal(draft.label, 'OpenRouter')
+  assert.deepEqual(draft.params.map(param => param.type), ['select', 'secret', 'expression'])
+  const built = buildPlatform(draft)
+  assert.equal(built.params[0].options.length, 2, 'select options survive')
+  assert.equal(built.params[1].ref, 'IC_OPENROUTER_KEY')
+  assert.equal(built.params[2].expression, '$ipToLocation()')
+  assert.equal(paramDraftOf(built.params[2]).expression, '$ipToLocation()')
+})
+
+test('the source label names the platform and the value kind', () => {
+  const platforms = [{ id: 'openrouter', label: 'OpenRouter' }]
+  assert.equal(metadataSourceOf({ platform: 'openrouter', value: { kind: 'request' }, format: { kind: 'text' } }, platforms, 'en'), 'OpenRouter · Request')
+  assert.equal(metadataSourceOf({ platform: 'openrouter', value: { kind: 'expression', expression: '$openrouter.orgId' }, format: { kind: 'text' } }, platforms, 'zh'), 'OpenRouter · 表达式')
+  assert.equal(metadataSourceOf({ platform: 'openrouter', format: { kind: 'link' } }, platforms, 'en'), 'OpenRouter · Link')
+})
+
+test('credential references stay shell identifiers', () => {
+  assert.equal(secretRefForPattern('IC_{id}', 'ark-prod'), 'IC_ark_prod')
+  assert.equal(secretRefForParam('ark-prod', 'secretAccessKey'), 'IC_ark_prod_SECRETACCESSKEY')
 })
 
 test('formatting helpers keep their existing output shape', () => {

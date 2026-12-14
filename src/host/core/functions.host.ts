@@ -1,0 +1,475 @@
+/** Host functions: local facts, account session reads and curated HTTP capabilities. */
+import { readFileSync } from 'node:fs'
+import { hostname, networkInterfaces } from 'node:os'
+import { join } from 'node:path'
+import { aggregateCost, aggregateTokens, parseUsageEnvelope, usageWindow } from './deepseek-usage.ts'
+import { parseArkUsage } from './ark-usage.ts'
+import { canonicalQuery, signVolcRequest } from './volc-sign.ts'
+import { formatCurrency } from './format.ts'
+import { safeFetchJson, safeFetchJsonWithStatus } from './fetch-guard.ts'
+
+const DEEPSEEK_USAGE = 'https://platform.deepseek.com/usage'
+const DEFAULT_ORIGIN = 'https://platform.deepseek.com'
+const ARK_BASE_URL = 'https://open.volcengineapi.com'
+const ARK_ACTION = 'GetCodingPlanUsage'
+const ARK_VERSION = '2024-01-01'
+const ARK_SERVICE = 'ark'
+const DEFAULT_ARK_REGION = 'cn-beijing'
+
+const PUBLIC_IP_PROVIDERS = [
+  'https://api64.ipify.org?format=json',
+  'https://ipinfo.io/json',
+  'https://api.ipify.org?format=json',
+]
+const LOCATION_PROVIDERS = ['https://ipinfo.io/json', 'https://ipwho.is/']
+
+/** An error that the read path maps to `unconfigured` instead of `error`. */
+function fail(code, message, unconfigured = false) {
+  const error: any = new Error(message)
+  error.code = code
+  error.unconfigured = unconfigured
+  throw error
+}
+
+function cacheOf(ctx) {
+  if (ctx.env.fnCache === undefined || !(ctx.env.fnCache instanceof Map)) ctx.env.fnCache = new Map()
+  return ctx.env.fnCache
+}
+
+/** @param {unknown} family */
+function isIpv4Family(family) {
+  return family === 'IPv4' || family === 4
+}
+
+/** @param {string|undefined} installDir @returns {string|undefined} */
+function versionOf(installDir) {
+  if (typeof installDir !== 'string' || installDir === '') return undefined
+  try {
+    const manifest = JSON.parse(readFileSync(join(installDir, 'package.json'), 'utf8'))
+    return typeof manifest?.version === 'string' ? manifest.version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function installCandidates(override, scope) {
+  const dirs = []
+  const seen = new Set()
+  const add = dir => {
+    if (typeof dir !== 'string' || dir === '' || seen.has(dir)) return
+    seen.add(dir)
+    dirs.push(dir)
+  }
+  add(override.installDir)
+  add(scope.env.DSH_INSTALL_DIR)
+  for (const arg of scope.argv) {
+    if (typeof arg !== 'string' || !arg.includes('app.asar')) continue
+    add(join(arg, 'node_modules', '@deepseek-ai', 'dsh'))
+    add(arg)
+  }
+  if (typeof scope.resourcesPath === 'string' && scope.resourcesPath !== '') {
+    add(join(scope.resourcesPath, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'))
+    add(join(scope.resourcesPath, 'app.asar', 'dsh'))
+    add(join(scope.resourcesPath, 'app.asar'))
+  }
+  return dirs
+}
+
+/** @param {number} seconds @returns {string} */
+export function formatDuration(seconds) {
+  const total = Math.max(0, Math.floor(seconds))
+  const days = Math.floor(total / 86_400)
+  const hours = Math.floor((total % 86_400) / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  if (days > 0) return `${days}d ${hours}h`
+  if (hours > 0) return `${hours}h ${minutes}m`
+  if (minutes > 0) return `${minutes}m`
+  return `${total}s`
+}
+
+/** @param {number} bytes @returns {string} */
+export function formatMegabytes(bytes) {
+  return `${Math.round(bytes / 1_048_576)} MB`
+}
+
+/** @param {Record<string, any>} env */
+function runtimeFacts(env) {
+  const override = env?.dsh ?? {}
+  const scope = {
+    env: env?.processEnv ?? process.env,
+    argv: env?.argv ?? process.argv,
+    resourcesPath: env?.resourcesPath ?? (process as any).resourcesPath,
+  }
+  const candidates = installCandidates(override, scope)
+  let resolvedDir
+  let resolvedVersion
+  for (const dir of candidates) {
+    const found = versionOf(dir)
+    if (found === undefined) continue
+    resolvedDir = dir
+    resolvedVersion = found
+    break
+  }
+  return {
+    version: override.version ?? resolvedVersion,
+    profile: override.profile ?? scope.env.DSH_PROFILE,
+    home: override.home ?? (resolvedDir ?? candidates[0]),
+    node: override.node ?? process.versions.node,
+    electron: override.electron ?? process.versions.electron,
+    uptime: override.uptime ?? process.uptime(),
+    memory: override.memory ?? process.memoryUsage().rss,
+    hostname: hostname(),
+    platform: process.platform,
+    arch: process.arch,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    homedir: scope.env.USERPROFILE ?? scope.env.HOME ?? '',
+  }
+}
+
+/** @param {unknown} env */
+function publicIpOf(env) {
+  for (const interfaces of Object.values(env?.networkInterfaces ?? networkInterfaces()) as any[]) {
+    for (const entry of interfaces ?? []) {
+      if (entry.internal !== true && isIpv4Family(entry.family)) return entry.address
+    }
+  }
+  return undefined
+}
+
+/** @param {Record<string, any>} ctx */
+async function getPublicIp(ctx) {
+  const cache = cacheOf(ctx)
+  if (cache.has('getIp')) return cache.get('getIp')
+  const env = ctx.env
+  let lastError: any
+  for (const url of PUBLIC_IP_PROVIDERS) {
+    try {
+      const raw = await safeFetchJson({
+        url,
+        timeoutMs: env.fetchPolicy?.timeoutMs,
+        maxBytes: 4096,
+        allowHttp: env.fetchPolicy?.allowHttp,
+        signal: ctx.signal,
+        fetchImpl: env.fetchImpl,
+        lookupImpl: env.lookupImpl,
+      })
+      const ip = raw !== null && typeof raw === 'object' && typeof raw.ip === 'string' ? raw.ip.trim() : undefined
+      if (ip !== undefined && ip !== '') {
+        cache.set('getIp', ip)
+        return ip
+      }
+      lastError = { code: 'invalid-ip-response', message: 'IP lookup returned no address' }
+    } catch (error) {
+      lastError = { code: error.code ?? 'ip-lookup-failed', message: error.message ?? 'IP lookup failed' }
+    }
+  }
+  fail(lastError?.code ?? 'ip-lookup-failed', lastError?.message ?? 'IP lookup failed')
+}
+
+/** @param {Record<string, any>} ctx */
+async function getLocation(ctx) {
+  const cache = cacheOf(ctx)
+  if (cache.has('ipToLocation')) return cache.get('ipToLocation')
+  const env = ctx.env
+  let lastError: any
+  for (const url of LOCATION_PROVIDERS) {
+    try {
+      const raw = await safeFetchJson({
+        url,
+        timeoutMs: env.fetchPolicy?.timeoutMs,
+        maxBytes: 4096,
+        allowHttp: env.fetchPolicy?.allowHttp,
+        signal: ctx.signal,
+        fetchImpl: env.fetchImpl,
+        lookupImpl: env.lookupImpl,
+      })
+      const city = raw !== null && typeof raw === 'object' && typeof raw.city === 'string' ? raw.city.trim() : ''
+      if (city !== '') {
+        cache.set('ipToLocation', city)
+        return city
+      }
+      lastError = { code: 'invalid-location-response', message: 'location lookup returned no city' }
+    } catch (error) {
+      lastError = { code: error.code ?? 'location-lookup-failed', message: error.message ?? 'location lookup failed' }
+    }
+  }
+  fail(lastError?.code ?? 'location-lookup-failed', lastError?.message ?? 'location lookup failed')
+}
+
+/**
+ * Account wallet balance from the host session.
+ * @param {Record<string, any>} ctx
+ * @param {{ includeBonus?: boolean }} [fields]
+ */
+async function dshBalance(ctx, fields: any = {}) {
+  const cache = cacheOf(ctx)
+  const key = 'dshBalance'
+  if (cache.has(key)) return cache.get(key)
+  const account = ctx.env.getAccount?.()
+  if (account === undefined) fail('account-service-missing', 'the host account service is unavailable', true)
+  let state: any
+  try {
+    state = await account.getState()
+  } catch {
+    fail('account-state-failed', 'account state failed')
+  }
+  const link = state?.links?.usageUrl ?? DEEPSEEK_USAGE
+  if (state === undefined || state === null || state.status !== 'credential-stored') fail('signed-out', 'the host account is not signed in', true)
+  let balance: any
+  try {
+    balance = await account.getBalance(ctx.env.accountMetadata())
+  } catch {
+    fail('account-read-failed', 'account balance failed')
+  }
+  if (balance === null || balance === undefined) fail('signed-out', 'the host account is not signed in', true)
+  if (balance.status === 'failed') fail('balance-failed', 'platform balance query failed')
+  const wallets = Array.isArray(balance.value) ? balance.value : []
+  const bonus = Array.isArray(balance.bonusWallets) ? balance.bonusWallets : []
+  const wallet = wallets.find(entry => entry.currency === 'CNY') ?? wallets[0]
+  if (wallet === undefined) fail('no-wallet', 'no wallet in the response')
+  const positiveBonus = bonus.filter(entry => Number(entry.balance) > 0)
+  const note = positiveBonus.length === 0
+    ? undefined
+    : `赠 ${positiveBonus.map(entry => formatCurrency(entry.balance, entry.currency === 'USD' ? '$' : '¥')).join(' · ')}`
+  const result = {
+    value: wallet.balance,
+    currency: wallet.currency,
+    link,
+    ...(fields.includeBonus === false || note === undefined ? {} : { note }),
+  }
+  cache.set(key, result)
+  return result
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function dshUsage(ctx, fields: any = {}) {
+  const scope = fields?.scope === 'dsh' || fields?.scope === 'key' ? fields.scope : 'account'
+  const window = fields?.window === 'month' ? 'month' : 'today'
+  const metric = fields?.metric === 'tokens' ? 'tokens' : 'cost'
+  const keyId = typeof fields?.keyId === 'string' ? fields.keyId.trim() : ''
+  const cache = cacheOf(ctx)
+  const cacheKey = `dshUsage:${scope}:${window}:${metric}:${keyId}`
+  if (cache.has(cacheKey)) return cache.get(cacheKey)
+  if (scope === 'key' && keyId === '') fail('missing-key', 'a key scope needs a key id', true)
+  let session: any
+  try {
+    session = await ctx.env.getPlatformSession?.()
+  } catch {
+    session = undefined
+  }
+  if (session === null || session === undefined || typeof session.token !== 'string' || session.token === '') {
+    fail('signed-out', 'the host account is not signed in', true)
+  }
+  const offset = ctx.env.accountMetadata?.().timezoneOffsetSeconds ?? -new Date().getTimezoneOffset() * 60
+  const range = usageWindow(Date.now(), offset, window)
+  const origin = typeof session.origin === 'string' && session.origin !== '' ? session.origin : DEFAULT_ORIGIN
+  const target = new URL(`/api/v0/usage/by_api_key/${metric === 'tokens' ? 'amount' : 'cost'}`, origin)
+  target.searchParams.set('start', String(range.start))
+  target.searchParams.set('end', String(range.end))
+  target.searchParams.set('tz', String(range.tz))
+  let payload: any
+  try {
+    payload = await safeFetchJson({
+      url: target.href,
+      method: 'GET',
+      headers: { ...(session.requestHeaders ?? {}), 'x-dsh-auth-token': session.token },
+      timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
+      maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
+      allowHttp: ctx.env.fetchPolicy?.allowHttp,
+      signal: ctx.signal,
+      fetchImpl: ctx.env.fetchImpl,
+      lookupImpl: ctx.env.lookupImpl,
+    })
+  } catch (error) {
+    fail(error.code ?? 'usage-request-failed', error.message ?? 'usage request failed')
+  }
+  const parsed = parseUsageEnvelope(payload)
+  if (parsed.error !== undefined) {
+    if (parsed.error.code === 'not-signed-in' || parsed.error.code === 'token-invalid') {
+      fail('signed-out', 'the host account is not signed in', true)
+    }
+    fail(parsed.error.code ?? 'usage-failed', parsed.error.message ?? 'usage failed')
+  }
+  const aggregate: any = metric === 'tokens'
+    ? aggregateTokens(parsed.data, scope, keyId)
+    : aggregateCost(parsed.data, scope, keyId)
+  const result = metric === 'tokens' ? { value: aggregate.value } : { value: aggregate.value, currency: aggregate.currency }
+  cache.set(cacheKey, result)
+  return result
+}
+
+/** @param {unknown} value */
+function textOf(value) {
+  if (value === undefined || value === null || value === '') return '—'
+  return String(value)
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+function hostInfo(ctx, fields: any = {}) {
+  const field = typeof fields.field === 'string' ? fields.field : 'version'
+  const facts = runtimeFacts(ctx.env)
+  if (field === 'uptime') return formatDuration(Number(facts.uptime) || 0)
+  if (field === 'memory') return formatMegabytes(Number(facts.memory) || 0)
+  if (field === 'localIp') {
+    const address = publicIpOf(ctx.env)
+    if (address === undefined) fail('no-local-address', 'no non-loopback IPv4 address')
+    return address
+  }
+  return textOf(facts[field])
+}
+
+const WEATHER_ENDPOINT = 'https://wttr.in'
+
+/** @param {unknown} value @returns {string|undefined} */
+function weatherText(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  if (typeof value === 'string' && value.trim() !== '') return value.trim()
+  return undefined
+}
+
+/** @param {Record<string, any>|undefined} day @returns {string|undefined} */
+function weatherRange(day) {
+  const low = weatherText(day?.mintempC)
+  const high = weatherText(day?.maxtempC)
+  if (low === undefined || high === undefined) return undefined
+  return `${low}–${high}°C`
+}
+
+/** @param {string} metric @param {Record<string, any>} current @param {Array<Record<string, any>>} days @returns {string|undefined} */
+function weatherValue(metric, current, days) {
+  if (metric === 'current-temp') {
+    const value = weatherText(current.temp_C)
+    return value === undefined ? undefined : `${value}°C`
+  }
+  if (metric === 'feels-like') {
+    const value = weatherText(current.FeelsLikeC)
+    return value === undefined ? undefined : `${value}°C`
+  }
+  if (metric === 'humidity') {
+    const value = weatherText(current.humidity)
+    return value === undefined ? undefined : `${value}%`
+  }
+  if (metric === 'wind') {
+    const speed = weatherText(current.windspeedKmph)
+    const direction = weatherText(current.winddir16Point)
+    if (speed === undefined) return undefined
+    return direction === undefined ? `${speed} km/h` : `${speed} km/h ${direction}`
+  }
+  if (metric === 'condition') {
+    const desc = current.weatherDesc
+    return Array.isArray(desc) ? weatherText(desc[0]?.value) : undefined
+  }
+  if (metric === 'today-range') return weatherRange(days[0])
+  if (metric === 'tomorrow-range') return weatherRange(days[1])
+  return undefined
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function weather(ctx, fields: any = {}) {
+  const metric = typeof fields.metric === 'string' && fields.metric !== '' ? fields.metric : 'current-temp'
+  let city = typeof fields.city === 'string' ? fields.city.trim() : ''
+  if (city === 'auto') city = await getLocation(ctx)
+  if (city === '') fail('missing-city', 'a city is required', true)
+  const cache = cacheOf(ctx)
+  const cacheKey = `weather:${city.toLowerCase()}`
+  let raw: any = cache.get(cacheKey)
+  if (raw === undefined) {
+    try {
+      raw = await safeFetchJson({
+        url: `${WEATHER_ENDPOINT}/${encodeURIComponent(city)}?format=j1`,
+        timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
+        maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
+        allowHttp: ctx.env.fetchPolicy?.allowHttp,
+        allowTextJson: true,
+        signal: ctx.signal,
+        fetchImpl: ctx.env.fetchImpl,
+        lookupImpl: ctx.env.lookupImpl,
+      })
+      cache.set(cacheKey, raw)
+    } catch (error) {
+      fail(error.code ?? 'weather-failed', error.message ?? 'weather lookup failed')
+    }
+  }
+  const current = Array.isArray(raw?.current_condition) ? raw.current_condition[0] : undefined
+  const days = Array.isArray(raw?.weather) ? raw.weather : []
+  const value = current === undefined ? undefined : weatherValue(metric, current, days)
+  if (value === undefined) fail('invalid-weather-response', `no value for ${metric}`)
+  return value
+}
+
+/**
+ * One signed `GetCodingPlanUsage` request, shared by the three window items.
+ * @param {Record<string, any>} ctx
+ */
+async function arkUsageResult(ctx) {
+  const cache = cacheOf(ctx)
+  const cacheKey = `arkUsage:${ctx.platform?.id ?? 'ark'}`
+  if (cache.has(cacheKey)) return cache.get(cacheKey)
+  const values = ctx.values ?? {}
+  const accessKeyId = typeof values.accessKeyId === 'string' ? values.accessKeyId : ''
+  const secretAccessKey = typeof values.secretAccessKey === 'string' ? values.secretAccessKey : ''
+  const region = typeof values.region === 'string' && values.region !== '' ? values.region : DEFAULT_ARK_REGION
+  if (accessKeyId === '' || secretAccessKey === '') fail('missing-credentials', 'AccessKey ID and SecretAccessKey are required', true)
+  const query = { Action: ARK_ACTION, Version: ARK_VERSION }
+  const body = '{}'
+  let headers: any
+  try {
+    headers = signVolcRequest({
+      ak: accessKeyId,
+      sk: secretAccessKey,
+      region,
+      service: ARK_SERVICE,
+      method: 'POST',
+      path: '/',
+      query,
+      body,
+      now: new Date(),
+    })
+  } catch (error) {
+    fail('ark-signature', error.message ?? 'signing failed')
+  }
+  let response: any
+  try {
+    response = await safeFetchJsonWithStatus({
+      url: `${ARK_BASE_URL}/?${canonicalQuery(query)}`,
+      method: 'POST',
+      headers: { ...headers, accept: 'application/json' },
+      body,
+      timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
+      maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
+      allowHttp: ctx.env.fetchPolicy?.allowHttp,
+      signal: ctx.signal,
+      fetchImpl: ctx.env.fetchImpl,
+      lookupImpl: ctx.env.lookupImpl,
+    })
+  } catch (error) {
+    fail(error.code ?? 'ark-request-failed', error.message ?? 'request failed')
+  }
+  const parsed = parseArkUsage(response.json)
+  if (parsed.error !== undefined) fail(parsed.error.code ?? 'ark-error', parsed.error.message ?? 'control plane error')
+  if (response.status >= 300) fail(`ark-http-${response.status}`, `control plane returned HTTP ${response.status}`)
+  if (parsed.windows.length === 0) fail('no-plan', 'this account has no Coding Plan', true)
+  cache.set(cacheKey, parsed.windows)
+  return parsed.windows
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function arkUsage(ctx, fields: any = {}) {
+  const windows = await arkUsageResult(ctx)
+  const level = typeof fields.window === 'string' && fields.window !== '' ? fields.window : 'session'
+  const window = windows.find(entry => entry.level === level)
+  if (window === undefined) fail('no-window', `this account reports no ${level} window`, true)
+  const remaining = fields.measure === 'remaining'
+  const value = remaining ? Math.max(0, Math.min(100, 100 - window.percent)) : window.percent
+  return { value, limit: 100, resetsAt: window.resetsAt }
+}
+
+export const hostFunctions = {
+  getIp: getPublicIp,
+  ipToLocation: getLocation,
+  hostInfo,
+  dshBalance,
+  dshUsage,
+  weather,
+  arkUsage,
+}

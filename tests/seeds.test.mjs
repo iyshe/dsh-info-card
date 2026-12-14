@@ -3,18 +3,26 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { seedCard, seedDefs } from '../src/host/seeds.ts'
+import { seedCard, seedDefs, seedPlatforms } from '../src/host/seeds.ts'
 import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 import { LayoutStore } from '../src/host/stores/layout-store.ts'
 import { createPresets, presetCatalog } from '../src/host/presets/index.ts'
 import { validateDef, validateLayout } from '../src/host/core/validate.ts'
 
 test('seed definitions pass save-time validation', () => {
-  const catalog = presetCatalog(createPresets())
+  const catalog = presetCatalog(createPresets(seedPlatforms()))
   for (const def of seedDefs()) {
-    const checked = validateDef(def, { presets: catalog })
+    const checked = validateDef(def, { platforms: catalog })
     assert.equal(checked.ok, true, `${def.id}: ${checked.error?.message ?? ''}`)
   }
+})
+
+test('seed platforms are valid namespaces', () => {
+  const ark = seedPlatforms().find(platform => platform.id === 'ark')
+  assert.notEqual(ark, undefined)
+  assert.deepEqual(ark.params.map(param => [param.key, param.type]), [
+    ['region', 'select'], ['accessKeyId', 'text'], ['secretAccessKey', 'secret'],
+  ])
 })
 
 test('seed card is a valid layout', () => {
@@ -22,14 +30,17 @@ test('seed card is a valid layout', () => {
   assert.equal(checked.ok, true)
 })
 
-test('metrics seed only once and survives a reload', () => {
+test('metrics and platforms seed only once and survive a reload', () => {
   const dir = mkdtempSync(join(tmpdir(), 'info-card-seed-'))
   const store = new MetricsStore(dir)
   assert.equal(store.seed(seedDefs()), true)
   assert.equal(store.seed(seedDefs()), false)
+  assert.equal(store.seedPlatforms(seedPlatforms()), true)
+  assert.equal(store.seedPlatforms(seedPlatforms()), false)
   const again = new MetricsStore(dir)
   assert.equal(again.defs.length, seedDefs().length)
-  assert.equal(again.seed(seedDefs()), false)
+  assert.equal(again.platforms.length, 1)
+  assert.equal(again.platforms[0].id, 'ark')
 })
 
 test('layout seed only once and keeps the default card', () => {

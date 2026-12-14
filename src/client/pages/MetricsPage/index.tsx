@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { statusLabel } from '../../app/i18n.ts';
 import { attentionDefs, isRowActivation, statusTone } from '../../app/format.ts';
 import { metricIdsOf } from '../../app/cards.ts';
-import { localized } from '../../app/platform.ts';
+import { metadataSourceOf } from '../../app/platform.ts';
 import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { MetaModal } from '../../components/MetaModal/index.tsx';
 import css from './index.module.css';
@@ -37,7 +37,6 @@ export function MetricsPage({
   const [modal, setModal] = useState(null);
   const [builtinOpen, setBuiltinOpen] = useState(false);
   const defs = definitions.defs ?? [];
-  const references = definitions.references ?? {};
   const userDefs = useMemo(() => defs.filter(def => def.locked !== true), [defs]);
   const builtinDefs = useMemo(() => defs.filter(def => def.locked === true), [defs]);
   const layout = state.layout;
@@ -48,13 +47,7 @@ export function MetricsPage({
   const visible = useMemo(() => attentionOnly ? attentionDefs(userDefs, snapshot) : userDefs, [attentionOnly, userDefs, snapshot]);
   const builtinAttention = useMemo(() => attentionDefs(builtinDefs, snapshot).length, [builtinDefs, snapshot]);
   const platformsById = useMemo(() => new Map<string, any>((definitions.platforms ?? definitions.presets ?? []).map((platform: any): [string, any] => [platform.id, platform])), [definitions]);
-  const metaOf = def => {
-    const platform = platformsById.get(def.preset);
-    const platformLabel = localized(platform?.label, active) || def.preset;
-    if (def.interface === undefined || def.interface === null) return platformLabel;
-    const entry = (platform?.interfaces ?? []).find(item => item.id === def.interface);
-    return `${platformLabel} · ${localized(entry?.label, active) || def.interface}`;
-  };
+  const metaOf = def => metadataSourceOf(def, definitions.platforms ?? [], active);
   const openCreate = () => {
     onError(null);
     setModal({
@@ -82,7 +75,7 @@ export function MetricsPage({
   const renderRow = (def, locked) => {
     const tone = statusTone(statusOf(def.id));
     const meta = metaOf(def);
-    const body = <><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{def.label}</span><span className={css.rowmeta}>{meta}</span></span><span className={css.rowstate} data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className={css.rowrefs}>{`${cardsWithMetric(def.id)} ${t('summaryCards')} · ${references[def.id] ?? 0} ${t('summaryRefs')}`}</span></>;
+    const body = <><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{def.label}</span><span className={css.rowmeta}>{meta}</span></span><span className={css.rowstate} data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className={css.rowrefs}>{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></>;
     return <li key={def.id} className={css.row}>{locked ? <div className={css.rowbtn} data-locked="true" tabIndex={0} aria-label={def.label}>{body}</div> : <div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
       if (isRowActivation(event.key)) {
         event.preventDefault();
@@ -97,7 +90,7 @@ export function MetricsPage({
         label: t('remove'),
         confirm: {
           title: t('deleteMetricTitle'),
-          content: `${t('deleteConfirm')} ${t('affectedCards')}: ${cardsWithMetric(def.id)} · ${t('affectedRefs')}: ${references[def.id] ?? 0}`,
+          content: `${t('deleteConfirm')} ${t('affectedCards')}: ${cardsWithMetric(def.id)}`,
           onOk: () => removeDef(def.id)
         }
       }]} /></div>}</li>;

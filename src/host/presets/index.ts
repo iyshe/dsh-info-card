@@ -1,98 +1,129 @@
-/** Registry of built-in platform adapters, user platforms and the editor catalog projection. */
-import { system } from './system.ts'
-import { dsh } from './dsh.ts'
-import { wttr } from './wttr.ts'
-import { createHttpPreset } from './http.ts'
-import { createVolcengineArkPreset, volcengineArkPlatformType } from './volcengine-ark.ts'
-import { failed } from '../metric-result.ts'
+/** Built-in platform namespaces and the registry that materializes user platforms. */
+import { createPlatformRuntime } from './runtime.ts'
+import { FUNCTION_IDS, SIGNER_IDS, functionSpec } from '../core/functions.ts'
 
-/** Platform types a user can pick when creating a platform, keyed by adapter id. */
-const ADAPTERS = new Map([
-  [volcengineArkPlatformType.adapter, createVolcengineArkPreset],
-])
-
-/** Every platform type declared by a code adapter, in selector order. */
-export const platformTypes = [volcengineArkPlatformType]
-
-/**
- * An adapter a stored platform names but this version does not register: the
- * platform stays visible and every item reports why it cannot read.
- * @param {Record<string, any>} platform
- */
-function createUnknownAdapterPreset(platform) {
-  return {
-    id: platform.id,
-    label: { en: platform.label ?? platform.id, zh: platform.label ?? platform.id },
-    builtin: false,
-    kind: 'adapter',
-    adapter: platform.adapter,
-    platform,
-    status: 'missing-credentials',
-    interfaces: [],
-    sourceKey() {
-      return `unknown-adapter:${String(platform.adapter)}`
-    },
-    async read(defs) {
-      return failed(defs, { code: 'unknown-adapter', message: `the adapter ${String(platform.adapter)} is not registered` }, Date.now())
-    },
-  }
+/** @param {string | {en: string, zh: string}} label @param {string} [locale] */
+export function localize(label, locale = 'en') {
+  if (label === null || label === undefined) return ''
+  if (typeof label === 'string') return label
+  return String(locale ?? '').toLowerCase().startsWith('zh') ? label.zh : label.en
 }
 
 /**
- * @param {Array<Record<string, any>>} [platforms] user platform descriptors.
- * @returns {import('./types.ts').Preset[]}
+ * Code-provided namespaces. Their parameter sets are fixed; the values are
+ * expressions over whitelisted functions.
+ * @type {import('./types.ts').Platform[]}
  */
-export function createPresets(platforms: Array<Record<string, any>> = []) {
-  const user = (platforms ?? []).map(platform => {
-    if (platform?.kind !== 'adapter') return createHttpPreset(platform)
-    const create = ADAPTERS.get(platform.adapter)
-    return create === undefined ? createUnknownAdapterPreset(platform) : create(platform)
-  })
-  return [system, dsh, wttr, ...user]
+export const BUILTIN_PLATFORMS = [
+  {
+    id: 'system',
+    label: { en: 'System', zh: '系统' },
+    builtin: true,
+    params: [
+      { key: 'ip', label: { en: 'Public IP', zh: '公网 IP' }, type: 'expression', expression: '$getIp()' },
+      { key: 'location', label: { en: 'Location', zh: '位置' }, type: 'expression', expression: '$ipToLocation()' },
+      { key: 'hostname', label: { en: 'Hostname', zh: '主机名' }, type: 'expression', expression: '$hostInfo(field: "hostname")' },
+      { key: 'localIp', label: { en: 'Local IP', zh: '本地 IP' }, type: 'expression', expression: '$hostInfo(field: "localIp")' },
+      { key: 'os', label: { en: 'System', zh: '系统' }, type: 'expression', expression: '$hostInfo(field: "os")' },
+      { key: 'timezone', label: { en: 'Timezone', zh: '时区' }, type: 'expression', expression: '$hostInfo(field: "timezone")' },
+    ],
+  },
+  {
+    id: 'dsh',
+    label: { en: 'DeepSeek Harness', zh: 'DeepSeek Harness' },
+    builtin: true,
+    params: [],
+  },
+  {
+    id: 'weather',
+    label: { en: 'Weather', zh: '天气' },
+    builtin: true,
+    params: [],
+  },
+]
+
+/**
+ * @param {Array<Record<string, any>>} platforms - stored user platforms.
+ * @returns {Array<import('./types.ts').PlatformRuntime>}
+ */
+export function createPresets(platforms = []) {
+  const builtinIds = new Set(BUILTIN_PLATFORMS.map(platform => platform.id))
+  const user = (platforms ?? [])
+    .filter(platform => platform !== null && typeof platform === 'object' && !builtinIds.has(platform.id))
+    .map(platform => createPlatformRuntime({
+      id: String(platform.id),
+      label: typeof platform.label === 'string' ? platform.label : String(platform.id),
+      builtin: false,
+      params: Array.isArray(platform.params) ? platform.params : [],
+    }))
+  return [
+    ...BUILTIN_PLATFORMS.map(platform => createPlatformRuntime(platform)),
+    ...user,
+  ]
 }
 
 /**
- * Project the preset list for the editor: text and static metadata only, never secrets.
- * @param {ReturnType<typeof createPresets>} presets
+ * Editor and validation projection: localized text and static metadata only,
+ * never secret values (secret params carry only their reference).
+ * @param {Array<import('./types.ts').PlatformRuntime>} presets
+ * @param {string} [locale]
  */
-export function presetCatalog(presets) {
+export function presetCatalog(presets, locale = 'en') {
   return presets.map(preset => ({
     id: preset.id,
-    label: preset.label,
-    status: preset.status,
+    label: localize(preset.label, locale),
     builtin: preset.builtin === true,
-    kind: preset.kind,
-    adapter: preset.adapter,
-    baseUrl: preset.platform?.baseUrl,
-    auth: preset.platform?.auth,
-    params: preset.platform?.params,
-    interfaces: (preset.interfaces ?? []).map(entry => ({
-      id: entry.id,
-      label: entry.label,
-      capability: entry.capability,
-      status: entry.status,
-      shaped: entry.shaped === true,
-      defaults: entry.defaults,
-      method: entry.method,
-      path: entry.path,
-      query: entry.query,
-      body: entry.body,
-      fields: entry.fields,
+    params: (preset.params ?? []).map(param => ({
+      key: param.key,
+      label: localize(param.label, locale),
+      type: param.type,
+      value: param.type === 'secret' ? undefined : param.value,
+      options: param.options,
+      ref: param.ref,
+      env: param.env,
+      expression: param.expression,
+      help: param.help === undefined ? undefined : localize(param.help, locale),
+      editable: preset.builtin !== true || param.editable === true,
     })),
   }))
 }
 
 /**
- * The platform types the New Platform dialog offers. A projection of the
- * adapter contracts, with no stored platform and no secret.
+ * Functions the editor offers for expressions, with typed inputs and output.
+ * @param {string} [locale]
  */
-export function platformTypeCatalog() {
-  return platformTypes.map(type => ({
-    id: type.id,
-    adapter: type.adapter,
-    label: type.label,
-    docs: type.docs,
-    connection: type.connection,
-    interfaces: type.interfaces,
+export function functionCatalog(locale = 'en') {
+  return FUNCTION_IDS.map(id => functionSpec(id)).filter(Boolean).map(spec => ({
+    id: spec.id,
+    kind: spec.kind,
+    volatile: spec.volatile === true,
+    label: localize(spec.label, locale),
+    inputs: (spec.inputs ?? []).map(param => ({
+      name: param.name,
+      label: localize(param.label, locale),
+      type: param.type,
+      options: param.options,
+      required: param.required === true,
+      default: param.default,
+      rest: param.rest === true,
+      help: param.help === undefined ? undefined : localize(param.help, locale),
+    })),
+    output: spec.output ?? { type: 'any' },
+  }))
+}
+
+/** @param {string} [locale] */
+export function signerCatalog(locale = 'en') {
+  const zh = String(locale ?? '').toLowerCase().startsWith('zh')
+  const labels = {
+    'volc-v4': { en: 'Volcengine V4', zh: '火山引擎 V4' },
+    'aws-v4': { en: 'AWS Signature V4', zh: 'AWS 签名 V4' },
+    'hmac-auth': { en: 'HMAC header', zh: 'HMAC 请求头' },
+    basic: { en: 'Basic', zh: 'Basic' },
+  }
+  return SIGNER_IDS.map(id => ({
+    id,
+    label: zh ? labels[id]?.zh ?? id : labels[id]?.en ?? id,
+    roles: id === 'hmac-auth' || id === 'basic' ? ['sk'] : ['ak', 'sk'],
   }))
 }

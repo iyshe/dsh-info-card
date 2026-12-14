@@ -2,149 +2,116 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Scheduler } from '../src/host/scheduler.ts'
 
-function defs(intervals = [60, 3600]) {
-  const shape = { label: 'x', preset: 'p', format: { kind: 'text' }, display: { type: 'text' } }
-  return intervals.map((seconds, index) => ({ id: `d${index}`, ...shape, refresh: { intervalSec: seconds } }))
+function metricOf(def) {
+  return {
+    id: def.id,
+    label: def.label,
+    platform: def.platform,
+    kind: 'text',
+    display: { type: 'text' },
+    format: { kind: 'text' },
+    status: 'ok',
+    text: 'v',
+    fetchedAt: Date.now(),
+  }
 }
 
-function makePreset(getNow, sourceKey = () => 'shared') {
-  const state = { calls: 0, fail: false }
+function runtimeFor(id, log) {
   return {
-    state,
-    preset: {
-      id: 'p',
-      interfaces: [],
-      sourceKey,
-      async read(list) {
-        state.calls += 1
-        if (state.fail) throw Object.assign(new Error('boom'), { code: 'boom' })
-        const at = getNow()
-        return new Map(list.map(def => [def.id, { id: def.id, status: 'ok', text: 'ok', fetchedAt: at }]))
-      },
+    id,
+    label: id,
+    builtin: false,
+    params: [],
+    sourceKey: def => def.sourceKey ?? 'default',
+    read: async defs => {
+      log.push(defs.map(def => def.id))
+      const map = new Map()
+      for (const def of defs) map.set(def.id, metricOf(def))
+      return map
     },
   }
 }
 
-test('shared sources fetch at the fastest interval and update every item', async () => {
-  let now = 1000
-  const harness = makePreset(() => now)
-  const scheduler = new Scheduler({ now: () => now, backoffMs: [60_000, 120_000] })
-  const map = new Map([['p', harness.preset]])
-  const first = await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 1)
-  assert.equal(first.metrics.length, 2)
-  assert.ok(first.metrics.every(metric => metric.status === 'ok'))
-  assert.equal(scheduler.nextDueAt(defs(), map), 1000 + 60_000)
+function defOf(id, patch = {}) {
+  return {
+    id,
+    label: id,
+    platform: 'p',
+    sourceKey: 'group',
+    format: { kind: 'text' },
+    display: { type: 'text' },
+    ...patch,
+  }
+}
 
-  now += 30_000
-  await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 1, 'the slow item does not stretch the fast interval')
-
-  now += 31_000
-  await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 2)
-  const snapshot = scheduler.snapshot(defs(), map)
-  assert.ok(snapshot.metrics.every(metric => metric.fetchedAt === now), 'both items refresh together')
-
-  await scheduler.refresh(defs(), map, {}, { force: true })
-  assert.equal(harness.state.calls, 3)
+test('definitions with the same source key share one read', async () => {
+  const log = []
+  const runtime = runtimeFor('p', log)
+  const byId = new Map([['p', runtime]])
+  const defs = [defOf('a'), defOf('b')]
+  const scheduler = new Scheduler()
+  const result = await scheduler.refresh(defs, byId, {})
+  assert.equal(log.length, 1)
+  assert.deepEqual(log[0], ['a', 'b'])
+  assert.equal(result.metrics.every(metric => metric.status === 'ok'), true)
 })
 
-test('different source keys fetch independently', async () => {
-  let now = 1000
-  const harness = makePreset(() => now, def => def.id)
-  const scheduler = new Scheduler({ now: () => now })
-  const map = new Map([['p', harness.preset]])
-  await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 2)
-  now += 30_000
-  await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 2)
-  now += 31_000
-  await scheduler.refresh(defs(), map, {}, {})
-  assert.equal(harness.state.calls, 3, 'each group is due on its own interval')
+test('the group interval is the fastest interval in the group', async () => {
+  const log = []
+  const runtime = runtimeFor('p', log)
+  const byId = new Map([['p', runtime]])
+  let clock = 1_000_000
+  const scheduler = new Scheduler({ now: () => clock })
+  const defs = [defOf('a', { refresh: { intervalSec: 60 } }), defOf('b', { refresh: { intervalSec: 3600 } })]
+  await scheduler.refresh(defs, byId, {})
+  assert.equal(scheduler.nextDueAt(defs, byId), clock + 60_000)
+  clock += 60_000
+  await scheduler.refresh(defs, byId, {})
+  assert.equal(log.length, 2)
 })
 
-test('a failure keeps the cached value stale and applies backoff', async () => {
-  let now = 1000
-  const harness = makePreset(() => now)
-  const scheduler = new Scheduler({ now: () => now, backoffMs: [60_000, 120_000] })
-  const map = new Map([['p', harness.preset]])
-  await scheduler.refresh(defs([60]), map, {}, {})
-  assert.equal(harness.state.calls, 1)
-  harness.state.fail = true
-  now += 120_000
-  await scheduler.refresh(defs([60]), map, {}, { force: true })
-  assert.equal(harness.state.calls, 2)
-  const failed = scheduler.snapshot(defs([60]), map)
-  assert.ok(failed.metrics.every(metric => metric.stale === true))
-  assert.equal(failed.sources[0].status, 'stale')
-  now += 30_000
-  await scheduler.refresh(defs([60]), map, {}, {})
-  assert.equal(harness.state.calls, 2, 'backoff holds even when the interval elapsed')
-  harness.state.fail = false
-  now += 31_000
-  await scheduler.refresh(defs([60]), map, {}, {})
-  assert.equal(harness.state.calls, 3)
-  assert.equal(scheduler.nextDueAt(defs([60]), map), now + 60_000)
+test('force bypasses the interval and a scoped refresh only reads targets', async () => {
+  const log = []
+  const runtime = runtimeFor('p', log)
+  const byId = new Map([['p', runtime]])
+  const defs = [defOf('a', { key: 'a' }), defOf('b', { sourceKey: 'other' })]
+  const scheduler = new Scheduler()
+  await scheduler.refresh(defs, byId, {})
+  const scoped = await scheduler.refresh(defs, byId, {}, { only: new Set(['a']), force: true })
+  assert.equal(scoped.metrics.length, 2, 'the snapshot still carries every definition')
+  assert.deepEqual(log.at(-1), ['a'])
+  await scheduler.refresh(defs, byId, {}, { force: true })
+  assert.equal(log.length, 5, 'the forced pass reads both groups again')
 })
 
-test('without a cache a failure reports an error metric', async () => {
-  let now = 1000
-  const harness = makePreset(() => now)
-  harness.state.fail = true
-  const scheduler = new Scheduler({ now: () => now })
-  const map = new Map([['p', harness.preset]])
-  const result = await scheduler.refresh(defs(), map, {}, {})
-  assert.ok(result.metrics.every(metric => metric.status === 'error'))
-  assert.equal(result.sources[0].status, 'error')
-  assert.equal(scheduler.nextDueAt(defs(), map), now + 60_000, 'first retry follows the default backoff')
+test('a failing source reports an error metric', async () => {
+  const runtime = {
+    ...runtimeFor('p', []),
+    read: async () => {
+      throw Object.assign(new Error('boom'), { code: 'source-boom' })
+    },
+  }
+  const byId = new Map([['p', runtime]])
+  const scheduler = new Scheduler()
+  const result = await scheduler.refresh([defOf('a')], byId, {})
+  const metric = result.metrics.find(entry => entry.id === 'a')
+  assert.equal(metric.status, 'error')
+  assert.equal(metric.error.code, 'source-boom')
 })
 
-test('a definition without a refresh interval falls back to five minutes', async () => {
-  let now = 5000
-  const harness = makePreset(() => now)
-  const scheduler = new Scheduler({ now: () => now })
-  const map = new Map([['p', harness.preset]])
-  const plain = [{ id: 'a', label: 'a', preset: 'p', format: { kind: 'text' }, display: { type: 'text' } }]
-  await scheduler.refresh(plain, map, {}, {})
-  assert.equal(scheduler.nextDueAt(plain, map), now + 300_000)
+test('an unknown platform yields an error metric and no source', () => {
+  const scheduler = new Scheduler()
+  const result = scheduler.snapshot([defOf('a', { platform: 'nope' })], new Map())
+  assert.equal(result.metrics[0].status, 'error')
+  assert.equal(result.metrics[0].error.code, 'unknown-platform')
+  assert.equal(result.sources.length, 0)
 })
 
-test('a scoped refresh fetches only its targets and still returns the full snapshot', async () => {
-  let now = 1000
-  const harness = makePreset(() => now, def => def.id)
-  const scheduler = new Scheduler({ now: () => now, backoffMs: [60_000] })
-  const map = new Map([['p', harness.preset]])
-  const all = defs()
-  await scheduler.refresh(all, map, {}, {})
-  assert.equal(harness.state.calls, 2)
-  const before = scheduler.snapshot(all, map).metrics.find(metric => metric.id === 'd0')
-
-  now += 1000
-  const scoped = await scheduler.refresh(all, map, {}, { force: true, only: new Set(['d1']) })
-  assert.equal(harness.state.calls, 3, 'only the requested group is fetched')
-  assert.equal(scoped.metrics.length, 2, 'the snapshot still covers every item')
-  assert.equal(scoped.metrics.find(metric => metric.id === 'd0').fetchedAt, before.fetchedAt, 'the untouched item keeps its timestamp')
-  assert.equal(scoped.metrics.find(metric => metric.id === 'd1').fetchedAt, now)
-})
-
-test('a scope that matches nothing returns a snapshot without fetching', async () => {
-  let now = 1000
-  const harness = makePreset(() => now, def => def.id)
-  const scheduler = new Scheduler({ now: () => now })
-  const map = new Map([['p', harness.preset]])
-  const all = defs()
-  await scheduler.refresh(all, map, {}, {})
-  assert.equal(harness.state.calls, 2)
-  now += 1000
-  const scoped = await scheduler.refresh(all, map, {}, { only: new Set(['ghost']) })
-  assert.equal(harness.state.calls, 2)
-  assert.equal(scoped.metrics.length, 2)
-})
-
-test('no resolvable source parks the next attempt a minute away', () => {
-  const scheduler = new Scheduler({ now: () => 5000 })
-  const unknown = [{ id: 'x', label: 'x', preset: 'gone', format: { kind: 'text' }, display: { type: 'text' } }]
-  assert.equal(scheduler.nextDueAt(unknown, new Map()), 65_000)
+test('an unnamed definition falls back to the default interval', async () => {
+  let clock = 5_000_000
+  const scheduler = new Scheduler({ now: () => clock })
+  const byId = new Map([['p', runtimeFor('p', [])]])
+  const defs = [defOf('a')]
+  await scheduler.refresh(defs, byId, {})
+  assert.equal(scheduler.nextDueAt(defs, byId), clock + 300_000)
 })

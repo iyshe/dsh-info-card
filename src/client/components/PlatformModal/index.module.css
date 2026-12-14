@@ -42,3 +42,7 @@
   .paramrow,.fieldrow{grid-template-columns:minmax(0,1fr) 24px}
   .paramrow>*:nth-child(2),.paramrow>*:nth-child(3),.fieldrow>*:nth-child(2),.fieldrow>*:nth-child(3),.fieldrow>*:nth-child(4){grid-column:1}
 }
+
+.paramvalue{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
+.paramvalue>*{min-width:0}
+

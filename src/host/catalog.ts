@@ -3,119 +3,76 @@
  *
  * These definitions are supplied by code and never persisted: a fresh install,
  * an emptied data directory and an upgraded install all see the same entries.
- * Because they never enter `metrics.json`, they cannot be edited or deleted, and
- * they do not count against the user's own definitions.
+ * They use the expression language, never requests.
  */
+import { localize } from './presets/index.ts'
 
-const RESERVED_ID = /^(sys|dsh)-/
-
+const RESERVED_ID = /^(sys|dsh|weather)-/
 const TEXT = { type: 'text', options: {} }
 
-/**
- * @param {string} id
- * @returns {boolean} whether an id belongs to the built-in namespace.
- */
+/** @param {string} id @returns {boolean} */
 export function isReservedId(id) {
   return typeof id === 'string' && RESERVED_ID.test(id)
 }
 
-/** @param {string} locale @returns {(en: string, zh: string) => string} */
+/** @param {string} [locale] */
 function picker(locale) {
-  const zh = String(locale ?? '').toLowerCase().startsWith('zh')
-  return (en, zhText) => zh ? zhText : en
+  return { t: (en, zh) => localize({ en, zh }, locale ?? 'en') }
 }
 
-/**
- * One catalog entry: the same shape as a stored definition plus `locked`.
- * Live entries carry no refresh interval because the client renders them.
- * @param {{id: string, label: string, preset: string, interface: string, fields?: Record<string, unknown>, live?: string, intervalSec?: number, format?: Record<string, any>, display?: Record<string, any>, extract?: Record<string, any>}} input
- */
-function define(input) {
-  const { id, label, preset, interface: interfaceId, fields = {}, live, intervalSec, format, display, extract } = input
-  return {
-    id,
-    label,
-    preset,
-    interface: interfaceId,
-    fields,
-    format: format ?? (live === undefined ? { kind: 'text' } : { kind: 'text', live }),
-    display: display ?? TEXT,
-    extract: extract ?? { value: '$' },
-    locked: true,
-    ...(intervalSec === undefined ? {} : { refresh: { intervalSec } }),
-  }
-}
-
-/**
- * The built-in definitions, labelled for one UI locale.
- * @param {string} [locale]
- */
+/** @param {string} [locale] */
 export function catalogDefs(locale = 'en') {
-  const l = picker(locale)
+  const { t } = picker(locale)
+  const def = input => ({
+    platform: input.platform,
+    value: { kind: 'expression', expression: input.expression },
+    format: input.format ?? { kind: 'text' },
+    display: input.display ?? TEXT,
+    ...(input.refresh === undefined ? {} : { refresh: { intervalSec: input.refresh } }),
+    locked: true,
+    id: input.id,
+    label: input.label,
+  })
+
   return [
-    define({ id: 'sys-clock', label: l('Time', '时间'), preset: 'system', interface: 'clock', fields: { mode: 'time' }, live: 'time' }),
-    define({ id: 'sys-date', label: l('Date', '日期'), preset: 'system', interface: 'clock', fields: { mode: 'date' }, live: 'date' }),
-    define({ id: 'sys-weekday', label: l('Weekday', '星期'), preset: 'system', interface: 'clock', fields: { mode: 'weekday' }, live: 'weekday' }),
-    define({ id: 'sys-ip', label: l('Public IP', '公网 IP'), preset: 'system', interface: 'public-ip', intervalSec: 300 }),
-    define({ id: 'sys-hostname', label: l('Hostname', '主机名'), preset: 'system', interface: 'host', fields: { field: 'hostname' }, intervalSec: 300 }),
-    define({ id: 'sys-local-ip', label: l('Local IP', '本地 IP'), preset: 'system', interface: 'host', fields: { field: 'localIp' }, intervalSec: 300 }),
-    define({ id: 'sys-os', label: l('System', '系统'), preset: 'system', interface: 'host', fields: { field: 'os' }, intervalSec: 300 }),
-    define({ id: 'sys-timezone', label: l('Timezone', '时区'), preset: 'system', interface: 'host', fields: { field: 'timezone' }, intervalSec: 300 }),
-    define({ id: 'sys-location', label: l('Location', '位置'), preset: 'system', interface: 'location', intervalSec: 3600 }),
-    define({ id: 'dsh-version', label: l('DSH version', 'DSH 版本'), preset: 'dsh', interface: 'info', fields: { field: 'version' }, intervalSec: 600 }),
-    define({ id: 'dsh-profile', label: l('Runtime profile', '运行 profile'), preset: 'dsh', interface: 'info', fields: { field: 'profile' }, intervalSec: 600 }),
-    define({ id: 'dsh-home', label: l('Install directory', '安装目录'), preset: 'dsh', interface: 'info', fields: { field: 'home' }, intervalSec: 600 }),
-    define({ id: 'dsh-uptime', label: l('Uptime', '运行时长'), preset: 'dsh', interface: 'info', fields: { field: 'uptime' }, intervalSec: 60 }),
-    define({ id: 'dsh-memory', label: l('Memory', '内存占用'), preset: 'dsh', interface: 'info', fields: { field: 'memory' }, intervalSec: 60 }),
-    define({ id: 'dsh-node', label: l('Node version', 'Node 版本'), preset: 'dsh', interface: 'info', fields: { field: 'node' }, intervalSec: 600 }),
-    define({ id: 'dsh-electron', label: l('Electron version', 'Electron 版本'), preset: 'dsh', interface: 'info', fields: { field: 'electron' }, intervalSec: 600 }),
-    define({
-      id: 'dsh-ds-today-cost',
-      label: l('Spend today', '今日消费'),
-      preset: 'dsh',
-      interface: 'usage',
-      fields: { scope: 'account', window: 'today', metric: 'cost' },
-      format: { kind: 'currency' },
-      intervalSec: 300,
-    }),
-    define({
-      id: 'dsh-ds-today-tokens',
-      label: l('Tokens today', '今日 Tokens'),
-      preset: 'dsh',
-      interface: 'usage',
-      fields: { scope: 'account', window: 'today', metric: 'tokens' },
-      format: { kind: 'tokens' },
-      intervalSec: 300,
-    }),
-    define({
-      id: 'dsh-ds-harness-today-cost',
-      label: l('Harness spend today', 'Harness Key 今日消费'),
-      preset: 'dsh',
-      interface: 'usage',
-      fields: { scope: 'dsh', window: 'today', metric: 'cost' },
-      format: { kind: 'currency' },
-      intervalSec: 300,
-    }),
-    define({
-      id: 'dsh-ds-harness-today-tokens',
-      label: l('Harness tokens today', 'Harness Key 今日 Tokens'),
-      preset: 'dsh',
-      interface: 'usage',
-      fields: { scope: 'dsh', window: 'today', metric: 'tokens' },
-      format: { kind: 'tokens' },
-      intervalSec: 300,
-    }),
+    def({ id: 'sys-clock', label: t('Time', '时间'), platform: 'system', expression: '$now()', format: { kind: 'text', live: 'time' } }),
+    def({ id: 'sys-date', label: t('Date', '日期'), platform: 'system', expression: '$now()', format: { kind: 'text', live: 'date' } }),
+    def({ id: 'sys-weekday', label: t('Weekday', '星期'), platform: 'system', expression: '$now()', format: { kind: 'text', live: 'weekday' } }),
+    def({ id: 'sys-ip', label: t('Public IP', '公网 IP'), platform: 'system', expression: '$system.ip', refresh: 300 }),
+    def({ id: 'sys-hostname', label: t('Hostname', '主机名'), platform: 'system', expression: '$system.hostname', refresh: 300 }),
+    def({ id: 'sys-local-ip', label: t('Local IP', '本地 IP'), platform: 'system', expression: '$system.localIp', refresh: 300 }),
+    def({ id: 'sys-os', label: t('System', '系统'), platform: 'system', expression: '$system.os', refresh: 300 }),
+    def({ id: 'sys-timezone', label: t('Timezone', '时区'), platform: 'system', expression: '$system.timezone', refresh: 300 }),
+    def({ id: 'sys-location', label: t('Location', '位置'), platform: 'system', expression: '$system.location', refresh: 3600 }),
+
+    def({ id: 'dsh-version', label: t('DSH version', 'DSH 版本'), platform: 'dsh', expression: '$hostInfo(field: "version")', refresh: 600 }),
+    def({ id: 'dsh-profile', label: t('Runtime profile', '运行 profile'), platform: 'dsh', expression: '$hostInfo(field: "profile")', refresh: 600 }),
+    def({ id: 'dsh-home', label: t('Install directory', '安装目录'), platform: 'dsh', expression: '$hostInfo(field: "home")', refresh: 600 }),
+    def({ id: 'dsh-uptime', label: t('Uptime', '运行时长'), platform: 'dsh', expression: '$hostInfo(field: "uptime")', refresh: 60 }),
+    def({ id: 'dsh-memory', label: t('Memory', '内存占用'), platform: 'dsh', expression: '$hostInfo(field: "memory")', refresh: 60 }),
+    def({ id: 'dsh-node', label: t('Node version', 'Node 版本'), platform: 'dsh', expression: '$hostInfo(field: "node")', refresh: 600 }),
+    def({ id: 'dsh-electron', label: t('Electron version', 'Electron 版本'), platform: 'dsh', expression: '$hostInfo(field: "electron")', refresh: 600 }),
+    def({ id: 'dsh-ds-today-cost', label: t('Spend today', '今日消费'), platform: 'dsh', expression: '$dshUsage(scope: "account", window: "today", metric: "cost")', format: { kind: 'currency' }, refresh: 300 }),
+    def({ id: 'dsh-ds-today-tokens', label: t('Tokens today', '今日 Tokens'), platform: 'dsh', expression: '$dshUsage(scope: "account", window: "today", metric: "tokens")', format: { kind: 'tokens' }, refresh: 300 }),
+    def({ id: 'dsh-ds-harness-today-cost', label: t('Harness spend today', 'Harness Key 今日消费'), platform: 'dsh', expression: '$dshUsage(scope: "dsh", window: "today", metric: "cost")', format: { kind: 'currency' }, refresh: 300 }),
+    def({ id: 'dsh-ds-harness-today-tokens', label: t('Harness tokens today', 'Harness Key 今日 Tokens'), platform: 'dsh', expression: '$dshUsage(scope: "dsh", window: "today", metric: "tokens")', format: { kind: 'tokens' }, refresh: 300 }),
+
+    def({ id: 'weather-current-temp', label: t('Current temperature', '当前温度'), platform: 'weather', expression: '$weather(city: "auto", metric: "current-temp")', refresh: 300 }),
+    def({ id: 'weather-feels-like', label: t('Feels like', '体感温度'), platform: 'weather', expression: '$weather(city: "auto", metric: "feels-like")', refresh: 300 }),
+    def({ id: 'weather-humidity', label: t('Humidity', '湿度'), platform: 'weather', expression: '$weather(city: "auto", metric: "humidity")', refresh: 300 }),
+    def({ id: 'weather-wind', label: t('Wind', '风'), platform: 'weather', expression: '$weather(city: "auto", metric: "wind")', refresh: 300 }),
+    def({ id: 'weather-condition', label: t('Condition', '天气状况'), platform: 'weather', expression: '$weather(city: "auto", metric: "condition")', refresh: 300 }),
+    def({ id: 'weather-today-range', label: t('Today high & low', '今日高低温'), platform: 'weather', expression: '$weather(city: "auto", metric: "today-range")', refresh: 300 }),
+    def({ id: 'weather-tomorrow-range', label: t('Tomorrow high & low', '明日高低温'), platform: 'weather', expression: '$weather(city: "auto", metric: "tomorrow-range")', refresh: 300 }),
   ]
 }
 
-/** @returns {Set<string>} every built-in id. */
+/** @returns {Set<string>} */
 export function catalogIds() {
   return new Set(catalogDefs('en').map(def => def.id))
 }
 
 /**
- * User definitions plus the built-in catalog, in display order: the built-in
- * group first, then the user's own items.
  * @param {{defs: Array<Record<string, any>>}} store
  * @param {string} locale
  */
@@ -124,12 +81,8 @@ export function mergedDefs(store, locale) {
 }
 
 /**
- * Remove stored definitions whose id collides with a built-in entry.
- *
- * Runs once at startup and is idempotent: with no collision it does not write.
- * Cards keep referencing the same ids, which now resolve to the built-in entry.
  * @param {import('./stores/metrics-store.ts').MetricsStore} store
- * @returns {string[]} removed ids.
+ * @returns {string[]}
  */
 export function pruneBuiltinCollisions(store) {
   const ids = catalogIds()

@@ -123,7 +123,7 @@ export function finalizeMetric(def, fields, fetchedAt) {
   const base = {
     id: def.id,
     label: def.label,
-    preset: def.preset,
+    platform: def.platform,
     kind,
     display,
     format: def.format ?? {},

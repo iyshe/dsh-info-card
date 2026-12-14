@@ -52,8 +52,8 @@ const { CardView, CardMenu, CardRefreshButton } = await import('../src/client/co
 const { CardModal, IconButton } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
 const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
+const { ExpressionInput } = await import('../src/client/components/ExpressionInput/index.tsx')
 const { MetadataSelect } = await import('../src/client/components/MetadataSelect/index.tsx')
-const { ReferenceInput } = await import('../src/client/components/ReferenceInput/index.tsx')
 const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
@@ -102,7 +102,7 @@ function collect(tree, predicate) {
 }
 
 /** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
-const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup, MetadataSelect, ReferenceInput])
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup, MetadataSelect])
 function expandLayout(node, depth = 0) {
   if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
   if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
@@ -135,15 +135,18 @@ const card = {
   anchor: { kind: 'floating', zone: 'top-right' },
 }
 const definitions = {
-  defs: [{ id: 'm1', label: 'Metric', preset: 'deepseek', interface: 'account-balance', format: { kind: 'currency' }, display: { type: 'text' }, extract: { value: '$' } }],
-  presets: [{
-    id: 'deepseek', label: { en: 'DeepSeek', zh: 'DeepSeek' }, status: 'ready',
-    interfaces: [{ id: 'account-balance', label: { en: 'Balance', zh: '余额' }, capability: 'balance', status: 'ready', fields: [] }],
+  defs: [{
+    id: 'm1', label: 'Metric', platform: 'dsh',
+    value: { kind: 'expression', expression: '$dshBalance(includeBonus: true)' },
+    format: { kind: 'currency' }, display: { type: 'text' },
   }],
-  platforms: [{
-    id: 'deepseek', label: { en: 'DeepSeek', zh: 'DeepSeek' }, status: 'signed-in', builtin: true,
-    interfaces: [{ id: 'account-balance', label: { en: 'Balance', zh: '余额' }, capability: 'balance', status: 'ready', fields: [{ id: 'includeBonus', label: { en: 'Bonus', zh: '赠送' }, type: 'boolean' }] }],
+  platforms: [{ id: 'dsh', label: 'DeepSeek Harness', status: 'ready', builtin: true, params: [] }],
+  functions: [{
+    id: 'dshBalance', kind: 'host', label: 'Account balance', volatile: false,
+    inputs: [{ name: 'includeBonus', label: 'Bonus', type: 'boolean', default: true }],
+    output: { type: 'record', fields: [{ name: 'value', type: 'number' }] },
   }],
+  signers: [{ id: 'volc-v4', label: 'Volcengine V4', roles: ['ak', 'sk'] }],
   settings: { timeoutMs: 8000, allowHttp: false },
   secretRefs: [],
   dataDir: { path: '/tmp/info-card', source: 'test' },
@@ -290,13 +293,14 @@ test('the page head offers a forced refresh', () => {
   assert.deepEqual(calls, [true], 'the action asks for a forced refresh')
 })
 
-test('the metadata editor owns the refresh interval and renders interface fields', () => {
+test('the metadata editor owns the refresh interval and renders the expression input', () => {
   const normal = MetaModal({
     ctx, store, t, active: 'en', definitions, def: definitions.defs[0], onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const normalText = texts(expandLayout(normal)).join(' ')
   assert.match(normalText, /Refresh interval \(s\)/)
-  assert.match(normalText, /Bonus/, 'declared interface fields render')
+  const normalValues = collect(expandLayout(normal), element => typeof element.props?.value === 'string').map(element => element.props.value)
+  assert.ok(normalValues.some(value => value.includes('$dshBalance(includeBonus: true)')), 'the expression value is editable')
   const live = MetaModal({
     ctx, store, t, active: 'en', definitions,
     def: { ...definitions.defs[0], format: { kind: 'text', live: 'time' } },
@@ -305,13 +309,13 @@ test('the metadata editor owns the refresh interval and renders interface fields
   assert.doesNotMatch(texts(expandLayout(live)).join(' '), /Refresh interval/)
   const missing = MetaModal({
     ctx, store, t, active: 'en', definitions,
-    def: { ...definitions.defs[0], preset: 'gone' },
+    def: { ...definitions.defs[0], platform: 'gone' },
     onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   assert.match(texts(expandLayout(missing)).join(' '), /Platform is missing/)
 })
 
-test('the platform editor shows connection, authentication and parameters', () => {
+test('the platform editor shows a namespace name and its parameters', () => {
   const created = PlatformModal({
     ctx, store, t, active: 'en', definitions, platform: null, readOnly: false, onClose: noop, onSaved: noop, onError: noop,
   })
@@ -319,10 +323,11 @@ test('the platform editor shows connection, authentication and parameters', () =
   assert.match(createdModal.props.title, /New platform/)
   assert.equal(createdModal.props.className, DIALOG_CLASS, 'the modal root carries the bounded dialog class')
   const createdText = texts(expandLayout(created)).join(' ')
-  assert.match(createdText, /Base URL/)
-  assert.match(createdText, /Authentication/)
   assert.match(createdText, /Platform parameters/)
-  assert.doesNotMatch(createdText, /Add interface/, 'interfaces moved to their own dialog')
+  assert.match(createdText, /Add parameter/)
+  assert.doesNotMatch(createdText, /Base URL/)
+  assert.doesNotMatch(createdText, /Authentication/)
+  assert.doesNotMatch(createdText, /Platform type/)
 
   const builtin = PlatformModal({
     ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: true, onClose: noop, onSaved: noop, onError: noop,
@@ -330,10 +335,10 @@ test('the platform editor shows connection, authentication and parameters', () =
   const builtinText = texts(expandLayout(builtin)).join(' ')
   assert.match(builtinText, /Built-in platforms are read-only/)
   assert.match(builtinText, /Metric/, 'the detail lists the metadata that reference this platform')
-  assert.match(builtinText, /Balance/, 'each item shows its interface label')
+  assert.match(builtinText, /DeepSeek Harness · Expression/, 'each item shows its source label')
 })
 
-test('the metadata detail lists items without exposing an interface manager', () => {
+test('the platform detail lists items without exposing an interface manager', () => {
   const builtin = PlatformModal({
     ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: true, onClose: noop, onSaved: noop, onError: noop,
   })
@@ -369,13 +374,13 @@ test('the segmented tabs expose roles, counts and arrow-key order', () => {
   assert.equal(nextTabKey([], 'metrics', 1), 'metrics')
 })
 
-test('metadata rows carry status, interface and a keyboard-activatable row button', () => {
+test('metadata rows carry status, source and a keyboard-activatable row button', () => {
   const page = MetricsPage({ ctx, store, definitions, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop })
   const rows = collect(page, element => element.type === 'li')
   assert.equal(rows.length, 1)
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /Metric/, 'row title')
-  assert.match(rowText, /DeepSeek · Balance/, 'platform and interface labels, not raw ids')
+  assert.match(rowText, /DeepSeek Harness · Expression/, 'platform and value kind labels, not raw ids')
   assert.match(rowText, /OK/, 'status in words')
   assert.match(rowText, /1 cards/, 'cards referencing the item')
   const rowButton = collect(rows[0], element => element.props?.role === 'button')[0]
@@ -388,17 +393,6 @@ test('metadata rows carry status, interface and a keyboard-activatable row butto
   const menu = collect(rows[0], element => element.type === RowMenu)[0]
   assert.deepEqual(menu.props.items.map(item => item.key), ['edit', 'remove'])
   assert.equal(typeof menu.props.items[1].confirm.onOk, 'function', 'remove keeps its confirmation')
-})
-
-test('metadata rows show the reference count and the delete confirmation names it', () => {
-  const withRefs = { ...definitions, references: { m1: 2 } }
-  const page = MetricsPage({
-    ctx, store, definitions: withRefs, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop,
-  })
-  assert.match(texts(page).join(' '), /2 refs/)
-  const menu = collect(page, element => Array.isArray(element.props?.items))[0]
-  const remove = menu.props.items.find(item => item.key === 'remove')
-  assert.match(remove.confirm.content, /Referenced by: 2/)
 })
 
 test('row menus start closed with menu semantics', () => {
@@ -443,7 +437,7 @@ test('the platforms page lists built-ins read-only and offers the create action'
   assert.match(rowText, /DeepSeek/)
   assert.match(rowText, /Built-in/)
   assert.match(rowText, /1 metadata items/, 'the row shows how many metadata items use the platform')
-  assert.match(rowText, /Signed in/)
+  assert.match(rowText, /Ready/)
   assert.equal(collect(rows[0], element => element.type === RowMenu).length, 0, 'built-in rows have no actions')
 
   const empty = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
@@ -772,94 +766,33 @@ test('the card editor groups metadata by origin', () => {
   assert.equal(picker.props.notFoundContent, 'No matching metadata')
 })
 
-test('the metadata editor hides the extraction controls for a shaped interface', () => {
-  const shapedPlatform = {
-    id: 'wttr', label: { en: 'wttr.in', zh: 'wttr.in' }, status: 'ready', builtin: true,
-    interfaces: [{
-      id: 'current-temp', label: { en: 'Current temperature', zh: '当前温度' }, capability: 'weather',
-      status: 'ready', shaped: true, fields: [{ id: 'city', label: { en: 'City', zh: '城市' }, type: 'text' }],
-    }],
-  }
-  const shapedDefinitions = {
-    ...definitions,
-    defs: [{
-      id: 'm1', label: 'Weather', preset: 'wttr', interface: 'current-temp', fields: { city: 'Shanghai' },
-      format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
-    }],
-    platforms: [shapedPlatform],
-    presets: [shapedPlatform],
-  }
+test('an expression item hides extraction paths while a request item shows them', () => {
+  const weatherPlatform = { id: 'weather', label: 'Weather', status: 'ready', builtin: true, params: [] }
+  const weatherFunctions = [...definitions.functions, { id: 'weather', kind: 'host', label: 'Weather', volatile: false, inputs: [
+    { name: 'city', label: 'City', type: 'text', required: true },
+    { name: 'metric', label: 'Metric', type: 'text', options: ['current-temp', 'humidity'], default: 'current-temp' },
+  ], output: 'text' }]
+  const weatherDef = { id: 'w1', label: 'Weather', platform: 'weather', value: { kind: 'expression', expression: '$weather(city: "Shanghai", metric: "current-temp")' }, format: { kind: 'text' }, display: { type: 'text' } }
   const shapedTree = MetaModal({
-    ctx, store, t, active: 'en', definitions: shapedDefinitions, def: shapedDefinitions.defs[0],
-    onClose: noop, onSaved: noop, onError: noop, error: null,
+    ctx, store, t, active: 'en',
+    definitions: { ...definitions, defs: [weatherDef], platforms: [weatherPlatform], functions: weatherFunctions },
+    def: weatherDef, onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const shapedText = texts(expandLayout(shapedTree)).join(' ')
-  assert.match(shapedText, /City/, 'the interface field still renders')
+  const shapedValues = collect(expandLayout(shapedTree), element => typeof element.props?.value === 'string').map(element => element.props.value)
+  assert.ok(shapedValues.some(value => value.includes('$weather(city: "Shanghai"')), 'the expression value is editable')
   assert.doesNotMatch(shapedText, /Value path/)
   assert.doesNotMatch(shapedText, /Derivation/)
 
+  const requestDef = { id: 'r1', label: 'Request', platform: 'openrouter', value: { kind: 'request', method: 'GET', url: 'https://api.test/v1' }, extract: { value: '$.data' }, format: { kind: 'text' }, display: { type: 'text' } }
   const plainTree = MetaModal({
-    ctx, store, t, active: 'en', definitions, def: definitions.defs[0],
-    onClose: noop, onSaved: noop, onError: noop, error: null,
+    ctx, store, t, active: 'en',
+    definitions: { ...definitions, defs: [requestDef], platforms: [...definitions.platforms, { id: 'openrouter', label: 'OpenRouter', builtin: false, params: [] }] },
+    def: requestDef, onClose: noop, onSaved: noop, onError: noop, error: null,
   })
-  assert.match(texts(expandLayout(plainTree)).join(' '), /Value path/)
-})
-
-test('the metadata editor configures and reports a field reference', () => {
-  const wttrPlatform = {
-    id: 'wttr', label: { en: 'wttr.in', zh: 'wttr.in' }, status: 'ready', builtin: true,
-    interfaces: [{
-      id: 'current-temp', label: { en: 'Current temperature', zh: '当前温度' }, capability: 'weather',
-      status: 'ready', shaped: true, fields: [{ id: 'city', label: { en: 'City', zh: '城市' }, type: 'text' }],
-    }],
-  }
-  const systemPlatform = {
-    id: 'system', label: { en: 'System', zh: '系统' }, status: 'ready', builtin: true,
-    interfaces: [{ id: 'location', label: { en: 'Location', zh: '位置' }, capability: 'local', status: 'ready', shaped: true, fields: [] }],
-  }
-  const locationDef = {
-    id: 'sys-location', label: 'Location', locked: true, preset: 'system', interface: 'location',
-    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
-  }
-  const weatherDef = {
-    id: 'weather', label: 'Weather', preset: 'wttr', interface: 'current-temp', fields: { city: { ref: 'sys-location' } },
-    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
-  }
-  const refDefinitions = {
-    ...definitions,
-    defs: [locationDef, weatherDef],
-    platforms: [systemPlatform, wttrPlatform],
-    presets: [systemPlatform, wttrPlatform],
-  }
-  const refState = {
-    ...state,
-    snapshot: {
-      ...snapshot,
-      metrics: [
-        metric,
-        { id: 'sys-location', label: 'Location', status: 'ok', kind: 'text', text: 'Shanghai', fetchedAt: now },
-      ],
-    },
-  }
-  const tree = MetaModal({
-    ctx, store, t, active: 'en', definitions: refDefinitions, state: refState, def: weatherDef,
-    onClose: noop, onSaved: noop, onError: noop, error: null,
-  })
-  const expanded = expandLayout(tree)
-  const text = texts(expanded).join(' ')
-  assert.match(text, /Current value: Shanghai/)
-  assert.doesNotMatch(text, /Reference another metadata item/)
-  const combo = collect(expanded, element => element.props?.allowClear === true && typeof element.props?.onSelect === 'function')[0]
-  assert.ok(combo, 'the reference field is a combobox')
-  assert.equal(combo.props.value, 'Location', 'the selected reference shows the donor label')
-  assert.match(combo.props.placeholder, /pick metadata/)
-
-  const broken = MetaModal({
-    ctx, store, t, active: 'en', definitions: refDefinitions, state: refState,
-    def: { ...weatherDef, fields: { city: { ref: 'gone' } } },
-    onClose: noop, onSaved: noop, onError: noop, error: null,
-  })
-  assert.match(texts(expandLayout(broken)).join(' '), /Reference is missing/)
+  const plainText = texts(expandLayout(plainTree)).join(' ')
+  assert.match(plainText, /Value path/)
+  assert.match(plainText, /Signing scheme/)
 })
 
 test('data kind and display options use localized labels', () => {
@@ -876,35 +809,6 @@ test('data kind and display options use localized labels', () => {
   assert.equal(display.props.options.find(option => option.value === 'badge').label, '徽章')
 })
 
-test('a select field shows localized option labels, not raw field ids', () => {
-  const platform = {
-    id: 'dsh', label: { en: 'DeepSeek Harness', zh: 'DeepSeek Harness' }, status: 'ready', builtin: true,
-    interfaces: [{
-      id: 'info', label: { en: 'Runtime', zh: '运行时' }, capability: 'local', status: 'ready', shaped: true,
-      fields: [{
-        id: 'field', label: { en: 'Field', zh: '字段' }, type: 'select',
-        options: ['version', 'uptime'],
-        optionLabels: {
-          version: { en: 'Version', zh: '版本' },
-          uptime: { en: 'Uptime', zh: '运行时长' },
-        },
-      }],
-    }],
-  }
-  const def = {
-    id: 'd1', label: 'DSH', preset: 'dsh', interface: 'info', fields: { field: 'version' },
-    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
-  }
-  const tree = MetaModal({
-    ctx, store, t: makeT('zh'), active: 'zh',
-    definitions: { ...definitions, defs: [def], platforms: [platform], presets: [platform] },
-    def, onClose: noop, onSaved: noop, onError: noop, error: null,
-  })
-  const selects = collect(expandLayout(tree), element => Array.isArray(element.props?.options) && element.props.options.some(option => option.value === 'version'))
-  assert.equal(selects.length, 1)
-  assert.deepEqual(selects[0].props.options.map(option => option.label), ['版本', '运行时长'])
-})
-
 test('the platforms page makes the create action and the read-only rule visible', () => {
   const page = PlatformsPage({ ctx, store, definitions, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
   const create = collect(page, element => element.type === 'button' && texts(element).join('') === '+ New platform')
@@ -912,118 +816,66 @@ test('the platforms page makes the create action and the read-only rule visible'
   assert.match(texts(page).join(' '), /read-only/i)
 })
 
-const arkType = {
-  id: 'volcengine-ark',
-  adapter: 'volcengine-ark',
-  label: { en: 'Volcengine Ark', zh: '火山方舟' },
-  connection: {
-    baseUrl: 'https://open.volcengineapi.com',
-    auth: { type: 'secret', secretRefPattern: 'IC_{id}' },
-    fields: [
-      { id: 'region', label: { en: 'Region', zh: '区域' }, type: 'select', target: 'param', options: ['cn-beijing'], default: 'cn-beijing' },
-      { id: 'accessKeyId', label: { en: 'AccessKey ID', zh: 'AccessKey ID' }, type: 'text', target: 'param' },
-      { id: 'secretAccessKey', label: { en: 'SecretAccessKey', zh: 'SecretAccessKey' }, type: 'secret', target: 'secret' },
-    ],
-    fixed: [
-      { label: { en: 'Signing', zh: '签名' }, value: 'Volcengine V4' },
-      { label: { en: 'Action', zh: '操作' }, value: 'GetCodingPlanUsage' },
-      { label: { en: 'Version', zh: '版本' }, value: '2024-01-01' },
-    ],
-  },
-  interfaces: [],
-}
-
 const arkPlatform = {
   id: 'ark',
-  label: { en: 'Ark', zh: 'Ark' },
+  label: '火山方舟',
   status: 'missing-credentials',
   builtin: false,
-  kind: 'adapter',
-  adapter: 'volcengine-ark',
-  baseUrl: 'https://open.volcengineapi.com',
-  auth: { type: 'secret', secretRef: 'IC_ark' },
   params: [
     { key: 'region', label: 'Region', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
-    { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: 'AKLTexample' },
+    { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: '' },
+    { key: 'secretAccessKey', label: 'SecretAccessKey', type: 'secret', ref: 'IC_ARK' },
   ],
-  interfaces: [{
-    id: 'coding-plan',
-    label: { en: 'Coding Plan usage', zh: 'Coding Plan 用量' },
-    capability: 'quota',
-    status: 'ready',
-    shaped: true,
-    defaults: { format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } } },
-    fields: [
-      { id: 'window', label: { en: 'Window', zh: '窗口' }, type: 'select', options: ['session', 'weekly', 'monthly'], optionLabels: { session: { en: '5 hours', zh: '5 小时' }, weekly: { en: 'This week', zh: '本周' }, monthly: { en: 'This month', zh: '本月' } } },
-      { id: 'measure', label: { en: 'Measure', zh: '度量' }, type: 'select', options: ['used', 'remaining'], optionLabels: { used: { en: 'Used', zh: '已用' }, remaining: { en: 'Remaining', zh: '剩余' } } },
-    ],
-  }],
 }
 
-const arkDefinitions = {
-  ...definitions,
-  defs: [],
-  platforms: [arkPlatform],
-  presets: [arkPlatform],
-  platformTypes: [arkType],
-}
+const arkDefinitions = { ...definitions, defs: [], platforms: [arkPlatform] }
+const arkFunctions = [...definitions.functions, {
+  id: 'arkUsage', kind: 'host', label: 'Coding Plan usage', volatile: false,
+  inputs: [
+    { name: 'window', label: 'Window', type: 'select', options: ['session', 'weekly', 'monthly'], default: 'session' },
+    { name: 'measure', label: 'Measure', type: 'select', options: ['used', 'remaining'], default: 'used' },
+  ],
+  output: { type: 'record', fields: [{ name: 'value', type: 'number' }, { name: 'limit', type: 'number' }, { name: 'resetsAt', type: 'time' }] },
+}]
 
-test('the platform editor renders the Ark connection fields and hides the HTTP sections', () => {
+test('the platform editor edits parameters, never a connection', () => {
   const tree = PlatformModal({
     ctx, store, t, active: 'en', definitions: arkDefinitions, platform: arkPlatform,
     readOnly: false, onClose: noop, onSaved: noop, onError: noop,
   })
   const text = texts(expandLayout(tree)).join(' ')
-  assert.match(text, /Volcengine Ark/)
-  assert.match(text, /Region/)
-  assert.match(text, /AccessKey ID/)
-  assert.match(text, /SecretAccessKey/)
-  assert.match(text, /Volcengine V4/)
-  assert.match(text, /GetCodingPlanUsage/)
+  assert.match(text, /Platform parameters/)
+  assert.match(text, /Add parameter/)
+  const values = collect(expandLayout(tree), element => typeof element.props?.value === 'string').map(element => element.props.value)
+  assert.ok(values.includes('region'), 'the Region key is editable')
+  assert.ok(values.includes('Region'), 'the Region label is editable')
+  assert.ok(values.includes('SecretAccessKey'), 'the secret parameter label is editable')
+  assert.doesNotMatch(text, /Base URL/)
   assert.doesNotMatch(text, /Authentication/)
-  assert.doesNotMatch(text, /Platform parameters/)
-  assert.doesNotMatch(text, /Add parameter/)
+  assert.doesNotMatch(text, /Platform type/)
 })
 
-test('the adapter platform detail reports the credential status and fixed values', () => {
-  const tree = PlatformModal({
-    ctx, store, t, active: 'en', definitions: arkDefinitions, platform: arkPlatform,
-    readOnly: true, onClose: noop, onSaved: noop, onError: noop,
-  })
-  const text = texts(expandLayout(tree)).join(' ')
-  assert.match(text, /Volcengine Ark/)
-  assert.match(text, /Credentials not configured/)
-  assert.match(text, /Volcengine V4/)
-})
-
-test('the metadata editor drives an adapter readout from its declared fields', () => {
-  const platform = { ...arkPlatform, interfaces: arkPlatform.interfaces }
+test('the metadata editor renders an expression-valued Ark item', () => {
   const def = {
-    id: 'ark-session', label: '5 hours', preset: 'ark', interface: 'coding-plan',
-    fields: { window: 'session', measure: 'used' },
+    id: 'ark-session', label: '5 hours', platform: 'ark',
+    value: { kind: 'expression', expression: '$arkUsage(window: "session", measure: "used")' },
     format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } },
-    extract: { value: '$' },
   }
   const tree = MetaModal({
     ctx, store, t, active: 'en',
-    definitions: { ...definitions, defs: [def], platforms: [platform], presets: [platform] },
+    definitions: { ...definitions, defs: [def], platforms: [arkPlatform], functions: arkFunctions },
     def, onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const expanded = expandLayout(tree)
   const text = texts(expanded).join(' ')
-  assert.match(text, /Window/)
-  assert.match(text, /Measure/)
+  const values = collect(expanded, element => typeof element.props?.value === 'string').map(element => element.props.value)
+  assert.ok(values.some(value => value.includes('$arkUsage(window: "session"')), 'the expression value is editable')
   assert.match(text, /Show countdown/)
-  assert.doesNotMatch(text, /Limit path/)
+  assert.doesNotMatch(text, /Value path/)
   assert.doesNotMatch(text, /Method/)
   assert.doesNotMatch(text, /Path/)
   assert.doesNotMatch(text, /Query \(JSON\)/)
   assert.doesNotMatch(text, /Body \(JSON\)/)
-  const selects = collect(expanded, element => Array.isArray(element.props?.options))
-  const windowSelect = selects.find(element => element.props.options.some(option => option.value === 'session'))
-  assert.deepEqual(windowSelect.props.options.map(option => option.label), ['5 hours', 'This week', 'This month'])
-  const measureSelect = selects.find(element => element.props.options.some(option => option.value === 'used'))
-  assert.deepEqual(measureSelect.props.options.map(option => option.label), ['Used', 'Remaining'])
 })
 
 test('a new metadata item does not claim its platform is missing before one is picked', () => {
@@ -1033,6 +885,26 @@ test('a new metadata item does not claim its platform is missing before one is p
   })
   const text = texts(expandLayout(tree)).join(' ')
   assert.doesNotMatch(text, /Platform is missing/)
+})
+
+test('the expression editor renders its input and output type badge', () => {
+  const functions = [{
+    id: 'sum', kind: 'pure', label: 'Sum', volatile: false,
+    inputs: [
+      { name: 'a', label: 'A', type: 'number', required: true },
+      { name: 'b', label: 'B', type: 'number', required: true },
+      { name: 'rest', label: 'More', type: 'number', rest: true },
+    ],
+    output: 'number',
+  }, {
+    id: 'randomInt', kind: 'pure', label: 'Random integer', volatile: true,
+    inputs: [{ name: 'min', label: 'Min', type: 'number', required: true }, { name: 'max', label: 'Max', type: 'number', required: true }],
+    output: 'number',
+  }]
+  const tree = ExpressionInput({ value: '$sum($randomInt(1, 10), $randomInt(1, 10))', onChange: noop, functions, platforms: [], t })
+  const textarea = collect(tree, element => element.type === 'textarea')[0]
+  assert.equal(textarea.props.value, '$sum($randomInt(1, 10), $randomInt(1, 10))')
+  assert.match(texts(tree).join(' '), /→ number/)
 })
 
 test('an unconfigured metric explains its reason and keeps the usage entry', () => {

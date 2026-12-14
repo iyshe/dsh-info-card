@@ -1,34 +1,44 @@
-/** Platform editor dialog: platform type, connection, authentication and shared parameters. */
+/** Platform editor dialog: a namespace name and its parameter definitions. */
 import * as React from 'react';
 import { useState } from 'react';
-import { Alert, Button, Input, Modal, Select, Space } from '../../ui/arco.tsx';
+import { Alert, Button, Checkbox, Input, Modal, Select, Space } from '../../ui/arco.tsx';
 import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { CredentialField } from '../CredentialField/index.tsx';
-import { platformStatusLabel } from '../../app/i18n.ts';
+import { ExpressionInput } from '../ExpressionInput/index.tsx';
 import {
   buildPlatform,
+  defaultParam,
   localized,
+  metadataSourceOf,
   newPlatformDraft,
+  paramDraftOf,
   platformDraftOf,
-  platformTypeOptions,
-  secretRefFor,
-  secretRefForPattern,
+  secretRefForParam,
 } from '../../app/platform.ts';
 import css from './index.module.css';
 
 const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 
-function RemoveButton({
-  label,
-  onClick
-}) {
+function RemoveButton({ label, onClick }) {
   return <button type="button" className={css.removebtn} aria-label={label} title={label} onClick={onClick}>{CLOSE}</button>;
 }
 
-/** Read-only list of the values a platform type fixes for every instance. */
-function fixedValues(connection, active) {
-  return <div className={css.fixed}>{(connection?.fixed ?? []).map(entry => <div key={entry.value} className={css.fixedrow}><span className={css.meta}>{localized(entry.label, active)}</span><span className={css.mono}>{entry.value}</span></div>)}</div>;
+const TYPE_LABELS = {
+  text: 'typeText',
+  boolean: 'typeBoolean',
+  select: 'typeSelect',
+  secret: 'typeSecret',
+  env: 'typeEnv',
+  expression: 'typeExpression',
+};
+
+function readOnlyValue(t, param) {
+  if (param.type === 'expression') return param.expression ?? '—';
+  if (param.type === 'env') return param.env ?? '—';
+  if (param.type === 'secret') return param.key ? t('configured') : t('notConfigured');
+  if (param.type === 'boolean') return param.value === true ? 'true' : 'false';
+  return String(param.value ?? '—');
 }
 
 export function PlatformModal({
@@ -41,146 +51,140 @@ export function PlatformModal({
   readOnly = false,
   onClose,
   onSaved,
-  onError
+  onError,
 }) {
   const editing = platform !== null && platform !== undefined;
-  const platformTypes = definitions?.platformTypes ?? [];
   const [draft, setDraft] = useState(() => platformDraftOf(platform, active));
   const [error, setError] = useState(null);
-  const set = patch => setDraft({
-    ...draft,
-    ...patch
+  const set = patch => setDraft({ ...draft, ...patch });
+  const setParam = (index, patch) => set({
+    params: draft.params.map((param, position) => position === index ? { ...param, ...patch } : param),
   });
-  const typeOf = platformTypes.find(type => (type.adapter ?? type.id) === draft.adapter);
-  const adapter = draft.kind === 'adapter';
-  const auth: any = draft.auth ?? {
-    type: 'none'
-  };
-  const paramValue = key => draft.params.find(param => param.key === key)?.value ?? '';
-  const setParam = (key, value) => set({
-    params: draft.params.map(param => param.key === key ? {
-      ...param,
-      value
-    } : param)
-  });
-  const setId = value => set({
-    id: value,
-    auth: draft.auth.type === 'none' ? draft.auth : {
-      ...draft.auth,
-      secretRef: adapter && typeOf !== undefined
-        ? secretRefForPattern(typeOf.connection?.auth?.secretRefPattern, value)
-        : secretRefFor(value)
+  const removeParam = index => {
+    const key = String(draft.params[index]?.key ?? '').trim();
+    const affected = key === '' ? [] : (definitions?.defs ?? []).filter(def => (
+      JSON.stringify(def).includes(`{param:${key}}`) || JSON.stringify(def).includes(`$${draft.id}.${key}`)
+    ));
+    const token = `$${draft.id}.${key}`;
+    const paramRefs = key === '' ? 0 : [
+      ...(definitions?.platforms ?? []).filter(entry => entry.id !== draft.id).flatMap(entry => entry.params ?? []),
+      ...draft.params.filter(param => param.key !== key).map(param => ({ expression: param.expression })),
+    ].filter(param => typeof param.expression === 'string' && param.expression.includes(token)).length;
+    if (affected.length === 0) {
+      set({ params: draft.params.filter((_item, position) => position !== index) });
+      return;
     }
-  });
-  const pickType = value => {
-    const type = platformTypes.find(entry => (entry.adapter ?? entry.id) === value);
-    setDraft({
-      ...newPlatformDraft(type, draft.id),
-      label: draft.label
+    Modal.confirm({
+      title: t('deleteParamTitle'),
+      content: `${t('deleteParamConfirm')} ${affected.length} ${t('summaryMetrics')} · ${paramRefs} ${t('platformParams')}`,
+      okText: t('remove'),
+      cancelText: t('cancel'),
+      onOk: () => set({ params: draft.params.filter((_item, position) => position !== index) }),
+      ...popupProps(),
     });
   };
-  const requestClose = () => onClose();
+  const addParam = () => set({ params: [...draft.params, defaultParam('text')] });
+
   const save = async () => {
     setError(null);
-    onError(null);
+    onError?.(null);
+    const keys = draft.params.map(param => String(param.key ?? '').trim()).filter(Boolean);
+    if (new Set(keys).size !== keys.length) {
+      const failure = { code: 'duplicate-param', message: t('duplicateParamKey') };
+      setError(failure);
+      onError?.(failure);
+      return;
+    }
     try {
-      const platformDraft = buildPlatform(draft);
-      await store.call(editing ? 'platform/update' : 'platform/define', editing ? {
-        id: platform.id,
-        platform: platformDraft
-      } : {
-        platform: platformDraft
-      });
+      const payload = buildPlatform(draft);
+      await store.call(editing ? 'platform/update' : 'platform/define', editing ? { id: platform.id, platform: payload } : { platform: payload });
       await store.loadDefinitions();
-      onSaved(platformDraft);
+      onSaved?.(payload);
     } catch (failure) {
       setError(failure);
-      onError(failure);
+      onError?.(failure);
     }
   };
+
   const platformLabel = localized(platform?.label, active) || platform?.id || '';
-  const platformDefs = (definitions?.defs ?? []).filter(def => def.preset === platform?.id);
   const title = readOnly ? `${t('platformDetail')} · ${platformLabel}` : editing ? `${t('editPlatform')} · ${platformLabel}` : t('newPlatform');
-  const footer = readOnly ? <Space size={8}><Button size="small" onClick={requestClose}>{t('close')}</Button></Space> : <Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={save}>{t('save')}</Button></Space>;
-  const readOnlyType = platform?.kind === 'adapter'
-    ? platformTypes.find(type => (type.adapter ?? type.id) === platform.adapter)
-    : undefined;
-  const readOnlyDetails = <DialogSection title={t('sectionBasic')}><FieldGrid><Field label={t('label')}><span className={css.value}>{platformLabel}</span></Field><Field label={t('platformId')}><span className={css.mono}>{platform?.id}</span></Field>{readOnlyType ? <Field label={t('platformType')}><span className={css.value}>{localized(readOnlyType.label, active)}</span></Field> : null}<Field label={t('baseUrl')} wide><span className={css.mono}>{platform?.baseUrl ?? '—'}</span></Field><Field label={t('sectionAuth')}><span className={css.value}>{platformStatusLabel(t, platform?.status)}</span></Field></FieldGrid>{readOnlyType ? fixedValues(readOnlyType.connection, active) : null}</DialogSection>;
+  const footer = readOnly
+    ? <Space size={8}><Button size="small" onClick={onClose}>{t('close')}</Button></Space>
+    : <Space size={8}><Button size="small" onClick={onClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={save}>{t('save')}</Button></Space>;
+
+  const platformDefs = (definitions?.defs ?? []).filter(def => def.platform === platform?.id);
+
   if (readOnly) {
-    return <Modal visible title={title} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
-      width: 'min(720px, calc(100vw - 48px))'
-    }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}>{readOnlyDetails}<DialogSection title={t('mainTab')} hint={t('builtinReadonly')}>{platformDefs.length === 0 ? <div className={css.meta}>{t('noMetrics')}</div> : platformDefs.map(def => {
-      const entry = (platform?.interfaces ?? []).find(item => item.id === def.interface);
-      const detail = entry === undefined
-        ? (def.request === undefined ? '—' : `${def.request.method ?? 'GET'} ${def.request.path ?? '/'}`)
-        : localized(entry.label, active) || def.interface;
-      return <div key={def.id} className={css.interface}><div className={css.interfacehead}><span className={css.value}>{def.label}</span><span className={css.meta}>{detail}</span>{def.locked === true ? <span className={css.meta}>{t('builtin')}</span> : null}</div></div>;
-    })}</DialogSection></div></Modal>;
+    return <Modal visible title={title} className={DIALOG_CLASS} onCancel={onClose} maskClosable={false} alignCenter style={{
+      width: 'min(720px, calc(100vw - 48px))',
+    }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}>
+      <DialogSection title={t('sectionBasic')}><FieldGrid>
+        <Field label={t('label')}><span className={css.value}>{platformLabel}</span></Field>
+        <Field label={t('platformId')}><span className={css.mono}>{platform?.id}</span></Field>
+      </FieldGrid></DialogSection>
+      <DialogSection title={t('platformParams')} hint={t('builtinReadonly')}>
+        <div className={css.list}>
+          {(platform?.params ?? []).map(param => <div key={param.key} className={css.interface}>
+            <div className={css.interfacehead}><span className={css.value}>{localized(param.label, active) || param.key}</span><span className={css.meta}>{t(TYPE_LABELS[param.type] ?? 'typeText')}</span></div>
+            <span className={css.mono}>{readOnlyValue(t, param)}</span>
+          </div>)}
+        </div>
+      </DialogSection>
+      <DialogSection title={t('mainTab')}>
+        {platformDefs.length === 0 ? <div className={css.meta}>{t('noMetrics')}</div> : platformDefs.map(def => <div key={def.id} className={css.interface}>
+          <div className={css.interfacehead}><span className={css.value}>{def.label}</span><span className={css.meta}>{metadataSourceOf(def, definitions?.platforms ?? [], active)}</span></div>
+        </div>)}
+      </DialogSection>
+    </div></Modal>;
   }
-  const typeOptions = [{
-    value: '',
-    label: t('platformTypeHttp')
-  }, ...platformTypeOptions(platformTypes, active)];
-  const connectionFields = (typeOf?.connection?.fields ?? []).filter(field => field.target !== 'secret');
-  const secretFields = (typeOf?.connection?.fields ?? []).filter(field => field.target === 'secret');
-  return <Modal visible title={title} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
-    width: 'min(720px, calc(100vw - 48px))'
-  }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid><Field label={t('label')} help={t('helpPlatformName')}><Input size="small" value={draft.label} onChange={value => set({
-        label: value
-      })} /></Field><Field label={t('platformId')} help={t('helpPlatformId')}><Input size="small" value={draft.id} disabled={editing} onChange={setId} /></Field>{editing ? null : <Field label={t('platformType')} help={t('helpPlatformType')}><Select size="small" value={draft.adapter ?? ''} onChange={pickType} options={typeOptions} /></Field>}{editing && adapter ? <Field label={t('platformType')}><span className={css.value}>{localized(typeOf?.label, active) || draft.adapter}</span></Field> : null}{adapter ? <Field label={t('baseUrl')} wide help={t('helpFixedBaseUrl')}><span className={css.mono}>{draft.baseUrl}</span></Field> : <Field label={t('baseUrl')} wide help={t('helpBaseUrl')}><Input size="small" value={draft.baseUrl} onChange={value => set({
-        baseUrl: value
-      })} /></Field>}</FieldGrid></DialogSection>{adapter ? <DialogSection title={t('sectionConnection')} hint={t('sectionConnectionHint')}><FieldGrid>{connectionFields.map(field => <Field key={field.id} label={localized(field.label, active) || field.id} help={field.help ? localized(field.help, active) : undefined}>{field.type === 'select' ? <Select size="small" value={paramValue(field.id)} onChange={value => setParam(field.id, value)} options={(field.options ?? []).map(value => ({
-        value,
-        label: value
-      }))} /> : <Input size="small" value={String(paramValue(field.id) ?? '')} onChange={value => setParam(field.id, value)} />}</Field>)}{secretFields.map(field => <Field key={field.id} label={localized(field.label, active) || field.id} wide help={field.help ? localized(field.help, active) : t('helpCredential')}><CredentialField store={store} refName={auth.secretRef ?? secretRefFor(draft.id)} t={t} /></Field>)}</FieldGrid>{fixedValues(typeOf?.connection, active)}</DialogSection> : <><DialogSection title={t('sectionAuth')}><FieldGrid><Field label={t('authType')} help={t('helpAuthType')}><Select size="small" value={auth.type} onChange={value => set({
-        auth: {
-          type: value,
-          secretRef: value === 'none' ? undefined : auth.secretRef ?? secretRefFor(draft.id),
-          name: value === 'header' || value === 'query' ? auth.name ?? 'Authorization' : undefined
-        }
-      })} options={[{
-        value: 'none',
-        label: 'none'
-      }, {
-        value: 'bearer',
-        label: 'bearer'
-      }, {
-        value: 'header',
-        label: 'header'
-      }, {
-        value: 'query',
-        label: 'query'
-      }, {
-        value: 'basic',
-        label: 'basic'
-      }]} /></Field>{auth.type === 'header' || auth.type === 'query' ? <Field label={t('headerName')} help={t('helpAuthName')}><Input size="small" value={auth.name ?? ''} onChange={value => set({
-        auth: {
-          ...auth,
-          name: value
-        }
-      })} /></Field> : null}{auth.type !== 'none' ? <Field label={t('credentials')} wide help={t('helpCredential')}><CredentialField store={store} refName={auth.secretRef ?? secretRefFor(draft.id)} t={t} /></Field> : null}</FieldGrid></DialogSection><DialogSection title={t('platformParams')}><div className={css.list}>{draft.params.map((param, index) => <div key={index} className={css.paramrow}><Input size="small" value={param.key} onChange={value => set({
-        params: draft.params.map((item, position) => position === index ? {
-          ...item,
-          key: value
-        } : item)
-      })} placeholder={t('paramKey')} /><Input size="small" value={param.label} onChange={value => set({
-        params: draft.params.map((item, position) => position === index ? {
-          ...item,
-          label: value
-        } : item)
-      })} placeholder={t('paramLabel')} /><Input size="small" value={param.value} onChange={value => set({
-        params: draft.params.map((item, position) => position === index ? {
-          ...item,
-          value
-        } : item)
-      })} placeholder={t('paramValue')} /><RemoveButton label={t('remove')} onClick={() => set({
-        params: draft.params.filter((_item, position) => position !== index)
-      })} /></div>)}<button type="button" className={css.addrow} onClick={() => set({
-        params: [...draft.params, {
-          key: '',
-          label: '',
-          type: 'text',
-          value: ''
-        }]
-      })}>{`+ ${t('addParam')}`}</button></div></DialogSection></>}{error === null ? null : <Alert type="error" content={`${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim()} />}</div></Modal>;
+
+  const typeOptions = Object.entries(TYPE_LABELS).map(([value, labelKey]) => ({ value, label: t(labelKey) }));
+  const completionPlatforms = [
+    ...(definitions?.platforms ?? []).filter(entry => entry.id !== draft.id),
+    {
+      id: draft.id,
+      label: draft.label || draft.id,
+      params: draft.params.filter(param => String(param.key ?? '').trim() !== '').map(param => ({
+        key: param.key,
+        label: param.label || param.key,
+        type: param.type,
+      })),
+    },
+  ];
+  const functions = definitions?.functions ?? [];
+
+  return <Modal visible title={title} className={DIALOG_CLASS} onCancel={onClose} maskClosable={false} alignCenter style={{
+    width: 'min(760px, calc(100vw - 48px))',
+  }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}>
+    <DialogSection title={t('sectionBasic')}><FieldGrid>
+      <Field label={t('label')} help={t('helpPlatformName')}><Input size="small" value={draft.label} onChange={value => set({ label: value })} /></Field>
+      <Field label={t('platformId')} help={t('helpPlatformId')}><Input size="small" value={draft.id} disabled={editing} onChange={value => set({ id: value })} /></Field>
+    </FieldGrid></DialogSection>
+    <DialogSection title={t('platformParams')}>
+      <div className={css.list}>{draft.params.map((param, index) => {
+        const options = String(param.optionsText ?? '').split(',').map(entry => entry.trim()).filter(entry => entry !== '');
+        return <div key={index} className={css.interface}>
+          <div className={css.paramrow}>
+            <Input size="small" value={param.key} onChange={value => setParam(index, { key: value })} placeholder={t('paramKey')} />
+            <Input size="small" value={param.label} onChange={value => setParam(index, { label: value })} placeholder={t('paramLabel')} />
+            <Select size="small" value={param.type} onChange={value => setParam(index, { type: value })} options={typeOptions} />
+            <RemoveButton label={t('remove')} onClick={() => removeParam(index)} />
+          </div>
+          <div className={css.paramvalue}>
+            {param.type === 'text' && <Input size="small" value={param.value} onChange={value => setParam(index, { value })} placeholder={t('paramValue')} />}
+            {param.type === 'boolean' && <Checkbox checked={param.value === true} onChange={checked => setParam(index, { value: checked })}>{t('paramValue')}</Checkbox>}
+            {param.type === 'select' && <><Input size="small" value={param.optionsText} onChange={value => setParam(index, { optionsText: value })} placeholder={t('paramOptions')} /><Select size="small" value={param.value} onChange={value => setParam(index, { value })} options={options.map(option => ({ value: option, label: option }))} placeholder={t('paramValue')} /></>}
+            {param.type === 'secret' && <CredentialField store={store} refName={param.ref || secretRefForParam(draft.id, param.key)} t={t} />}
+            {param.type === 'env' && <Input size="small" value={param.env} onChange={value => setParam(index, { env: value })} placeholder={t('paramEnvName')} />}
+            {param.type === 'expression' && <ExpressionInput value={param.expression ?? ''} onChange={value => setParam(index, { expression: value })} functions={functions} platforms={completionPlatforms} t={t} />}
+          </div>
+          {param.type === 'secret' ? <div className={css.meta}>{`${t('paramRef')}: ${param.ref || secretRefForParam(draft.id, param.key)}`}</div> : null}
+          {param.type === 'expression' ? <div className={css.meta}>{t('helpParamFnArgs')}</div> : null}
+        </div>;
+      })}
+      <button type="button" className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</button></div>
+      <div className={css.meta}>{t('helpParamType')}</div>
+    </DialogSection>
+    {error === null ? null : <Alert type="error" content={`${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim()} />}
+  </div></Modal>;
 }

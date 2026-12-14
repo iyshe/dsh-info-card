@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows, weather, quotas, HTTP platforms and user adapter platforms, with rows of cells pinnable to layout regions.",
+  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows, weather and quotas. Platforms are namespaces for parameters and metadata; values come from expressions ($functions, $platform.parameters) or per-item requests, with request-level signers.",
   "main": "lib/index.js",
   "scripts": {
     "build": "node scripts/build.mjs",

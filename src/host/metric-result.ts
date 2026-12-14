@@ -12,7 +12,7 @@ export function blank(def: any, status: string, at: number, extra?: Record<strin
   return {
     id: def.id,
     label: def.label,
-    preset: def.preset,
+    platform: def.platform,
     kind: def.format?.kind ?? 'text',
     display: def.display ?? { type: 'text' },
     format: def.format ?? {},

@@ -3,9 +3,9 @@ import { mergedDefs } from '../catalog.ts'
 import { validateDef, validateLayout, validatePlatform } from '../core/validate.ts'
 import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
-import { assertPublicHost } from '../core/fetch-guard.ts'
-import { findReferenceCycle, isReference, referenceValue, refCountsOf, refsOf } from '../core/references.ts'
-import { platformTypeCatalog, presetCatalog } from '../presets/index.ts'
+import { createParamResolver } from '../core/resolver.ts'
+import { createPlatformRuntime } from '../presets/runtime.ts'
+import { functionCatalog, presetCatalog, signerCatalog } from '../presets/index.ts'
 
 function ok(value) {
   return { ok: true, value }
@@ -23,13 +23,12 @@ function normalizeDef(def) {
   const stored = {
     ...def,
     label: typeof def.label === 'string' ? def.label.trim() : def.label,
-    fields: isRecord(def.fields) ? def.fields : {},
   }
-  // A shaped interface produces the value itself, so a definition that omitted
-  // the extraction block gets the neutral placeholder every adapter ignores.
-  if (isRecord(def.extract)) stored.extract = def.extract
-  else if (def.format?.kind !== 'link') stored.extract = { value: '$' }
-  else delete stored.extract
+  delete stored.fields
+  if (def.format?.kind === 'link') {
+    delete stored.value
+    delete stored.extract
+  }
   return stored
 }
 
@@ -50,16 +49,6 @@ function localize(result, defs) {
   }
 }
 
-function metricShape(metric) {
-  if (metric === undefined) return null
-  return {
-    value: typeof metric.value,
-    limit: typeof metric.limit,
-    percent: typeof metric.percent,
-    resetsAt: typeof metric.resetsAt,
-  }
-}
-
 function probeValue(metric) {
   if (metric === undefined) return []
   return [{
@@ -70,25 +59,17 @@ function probeValue(metric) {
   }]
 }
 
-/**
- * Build the channel handler.
- * @param {{store: import('../stores/metrics-store.ts').MetricsStore, layout: import('../stores/layout-store.ts').LayoutStore, scheduler: import('../scheduler.ts').Scheduler, presets: Array<Record<string, any>> | (() => Array<Record<string, any>>), buildEnv: (locale: string) => Record<string, any>, dataDir: {path: string, source: string, reasons: string[]}, endpointCheck?: (def: any) => Promise<void>}} options
- */
-export function createHandlers({ store, layout, scheduler, presets, buildEnv, dataDir, endpointCheck, assertHost, credentials }: {
+export function createHandlers({ store, layout, scheduler, presets, buildEnv, dataDir, credentials }: {
   store: any
   layout: any
   scheduler: any
   presets: any[] | (() => any[])
   buildEnv: (locale: string) => Record<string, any>
   dataDir: { path: string, source: string, reasons: string[] }
-  endpointCheck?: (def: any) => Promise<void>
-  assertHost?: (url: URL) => Promise<void>
   credentials?: () => any
 }) {
   const presetList = () => typeof presets === 'function' ? presets() : presets
   const builtinIds = () => presetList().filter(preset => preset.builtin === true).map(preset => preset.id)
-  const checkEndpoint = endpointCheck ?? (async () => {})
-  const checkHost = assertHost ?? assertPublicHost
   const credentialService = () => credentials?.()
 
   return async function handle(endpoint, payload, signal) {
@@ -97,34 +78,19 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
       const env = buildEnv(locale)
       const current = presetList()
       const byId = new Map(current.map(preset => [preset.id, preset]))
-      const catalog = presetCatalog(current)
+      env.runtimesById = byId
+      const catalog = presetCatalog(current, locale)
+      const functions = functionCatalog(locale)
+      const signers = signerCatalog(locale)
       const defs = mergedDefs(store, locale)
 
-      const checkDef = (def, { isCreate, allowSameId = false }): any => {
-        const id = isRecord(def) && typeof def.id === 'string' ? def.id : undefined
-        const existing = allowSameId ? store.defs.filter(entry => entry.id !== id) : store.defs
-        const checked: any = validateDef(def, {
-          presets: catalog,
-          existing,
+      const checkDef = (def, { isCreate }): any => {
+        return validateDef(def, {
+          platforms: catalog,
+          existing: store.defs,
           isCreate,
           allowHttp: store.settings.allowHttp,
         })
-        if (!checked.ok) return checked
-        // A candidate may reference another definition and that one may reference
-        // it back: validation sees one definition at a time, so the cycle check
-        // runs against the merged graph with the candidate substituted in place.
-        const merged = mergedDefs(store, locale)
-        const graph = merged.some(entry => entry.id === checked.def.id)
-          ? merged.map(entry => entry.id === checked.def.id ? checked.def : entry)
-          : [...merged, checked.def]
-        const cycle = findReferenceCycle(graph, checked.def.id)
-        if (cycle !== undefined) {
-          return {
-            ok: false,
-            error: { code: 'reference-cycle', field: `fields.${cycle.field}`, message: 'this reference would create a cycle' },
-          }
-        }
-        return checked
       }
 
       switch (endpoint) {
@@ -144,42 +110,24 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             return failure('bad-request', 'metrics', 'metrics must be an array of metadata ids')
           }
           const requested = Array.isArray(rawMetrics) ? [...new Set(rawMetrics)].slice(0, 64) : []
-          let result
-          if (requested.length === 0) {
-            result = await scheduler.refresh(defs, byId, env, { force, signal })
-          } else {
-            // A card refresh follows its reference chain: a consumer whose donor
-            // has no value yet must pull that donor in the same pass.
-            const byDefId = new Map(defs.map(def => [def.id, def]))
-            const targets = new Set<string>()
-            const visit = (id: string) => {
-              if (targets.has(id)) return
-              const def = byDefId.get(id)
-              if (def === undefined) return
-              targets.add(id)
-              for (const ref of refsOf(def)) visit(ref.id)
-            }
-            for (const id of requested) visit(id)
-            result = targets.size === 0
-              ? scheduler.snapshot(defs, byId)
-              : await scheduler.refresh(defs, byId, env, { force, signal, only: targets })
-          }
+          const result = requested.length === 0
+            ? await scheduler.refresh(defs, byId, env, { force, signal })
+            : await scheduler.refresh(defs, byId, env, { force, signal, only: new Set(requested) })
           const localized = localize(result, defs)
           return ok({ ...localized, nextDueAt: scheduler.nextDueAt(defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
         }
 
         case 'definitions': {
           const platforms = await Promise.all(catalog.map(async entry => {
-            const preset = byId.get(entry.id)
-            const status = preset?.statusHook !== undefined ? await preset.statusHook(env) : entry.status
+            const runtime = byId.get(entry.id)
+            const status = runtime?.statusHook !== undefined ? await runtime.statusHook(env) : 'ready'
             return { ...entry, status }
           }))
           return ok({
-            presets: catalog,
             platforms,
-            platformTypes: platformTypeCatalog(),
+            functions,
+            signers,
             defs,
-            references: refCountsOf(defs),
             settings: store.settings,
             secretRefs: store.load().secretRefs,
             dataDir,
@@ -191,7 +139,6 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!isRecord(payload) || !isRecord(payload.def)) return failure('bad-request', 'def', 'def is required')
           const checked = checkDef(payload.def, { isCreate: true })
           if (!checked.ok) return validationFailure(checked.error)
-          await checkEndpoint(payload.def)
           const stored = normalizeDef(checked.def)
           store.define(stored)
           return ok({ def: stored })
@@ -203,9 +150,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!isRecord(def)) return failure('bad-request', 'def', 'def is required')
           if (def.id !== payload.id) return failure('id-mismatch', 'id', 'definition id must match the target id')
           if (!store.defs.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'definition does not exist')
-          const checked = checkDef(def, { isCreate: false, allowSameId: true })
+          const checked = checkDef(def, { isCreate: false })
           if (!checked.ok) return validationFailure(checked.error)
-          await checkEndpoint(def)
           const stored = normalizeDef(checked.def)
           store.update(payload.id, stored)
           return ok({ def: stored })
@@ -213,10 +159,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
 
         case 'delete': {
           if (!isRecord(payload) || typeof payload.id !== 'string') return failure('bad-request', 'id', 'id is required')
-          const dependents = store.defs
-            .filter(def => refsOf(def).some(ref => ref.id === payload.id))
-            .map(def => def.id)
-          return ok({ ...store.remove(payload.id), dependents })
+          return ok({ ...store.remove(payload.id), dependents: [] })
         }
 
         case 'platform/define': {
@@ -225,10 +168,9 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             existing: store.platforms,
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
-            platformTypes: platformTypeCatalog(),
+            platforms: catalog,
           })
           if (!checked.ok) return validationFailure(checked.error)
-          await checkHost(new URL(payload.platform.baseUrl))
           store.definePlatform(payload.platform)
           return ok({ platform: payload.platform })
         }
@@ -242,10 +184,9 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             existing: store.platforms.filter(entry => entry.id !== payload.id),
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
-            platformTypes: platformTypeCatalog(),
+            platforms: catalog,
           })
           if (!checked.ok) return validationFailure(checked.error)
-          await checkHost(new URL(payload.platform.baseUrl))
           store.updatePlatform(payload.id, payload.platform)
           return ok({ platform: payload.platform })
         }
@@ -254,14 +195,68 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!isRecord(payload) || typeof payload.id !== 'string') return failure('bad-request', 'id', 'id is required')
           if (builtinIds().includes(payload.id)) return failure('builtin-platform', 'id', 'built-in platforms are read-only')
           if (!store.platforms.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'platform does not exist')
-          const affected = store.defs.filter(def => def.preset === payload.id).map(def => def.id)
+          const affected = store.defs.filter(def => def.platform === payload.id).map(def => def.id)
+          const token = `$${payload.id}.`
+          const affectedParams = store.platforms
+            .filter(platform => platform.id !== payload.id)
+            .flatMap(platform => platform.params ?? [])
+            .filter(param => typeof param.expression === 'string' && param.expression.includes(token)).length
+          const affectedItems = store.defs.filter(def => def.platform !== payload.id && JSON.stringify(def).includes(token)).length
           store.removePlatform(payload.id)
-          return ok({ removed: payload.id, affected })
+          return ok({ removed: payload.id, affected, affectedParams, affectedItems })
+        }
+
+        case 'platform/preview': {
+          if (!isRecord(payload) || !isRecord(payload.platform)) return failure('bad-request', 'platform', 'platform is required')
+          const preview = payload.platform
+          const previewRuntime = createPlatformRuntime({
+            id: String(preview.id ?? ''),
+            label: typeof preview.label === 'string' ? preview.label : String(preview.id ?? ''),
+            builtin: false,
+            params: Array.isArray(preview.params) ? preview.params : [],
+          })
+          const previewEnv: any = {
+            ...env,
+            paramResolver: undefined,
+            paramCache: new Map(),
+            fnCache: new Map(),
+            exprAstCache: new Map(),
+            exprCache: new Map(),
+            processEnv: env.processEnv ?? process.env,
+          }
+          const previewRuntimes = new Map(byId)
+          previewRuntimes.set(previewRuntime.id, previewRuntime)
+          previewEnv.runtimesById = previewRuntimes
+          const resolver = createParamResolver(previewRuntimes, previewEnv, signal)
+          const values = []
+          for (const param of Array.isArray(preview.params) ? preview.params : []) {
+            try {
+              const value = await resolver.resolve(previewRuntime.id, param.key)
+              values.push({
+                key: param.key,
+                label: param.label,
+                type: param.type,
+                value: param.type === 'secret' ? undefined : value,
+                configured: true,
+                error: null,
+              })
+            } catch (error) {
+              values.push({
+                key: param.key,
+                label: param.label,
+                type: param.type,
+                value: undefined,
+                configured: false,
+                error: { code: error?.code ?? 'preview-failed', message: error?.message ?? 'preview failed' },
+              })
+            }
+          }
+          return ok({ values })
         }
 
         case 'layout': {
-          const current = layout.load()
-          return ok({ layout: current, revision: current.revision })
+          const currentLayout = layout.load()
+          return ok({ layout: currentLayout, revision: currentLayout.revision })
         }
 
         case 'layout/save': {
@@ -314,83 +309,24 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
 
         case 'test': {
           if (!isRecord(payload) || !isRecord(payload.def)) return failure('bad-request', 'def', 'def is required')
-          const checked = checkDef(payload.def, { isCreate: true, allowSameId: true })
+          const testId = typeof payload.def.id === 'string' ? payload.def.id : undefined
+          const checked: any = validateDef(payload.def, {
+            platforms: catalog,
+            existing: store.defs.filter(entry => entry.id !== testId),
+            isCreate: true,
+            allowHttp: store.settings.allowHttp,
+          })
           if (!checked.ok) return validationFailure(checked.error)
-          await checkEndpoint(checked.def)
           const def = normalizeDef(checked.def)
-          const defsById = new Map(defs.map(entry => [entry.id, entry]))
-          defsById.set(def.id, def)
-          const testValues = new Map()
-          const reading = new Set()
-
-          async function valueForTest(id, depth) {
-            if (testValues.has(id)) return testValues.get(id)
-            const cached = scheduler.valueText(id)
-            if (cached !== undefined) {
-              testValues.set(id, cached)
-              return cached
-            }
-            const donor = defsById.get(id)
-            if (donor === undefined || depth > 8 || reading.has(id)) return undefined
-            reading.add(id)
-            const resolvedDonor = await resolveDefForTest(donor, depth + 1)
-            reading.delete(id)
-            if (resolvedDonor === undefined) return undefined
-            const donorPreset: any = byId.get(resolvedDonor.preset)
-            if (donorPreset === undefined) return undefined
-            let donorMetrics
-            try {
-              donorMetrics = await donorPreset.read([resolvedDonor], env, signal)
-            } catch {
-              return undefined
-            }
-            const text = referenceValue(donorMetrics.get(resolvedDonor.id))
-            if (text !== undefined) testValues.set(id, text)
-            return text
-          }
-
-          async function resolveDefForTest(entry, depth) {
-            if (depth > 8) return undefined
-            const fields = {}
-            for (const [field, value] of Object.entries(entry.fields ?? {})) {
-              if (!isReference(value)) {
-                fields[field] = value
-                continue
-              }
-              const text = await valueForTest((value as { ref: string }).ref, depth)
-              if (text === undefined) return undefined
-              fields[field] = text
-            }
-            return { ...entry, fields }
-          }
-
-          const resolved = await resolveDefForTest(def, 0)
-          if (resolved === undefined) {
-            return ok({
-              status: 'unconfigured',
-              values: [],
-              shape: null,
-              error: { code: 'missing-input', message: 'referenced metadata is not available' },
-            })
-          }
-          const preset: any = byId.get(resolved.preset)
-          if (preset === undefined) return failure('unknown-preset', 'preset', 'unknown preset')
-          if (typeof preset.probe === 'function') {
-            const probe = await preset.probe(resolved, env, signal)
-            return ok({
-              status: probe.status,
-              values: probeValue(probe.metric),
-              shape: probe.shape ?? null,
-              error: probe.error ?? probe.metric?.error ?? null,
-            })
-          }
-          const metrics = await preset.read([resolved], env, signal)
-          const metric = metrics.get(resolved.id)
+          const runtime: any = byId.get(def.platform)
+          if (runtime === undefined) return failure('unknown-platform', 'platform', 'unknown platform')
+          if (typeof runtime.probe !== 'function') return failure('probe-unavailable', 'def', 'this platform cannot probe')
+          const probe = await runtime.probe(def, env, signal)
           return ok({
-            status: metric?.status ?? 'error',
-            values: probeValue(metric),
-            shape: metricShape(metric),
-            error: metric?.error ?? null,
+            status: probe.status,
+            values: probeValue(probe.metric),
+            shape: null,
+            error: probe.error ?? probe.metric?.error ?? null,
           })
         }
 

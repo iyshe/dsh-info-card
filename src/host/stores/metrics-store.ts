@@ -21,7 +21,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 3, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false }
+  return { version: 5, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false, platformSeeded: false }
 }
 
 function normalizeState(raw) {
@@ -34,7 +34,15 @@ function normalizeState(raw) {
   }
   const defs = Array.isArray(raw.defs) ? raw.defs.filter(def => def !== null && typeof def === 'object' && !Array.isArray(def)) : []
   const platforms = Array.isArray(raw.platforms) ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry)) : []
-  const state = { version: Number.isInteger(raw.version) ? raw.version : 1, settings, platforms, defs, secretRefs: [], seeded: raw.seeded === true }
+  const state = {
+    version: Number.isInteger(raw.version) ? raw.version : 1,
+    settings,
+    platforms,
+    defs,
+    secretRefs: [],
+    seeded: raw.seeded === true,
+    platformSeeded: raw.platformSeeded === true,
+  }
   state.secretRefs = collectRefs(state)
   return state
 }
@@ -42,8 +50,9 @@ function normalizeState(raw) {
 function collectRefs(state) {
   const refs = new Set()
   for (const platform of state.platforms ?? []) {
-    const ref = platform?.auth?.secretRef
-    if (typeof ref === 'string') refs.add(ref)
+    for (const param of Array.isArray(platform?.params) ? platform.params : []) {
+      if (param?.type === 'secret' && typeof param.ref === 'string') refs.add(param.ref)
+    }
   }
   return [...refs].sort()
 }
@@ -135,6 +144,18 @@ export class MetricsStore {
     if (state.seeded === true || state.defs.length > 0) return false
     state.defs = defs
     state.seeded = true
+    this.persist()
+    return true
+  }
+
+  /** @param {Array<Record<string, any>>} platforms */
+  seedPlatforms(platforms) {
+    const state = this.load()
+    if (state.platformSeeded === true) return false
+    for (const platform of platforms) {
+      if (!state.platforms.some(entry => entry?.id === platform.id)) state.platforms.push(platform)
+    }
+    state.platformSeeded = true
     this.persist()
     return true
   }
@@ -241,6 +262,6 @@ export class MetricsStore {
 
   toJSON() {
     const state = this.load()
-    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, secretRefs: state.secretRefs, seeded: state.seeded }
+    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded }
   }
 }
