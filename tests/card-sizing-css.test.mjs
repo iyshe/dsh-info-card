@@ -19,13 +19,14 @@ test('the card is one box: column flow, padding and a single radius', () => {
   assert.doesNotMatch(card, /transition:box-shadow/)
 })
 
-test('label and value carry a quiet hierarchy', () => {
+test('the label stays quiet while the value carries the readout', () => {
   const label = blockOf(kit, /\.label\{([^}]*)\}/)
   const value = blockOf(kit, /\.value\{([^}]*)\}/)
-  assert.match(label, /font-size:11\.5px/)
+  assert.match(label, /font-size:11px/)
   assert.match(label, /line-height:15px/)
-  assert.match(value, /font-size:13\.5px/)
-  assert.match(value, /line-height:19px/)
+  assert.match(value, /font-size:14px/)
+  assert.match(value, /line-height:18px/)
+  assert.match(value, /font-weight:600/, 'the readout is heavier than the label')
   assert.match(value, /font-variant-numeric:tabular-nums/)
 })
 
@@ -68,6 +69,37 @@ test('cards never shrink and auto widths are intrinsic', () => {
 test('explicit axes override the default caps', () => {
   assert.match(kit, /\.card\[data-explicit-width\]\{max-width:none\}/)
   assert.match(kit, /\.card\[data-explicit-height\]\{overflow:hidden\}/)
+})
+
+test('a stacked cell puts the label above the readout without changing row geometry', () => {
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\]\{[^}]*flex-direction:column/)
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\]\{[^}]*align-items:flex-start/)
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\]\{[^}]*gap:0/)
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \.label\{[^}]*max-width:100%/)
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \.value\{[^}]*text-align:left/)
+  assert.match(kit, /\.cell\{[^}]*flex:1 1 0/, 'stacked cells still share the row width')
+  assert.match(kit, /\.cell\+\.cell\{border-left:1px solid var\(--dsw-alias-border-l2\)\}/, 'the divider is unchanged')
+})
+
+test('prose readouts use the interface font while numbers keep the code stack', () => {
+  const rule = blockOf(kit, /\.value\[data-kind="text"\]\{([^}]*)\}/)
+  assert.ok(rule)
+  assert.match(rule, /font-family:inherit/)
+  assert.match(rule, /font-variant-numeric:normal/)
+  assert.match(rule, /font-weight:500/)
+  assert.match(rule, /font-size:14px/)
+  assert.match(rule, /line-height:18px/)
+  assert.match(kit, /\.value\{[^}]*font-variant-numeric:tabular-nums/, 'numeric readouts keep tabular figures')
+})
+
+test('the card refresh action spins only while busy and stops under reduced motion', () => {
+  assert.match(kit, /\.card \.actions\{[^}]*position:absolute[^}]*right:0[^}]*top:0/)
+  assert.match(kit, /\.card:hover \.actions,\.card:focus-within \.actions\{opacity:\.85\}/)
+  assert.match(kit, /\.card \.refresh\[aria-busy="true"\] svg\{animation:dsh-ip-spin \.7s linear infinite\}/)
+  assert.match(kit, /@keyframes dsh-ip-spin\{to\{transform:rotate\(360deg\)\}\}/)
+  assert.match(kit, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(kit, /\.card \.refresh\[aria-busy="true"\] svg\{animation:none!important\}/)
+  assert.match(kit, /@media \(hover: none\)\{\s*\.card \.actions\{opacity:\.85\}/)
 })
 
 test('slot strips follow the preset axis and overflow instead of squashing', () => {

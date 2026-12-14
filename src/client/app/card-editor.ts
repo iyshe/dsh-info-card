@@ -4,7 +4,8 @@ export const MAX_ROWS = 4
 export const MAX_CELLS_PER_ROW = 4
 export const MAX_CELLS = 8
 
-export type Cell = { metric?: string }
+export type CellLayout = 'inline' | 'stacked'
+export type Cell = { metric?: string, contentLayout?: CellLayout }
 export type Row = { cells: Cell[] }
 
 export function emptyRow(): Row {
@@ -49,7 +50,24 @@ export function removeCell(rows: Row[], rowIndex: number, cellIndex: number): Ro
 
 export function setCellMetric(rows: Row[], rowIndex: number, cellIndex: number, metric: string | undefined): Row[] {
   return rows.map((row, index) => index === rowIndex
-    ? { cells: row.cells.map((cell, position) => position === cellIndex ? { metric } : cell) }
+    ? { cells: row.cells.map((cell, position) => position === cellIndex ? { ...cell, metric } : cell) }
+    : row)
+}
+
+/**
+ * Set one cell's content layout. `inline` is the default, so it clears the
+ * field instead of writing a value that means "nothing special".
+ */
+export function setCellLayout(rows: Row[], rowIndex: number, cellIndex: number, layout: CellLayout | undefined): Row[] {
+  return rows.map((row, index) => index === rowIndex
+    ? {
+        cells: row.cells.map((cell, position) => {
+          if (position !== cellIndex) return cell
+          if (layout === 'stacked') return { ...cell, contentLayout: 'stacked' }
+          const { contentLayout: _cleared, ...rest } = cell
+          return rest
+        }),
+      }
     : row)
 }
 
@@ -64,5 +82,13 @@ export function isComplete(rows: Row[]): boolean {
 }
 
 export function trimmedRows(rows: Row[]): Row[] {
-  return rows.map(row => ({ cells: row.cells.map(cell => ({ metric: cell.metric })) }))
+  return rows.map(row => ({
+    cells: row.cells.map(cell => {
+      const next: Cell = { metric: cell.metric }
+      if (cell.contentLayout === 'inline' || cell.contentLayout === 'stacked') {
+        next.contentLayout = cell.contentLayout
+      }
+      return next
+    }),
+  }))
 }

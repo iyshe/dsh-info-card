@@ -6,7 +6,7 @@ import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { cardAnchor, effectiveAnchor, FLOATING_ZONES } from '../../app/constants.ts';
 import { cardRows } from '../../app/cards.ts';
-import { MAX_CELLS, MAX_CELLS_PER_ROW, MAX_ROWS, addCell, addRow, emptyRow, isComplete, moveRow, removeCell, removeRow, setCellMetric, totalCells, trimmedRows } from '../../app/card-editor.ts';
+import { MAX_CELLS, MAX_CELLS_PER_ROW, MAX_ROWS, addCell, addRow, emptyRow, isComplete, moveRow, removeCell, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../../app/card-editor.ts';
 import { PLACEMENT_TOKENS, describePreset, presetFor } from '../../app/placement-presets.ts';
 import { colorValueOrEmpty } from '../style.ts';
 import { CardPreview } from '../CardPreview/index.tsx';
@@ -85,7 +85,7 @@ function draftOf(card) {
   };
 }
 
-function IconButton({
+export function IconButton({
   label,
   disabled = false,
   onClick,
@@ -97,6 +97,8 @@ function IconButton({
 const ARROW_UP = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5 6 4.5l3 3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const ARROW_DOWN = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
+const LAYOUT_INLINE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 3v6M8.5 3v6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
+const LAYOUT_STACKED = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5h6M3 7.5h6" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /></svg>;
 
 export function CardModal({
   ctx,
@@ -235,6 +237,10 @@ export function CardModal({
     rows: nextRows
   });
   const setCell = (rowIndex, cellIndex, metric) => setRows(setCellMetric(rows, rowIndex, cellIndex, metric));
+  const toggleCellLayout = (rowIndex, cellIndex) => {
+    const current = rows[rowIndex]?.cells[cellIndex]?.contentLayout === 'stacked' ? 'stacked' : 'inline';
+    setRows(setCellLayout(rows, rowIndex, cellIndex, current === 'stacked' ? 'inline' : 'stacked'));
+  };
   const handleAddCell = rowIndex => setRows(addCell(rows, rowIndex));
   const handleRemoveCell = (rowIndex, cellIndex) => setRows(removeCell(rows, rowIndex, cellIndex));
   const handleAddRow = () => setRows(addRow(rows));
@@ -248,7 +254,12 @@ export function CardModal({
     width: 'min(760px, calc(100vw - 48px))'
   }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" disabled={incomplete} onClick={saveCard}>{t('save')}</Button></Space>} />} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid columns={1}><Field label={t('label')} help={t('helpCardName')}><Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
-      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionContent')} hint={`${cellCount} / ${MAX_CELLS}`}>{defs.length === 0 ? <div className={css.empty}><span>{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div className={css.rows}>{rows.map((row, rowIndex) => <div key={rowIndex} className={css.rowcard}><span className={css.rowindex}>{rowIndex + 1}</span><div className={css.cells}>{row.cells.map((cell, cellIndex) => <span key={cellIndex} className={css.cellchip}><MetadataSelect size="small" value={cell.metric} defs={defs} platforms={definitions.platforms ?? definitions.presets ?? []} active={active} t={t} placeholder={t('chooseMetadata')} onChange={value => setCell(rowIndex, cellIndex, value)} /><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span>)}<button type="button" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<button type="button" className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
+      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionContent')} hint={`${cellCount} / ${MAX_CELLS}`}>{defs.length === 0 ? <div className={css.empty}><span>{t('noMetrics')}</span><Button size="small" onClick={() => setMetaOpen(true)}>{`+ ${t('newMetric')}`}</Button></div> : <div className={css.rows}>{rows.map((row, rowIndex) => <div key={rowIndex} className={css.rowcard}><span className={css.rowindex}>{rowIndex + 1}</span><div className={css.cells}>{row.cells.map((cell, cellIndex) => {
+        const stacked = cell.contentLayout === 'stacked';
+        const nextLayout = stacked ? 'inline' : 'stacked';
+        const layoutLabel = `${t('contentLayout')}: ${t(stacked ? 'contentLayoutStacked' : 'contentLayoutInline')} → ${t(nextLayout === 'stacked' ? 'contentLayoutStacked' : 'contentLayoutInline')}`;
+        return <span key={cellIndex} className={css.cellchip}><MetadataSelect size="small" value={cell.metric} defs={defs} platforms={definitions.platforms ?? definitions.presets ?? []} active={active} t={t} placeholder={t('chooseMetadata')} onChange={value => setCell(rowIndex, cellIndex, value)} /><IconButton label={layoutLabel} onClick={() => toggleCellLayout(rowIndex, cellIndex)}>{stacked ? LAYOUT_STACKED : LAYOUT_INLINE}</IconButton><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span>;
+      })}<button type="button" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<button type="button" className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
         background: colorValueOrEmpty(value)
       })} /><Button size="small" onClick={() => setColors({
         background: ''

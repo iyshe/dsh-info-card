@@ -48,8 +48,8 @@ registerHooks({
 
 const { makeT } = await import('../src/client/app/i18n.ts')
 const { MetricValue, MetricCell, CellRow } = await import('../src/client/components/Metric/index.tsx')
-const { CardView, CardMenu } = await import('../src/client/components/CardView/index.tsx')
-const { CardModal } = await import('../src/client/components/CardModal/index.tsx')
+const { CardView, CardMenu, CardRefreshButton } = await import('../src/client/components/CardView/index.tsx')
+const { CardModal, IconButton } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
 const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
 const { MetadataSelect } = await import('../src/client/components/MetadataSelect/index.tsx')
@@ -224,6 +224,15 @@ test('metric renderers cover every status and display form', () => {
   for (const variant of variants) {
     assert.equal(typeof MetricValue({ metric: variant, inline: false, t, now, card }), 'object')
   }
+})
+
+test('prose values expose their data semantics for the interface font', () => {
+  const prose = MetricValue({ metric, inline: false, t, now, card })
+  const proseValue = collect(prose, element => element.props?.className === 'value' && element.props['data-kind'] !== undefined)[0]
+  assert.equal(proseValue.props['data-kind'], 'text')
+  const numeric = MetricValue({ metric: { ...metric, kind: 'currency', text: '¥12.40' }, inline: false, t, now, card })
+  const numericValue = collect(numeric, element => element.props?.className === 'value')[0]
+  assert.equal(numericValue.props['data-kind'], 'currency')
 })
 
 test('the page frame is the host column, not a full-width panel', () => {
@@ -523,6 +532,18 @@ test('cards render rows of equal-width cells', () => {
   assert.equal(collect(first, element => element.type === MetricCell).length, 2, 'multi-cell rows use the cell primitive')
 })
 
+test('cells carry their stacked content layout', () => {
+  const stacked = { ...card, rows: [{ cells: [{ metric: 'm1', contentLayout: 'stacked' }, { metric: 'm1' }] }] }
+  const tree = CardView({
+    card: stacked, metrics: [metric, metric], box: resolveCardBox(stacked, PLACEMENT_PRESETS['top-right']),
+    store, t, now, index: 0, count: 1, onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  const cells = collect(expandLayout(tree), element => element.props?.className === 'cell')
+  assert.equal(cells.length, 2)
+  assert.equal(cells[0].props['data-cell-layout'], 'stacked')
+  assert.equal(cells[1].props['data-cell-layout'], undefined, 'the default left/right cell stays unmarked')
+})
+
 test('the card editor offers rows, cells and the incomplete hint', () => {
   const filled = CardModal({
     ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
@@ -539,6 +560,18 @@ test('the card editor offers rows, cells and the incomplete hint', () => {
   const footer = expandLayout(modal.props.footer)
   const save = collect(footer, element => element.props?.disabled === true && texts(element).join('') === 'Save')
   assert.equal(save.length, 1, 'saving an incomplete card is disabled')
+})
+
+test('the card editor offers one layout toggle per cell', () => {
+  const stacked = { ...card, rows: [{ cells: [{ metric: 'm1', contentLayout: 'stacked' }, { metric: 'm1' }] }] }
+  const tree = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card: stacked, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const toggles = collect(tree, element => element.type === IconButton
+    && typeof element.props.label === 'string' && element.props.label.startsWith('Content layout'))
+  assert.equal(toggles.length, 2)
+  assert.equal(toggles[0].props.label, 'Content layout: Stacked → Side by side')
+  assert.equal(toggles[1].props.label, 'Content layout: Side by side → Stacked')
 })
 
 test('an empty card grid offers the create action', () => {
@@ -591,6 +624,50 @@ test('the card exposes a three-dot menu trigger and starts collapsed', () => {
   assert.ok(trigger, 'the trigger carries the menu popup semantics')
   assert.equal(trigger.props['aria-expanded'], false)
   assert.equal(trigger.props['aria-label'], 'More actions')
+})
+
+test('the card exposes a scoped refresh action beside the menu trigger', () => {
+  const calls = []
+  const refreshStore = { ...store, refreshMetrics: async ids => { calls.push(ids) } }
+  const tree = CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store: refreshStore, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  assert.equal(collect(tree, element => element.props?.className === 'actions').length, 1, 'both actions share one chrome container')
+  const action = collect(tree, element => element.type === CardRefreshButton)[0]
+  assert.ok(action, 'the refresh action exists')
+  assert.equal(action.props.busy, false)
+  const refresh = collect(CardRefreshButton(action.props), element => element.type === 'button')[0]
+  assert.equal(refresh.props['aria-label'], 'Refresh card')
+  assert.equal(refresh.props.title, 'Refresh card')
+  refresh.props.onClick({ stopPropagation: noop })
+  assert.deepEqual(calls, [['m1']], 'the action asks for this card metadata only')
+
+  const live = { ...metric, format: { kind: 'text', live: 'time' }, text: '12:00' }
+  const liveTree = CardView({
+    card, metrics: [live], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  assert.equal(collect(liveTree, element => element.type === CardRefreshButton).length, 0, 'a live-only card has nothing to fetch')
+
+  const link = { ...metric, status: 'link', link: { url: 'https://example.test/' } }
+  const linkTree = CardView({
+    card, metrics: [link], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  assert.equal(collect(linkTree, element => element.type === CardRefreshButton).length, 0, 'a link-only card has nothing to fetch')
+})
+
+test('the refresh action renders its busy state', () => {
+  const idle = CardRefreshButton({ busy: false, onRefresh: noop, t })
+  const busy = CardRefreshButton({ busy: true, onRefresh: noop, t })
+  const idleButton = collect(idle, element => element.type === 'button')[0]
+  const busyButton = collect(busy, element => element.type === 'button')[0]
+  assert.equal(idleButton.props['aria-busy'], undefined)
+  assert.equal(idleButton.props.disabled, false)
+  assert.equal(busyButton.props['aria-busy'], 'true')
+  assert.equal(busyButton.props.disabled, true)
+  assert.equal(busyButton.props['data-card-refresh'], '')
 })
 
 test('a slot strip renders the live sort preview with a placeholder', () => {

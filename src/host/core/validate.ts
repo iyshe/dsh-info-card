@@ -286,6 +286,9 @@ export function validateLayout(raw) {
           if (typeof cell.metric !== 'string' || cell.metric.length === 0 || cell.metric.length > 64) {
             return fail('invalid-layout', 'cards.rows.cells.metric', 'cells need a metadata id')
           }
+          if (cell.contentLayout !== undefined && cell.contentLayout !== 'inline' && cell.contentLayout !== 'stacked') {
+            return fail('invalid-layout', 'cards.rows.cells.contentLayout', 'cell content layout must be inline or stacked')
+          }
         }
         total += row.cells.length
       }

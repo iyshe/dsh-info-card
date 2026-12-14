@@ -138,8 +138,34 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
 
         case 'refresh': {
           const force = isRecord(payload) && payload.force === true
-          const result = localize(await scheduler.refresh(defs, byId, env, { force, signal }), defs)
-          return ok({ ...result, nextDueAt: scheduler.nextDueAt(defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
+          const rawMetrics = isRecord(payload) ? payload.metrics : undefined
+          if (rawMetrics !== undefined
+            && (!Array.isArray(rawMetrics) || rawMetrics.some(id => typeof id !== 'string' || id.length === 0 || id.length > 64))) {
+            return failure('bad-request', 'metrics', 'metrics must be an array of metadata ids')
+          }
+          const requested = Array.isArray(rawMetrics) ? [...new Set(rawMetrics)].slice(0, 64) : []
+          let result
+          if (requested.length === 0) {
+            result = await scheduler.refresh(defs, byId, env, { force, signal })
+          } else {
+            // A card refresh follows its reference chain: a consumer whose donor
+            // has no value yet must pull that donor in the same pass.
+            const byDefId = new Map(defs.map(def => [def.id, def]))
+            const targets = new Set<string>()
+            const visit = (id: string) => {
+              if (targets.has(id)) return
+              const def = byDefId.get(id)
+              if (def === undefined) return
+              targets.add(id)
+              for (const ref of refsOf(def)) visit(ref.id)
+            }
+            for (const id of requested) visit(id)
+            result = targets.size === 0
+              ? scheduler.snapshot(defs, byId)
+              : await scheduler.refresh(defs, byId, env, { force, signal, only: targets })
+          }
+          const localized = localize(result, defs)
+          return ok({ ...localized, nextDueAt: scheduler.nextDueAt(defs, byId), revision: layout.load().revision, generatedAt: Date.now() })
         }
 
         case 'definitions': {

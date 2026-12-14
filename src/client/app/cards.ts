@@ -1,10 +1,25 @@
 /** Card document normalization: one shape in memory (rows) and a lossless legacy mapping. */
 
-/** @param {any} card @returns {Array<{cells: Array<{metric: string}>}>} */
+export type CellContentLayout = 'inline' | 'stacked'
+export type Cell = { metric?: string, contentLayout?: CellContentLayout }
+
+/**
+ * The rows of a card in the single in-memory shape. A cell keeps its
+ * `contentLayout` only when the stored value is one the renderer knows;
+ * anything else falls back to the left/right default.
+ * @param {any} card
+ * @returns {Array<{cells: Array<Cell>}>}
+ */
 export function cardRows(card) {
   if (Array.isArray(card?.rows)) {
     return card.rows.map(row => ({
-      cells: Array.isArray(row?.cells) ? row.cells.map(cell => ({ metric: cell?.metric })) : [],
+      cells: Array.isArray(row?.cells) ? row.cells.map(cell => {
+        const next: Cell = { metric: cell?.metric }
+        if (cell?.contentLayout === 'inline' || cell?.contentLayout === 'stacked') {
+          next.contentLayout = cell.contentLayout
+        }
+        return next
+      }) : [],
     }))
   }
   const metrics = Array.isArray(card?.metrics) ? card.metrics : []

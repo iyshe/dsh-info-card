@@ -164,6 +164,83 @@ test('the client store defaults to the platforms tab and keeps a selection', () 
   assert.equal(store.getSnapshot().tab, 'cards')
 })
 
+test('a cell content layout survives a layout save and reload', () => {
+  const dir = tempDir()
+  const store = new LayoutStore(dir)
+  const initial = store.load()
+  const saved = store.save(initial.revision, {
+    version: 2,
+    revision: initial.revision,
+    zones: defaultZones(),
+    cards: [{
+      id: 'c1',
+      zone: 'top-right',
+      rows: [{ cells: [{ metric: 'm1', contentLayout: 'stacked' }, { metric: 'm2' }, { metric: 'm3', contentLayout: 'inline' }] }],
+    }],
+  })
+  assert.equal(saved.ok, true)
+  assert.deepEqual(saved.layout.cards[0].rows[0].cells, [
+    { metric: 'm1', contentLayout: 'stacked' },
+    { metric: 'm2' },
+    { metric: 'm3', contentLayout: 'inline' },
+  ], 'the save response keeps every cell layout')
+  const reloaded = new LayoutStore(dir).load()
+  assert.deepEqual(reloaded.cards[0].rows[0].cells, saved.layout.cards[0].rows[0].cells, 'a reload keeps them too')
+})
+
+test('the client store coalesces overlapping card refreshes into one request each', async () => {
+  const original = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+  }
+  const bodies = []
+  const reply = payload => ({ status: 200, ok: true, async json() { return payload } })
+  globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector() { return null },
+  }
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init?.body ?? '{}')
+    if (String(url).endsWith('/layout')) {
+      return reply({ ok: true, value: { layout: { version: 2, revision: 1, zones: {}, cards: [] }, revision: 1 } })
+    }
+    if (String(url).endsWith('/refresh')) {
+      bodies.push(body)
+      return reply({ ok: true, value: { metrics: [], sources: [], nextDueAt: Date.now() + 60_000, revision: 1 } })
+    }
+    return reply({ ok: false, error: { code: 'not-found', message: 'unknown endpoint' } })
+  }
+  const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+  let dispose
+  try {
+    const store = createStore({ locale: { getSnapshot: () => ({ active: 'en' }) } })
+    dispose = store.start()
+    await tick()
+    bodies.length = 0
+    const first = store.refreshMetrics(['a'])
+    const second = store.refreshMetrics(['b'])
+    await Promise.all([first, second])
+    const scoped = bodies.filter(body => body.metrics !== undefined)
+    assert.deepEqual(scoped, [
+      { locale: 'en', force: true, metrics: ['a'] },
+      { locale: 'en', force: true, metrics: ['b'] },
+    ], 'the second card is merged into one follow-up request')
+    const count = bodies.length
+    await store.refreshMetrics([])
+    assert.equal(bodies.length, count, 'an empty target list sends no request')
+    dispose()
+  } finally {
+    dispose?.()
+    globalThis.fetch = original.fetch
+    globalThis.document = original.document
+    globalThis.window = original.window
+  }
+})
+
 test('a literal built-in field survives a reload unchanged', () => {
   const dir = tempDir()
   const store = new MetricsStore(dir)

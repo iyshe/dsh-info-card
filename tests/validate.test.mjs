@@ -119,6 +119,29 @@ test('rows cards validate and are bounded', () => {
   assert.equal(validateLayout({ ...rowsLayout, version: 3 }).error.code, 'invalid-layout')
 })
 
+test('cell content layout accepts inline and stacked only', () => {
+  const layout = {
+    version: 2,
+    revision: 1,
+    zones: {},
+    cards: [{
+      id: 'c1',
+      zone: 'top-right',
+      rows: [{ cells: [{ metric: 'm1', contentLayout: 'stacked' }, { metric: 'm2', contentLayout: 'inline' }] }],
+    }],
+  }
+  assert.equal(validateLayout(layout).ok, true)
+  const missing = { ...layout, cards: [{ ...layout.cards[0], rows: [{ cells: [{ metric: 'm1' }] }] }] }
+  assert.equal(validateLayout(missing).ok, true, 'the layout is optional')
+  const bad = { ...layout, cards: [{ ...layout.cards[0], rows: [{ cells: [{ metric: 'm1', contentLayout: 'diagonal' }] }] }] }
+  const rejected = validateLayout(bad)
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.error.code, 'invalid-layout')
+  assert.match(rejected.error.field, /contentLayout$/)
+  const wrongType = { ...layout, cards: [{ ...layout.cards[0], rows: [{ cells: [{ metric: 'm1', contentLayout: 1 }] }] }] }
+  assert.equal(validateLayout(wrongType).ok, false)
+})
+
 const layout = {
   version: 1,
   revision: 1,

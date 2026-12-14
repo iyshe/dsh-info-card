@@ -1,10 +1,21 @@
 /** Card document normalization for the Host: one shape in memory (rows) and a lossless legacy mapping. */
 
-/** @param {any} card @returns {Array<{cells: Array<{metric: string}>}>} */
+export type CellContentLayout = 'inline' | 'stacked'
+export type Cell = { metric?: string, contentLayout?: CellContentLayout }
+
+/** @param {any} card @returns {Array<{cells: Array<Cell>}>} */
 export function cardRows(card) {
   if (Array.isArray(card?.rows)) {
     return card.rows.map(row => ({
-      cells: Array.isArray(row?.cells) ? row.cells.map(cell => ({ metric: cell?.metric })) : [],
+      cells: Array.isArray(row?.cells) ? row.cells.map(cell => {
+        // The layout save round-trips through this function; dropping the cell
+        // layout here would silently revert every stacked cell to inline.
+        const next: Cell = { metric: cell?.metric }
+        if (cell?.contentLayout === 'inline' || cell?.contentLayout === 'stacked') {
+          next.contentLayout = cell.contentLayout
+        }
+        return next
+      }) : [],
     }))
   }
   const metrics = Array.isArray(card?.metrics) ? card.metrics : []

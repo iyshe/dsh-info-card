@@ -111,6 +111,38 @@ test('a definition without a refresh interval falls back to five minutes', async
   assert.equal(scheduler.nextDueAt(plain, map), now + 300_000)
 })
 
+test('a scoped refresh fetches only its targets and still returns the full snapshot', async () => {
+  let now = 1000
+  const harness = makePreset(() => now, def => def.id)
+  const scheduler = new Scheduler({ now: () => now, backoffMs: [60_000] })
+  const map = new Map([['p', harness.preset]])
+  const all = defs()
+  await scheduler.refresh(all, map, {}, {})
+  assert.equal(harness.state.calls, 2)
+  const before = scheduler.snapshot(all, map).metrics.find(metric => metric.id === 'd0')
+
+  now += 1000
+  const scoped = await scheduler.refresh(all, map, {}, { force: true, only: new Set(['d1']) })
+  assert.equal(harness.state.calls, 3, 'only the requested group is fetched')
+  assert.equal(scoped.metrics.length, 2, 'the snapshot still covers every item')
+  assert.equal(scoped.metrics.find(metric => metric.id === 'd0').fetchedAt, before.fetchedAt, 'the untouched item keeps its timestamp')
+  assert.equal(scoped.metrics.find(metric => metric.id === 'd1').fetchedAt, now)
+})
+
+test('a scope that matches nothing returns a snapshot without fetching', async () => {
+  let now = 1000
+  const harness = makePreset(() => now, def => def.id)
+  const scheduler = new Scheduler({ now: () => now })
+  const map = new Map([['p', harness.preset]])
+  const all = defs()
+  await scheduler.refresh(all, map, {}, {})
+  assert.equal(harness.state.calls, 2)
+  now += 1000
+  const scoped = await scheduler.refresh(all, map, {}, { only: new Set(['ghost']) })
+  assert.equal(harness.state.calls, 2)
+  assert.equal(scoped.metrics.length, 2)
+})
+
 test('no resolvable source parks the next attempt a minute away', () => {
   const scheduler = new Scheduler({ now: () => 5000 })
   const unknown = [{ id: 'x', label: 'x', preset: 'gone', format: { kind: 'text' }, display: { type: 'text' } }]

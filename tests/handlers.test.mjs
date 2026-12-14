@@ -461,3 +461,84 @@ test('test reports unconfigured when the referenced donor has no value', async (
   assert.equal(result.value.status, 'unconfigured')
   assert.equal(result.value.error.code, 'missing-input')
 })
+
+test('a scoped refresh only fetches the requested source and returns every item', async () => {
+  const calls = []
+  const { handler } = harness({
+    fetchImpl: async url => {
+      const target = String(url)
+      calls.push(target)
+      const body = target.includes('/expensive') ? { expensive: 3 } : { data: { balance: 12.5 } }
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  await handler('platform/define', { platform: userPlatform }, undefined)
+  const credits = { ...userDef, id: 'm-open', request: { method: 'GET', path: '/api/v1/credits' }, extract: { value: '$.data.balance' } }
+  const expensive = {
+    ...userDef, id: 'm-other', label: 'Other',
+    request: { method: 'GET', path: '/api/v1/expensive' }, extract: { value: '$.expensive' },
+  }
+  assert.equal((await handler('define', { def: credits }, undefined)).ok, true)
+  assert.equal((await handler('define', { def: expensive }, undefined)).ok, true)
+  const initial = await handler('refresh', { force: true }, undefined)
+  assert.equal(initial.ok, true)
+  const untouched = initial.value.metrics.find(metric => metric.id === 'm-other')
+  assert.equal(untouched.status, 'ok')
+
+  calls.length = 0
+  const scoped = await handler('refresh', { force: true, metrics: ['m-open'] }, undefined)
+  assert.equal(scoped.ok, true)
+  assert.equal(calls.length, 1, 'only the requested source is fetched')
+  assert.match(calls[0], /\/api\/v1\/credits/)
+  assert.equal(scoped.value.metrics.length, initial.value.metrics.length, 'the snapshot keeps every metadata item')
+  assert.equal(scoped.value.metrics.find(metric => metric.id === 'm-other').fetchedAt, untouched.fetchedAt)
+  assert.equal(typeof scoped.value.nextDueAt, 'number')
+})
+
+test('a scoped refresh follows the reference chain', async () => {
+  const urls = []
+  const { handler } = harness({
+    fetchImpl: async url => {
+      urls.push(String(url))
+      return new Response(JSON.stringify(weatherPayload()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  const consumer = await handler('define', { def: weatherDef('w-refresh', { ref: 'sys-hostname' }) }, undefined)
+  assert.equal(consumer.ok, true)
+  assert.equal(urls.length, 0, 'defining an item fetches nothing')
+  const result = await handler('refresh', { force: true, metrics: ['w-refresh'] }, undefined)
+  assert.equal(result.ok, true)
+  assert.match(urls[0] ?? '', /wttr\.in\//, 'the consumer source is fetched')
+  const metric = result.value.metrics.find(entry => entry.id === 'w-refresh')
+  assert.equal(metric.status, 'ok', 'the donor was fetched in the same pass so the consumer could resolve')
+})
+
+test('a malformed metrics filter is refused and an unknown id fetches nothing', async () => {
+  const calls = []
+  const { handler } = harness({
+    fetchImpl: async url => {
+      calls.push(String(url))
+      return new Response(JSON.stringify({ data: { balance: 12.5 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  const notArray = await handler('refresh', { metrics: 'm-open' }, undefined)
+  assert.equal(notArray.ok, false)
+  assert.equal(notArray.error.code, 'bad-request')
+  const badEntry = await handler('refresh', { metrics: ['m-open', 1] }, undefined)
+  assert.equal(badEntry.ok, false)
+  assert.equal(badEntry.error.code, 'bad-request')
+
+  const unknown = await handler('refresh', { force: true, metrics: ['ghost'] }, undefined)
+  assert.equal(unknown.ok, true)
+  assert.equal(calls.length, 0, 'an unmatched scope refreshes no source')
+  assert.ok(Array.isArray(unknown.value.metrics))
+})

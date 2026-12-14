@@ -9,6 +9,8 @@ import { blank, failed, unconfigured } from '../metric-result.ts'
 const MISSING = '—'
 const DEEPSEEK_USAGE = 'https://platform.deepseek.com/usage'
 
+type RuntimeSource = { env?: Record<string, string | undefined>, argv?: string[], resourcesPath?: string }
+
 /** @param {string|undefined} installDir @returns {string|undefined} */
 function versionOf(installDir) {
   if (typeof installDir !== 'string' || installDir === '') return undefined
@@ -44,17 +46,60 @@ export function formatMegabytes(bytes) {
 }
 
 /**
+ * Directories worth checking for the running CLI manifest. The Host process
+ * does not necessarily receive DSH_INSTALL_DIR (it is set for tool
+ * subprocesses), so the packaged Desktop app is also located from the argv
+ * the host was launched with and from Electron's resources path.
+ */
+function installCandidates(override, scope) {
+  const dirs = []
+  const seen = new Set()
+  const add = dir => {
+    if (typeof dir !== 'string' || dir === '' || seen.has(dir)) return
+    seen.add(dir)
+    dirs.push(dir)
+  }
+  add(override.installDir)
+  add(scope.env.DSH_INSTALL_DIR)
+  for (const arg of scope.argv) {
+    if (typeof arg !== 'string' || !arg.includes('app.asar')) continue
+    add(join(arg, 'node_modules', '@deepseek-ai', 'dsh'))
+    add(arg)
+  }
+  if (typeof scope.resourcesPath === 'string' && scope.resourcesPath !== '') {
+    add(join(scope.resourcesPath, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh'))
+    add(join(scope.resourcesPath, 'app.asar', 'dsh'))
+    add(join(scope.resourcesPath, 'app.asar'))
+  }
+  return dirs
+}
+
+/**
  * The runtime facts, with an injection point for tests.
  * @param {Record<string, any>} env
+ * @param {{env?: Record<string, string|undefined>, argv?: string[], resourcesPath?: string}} [source]
  */
-export function dshRuntime(env) {
+export function dshRuntime(env, source: RuntimeSource = {}) {
   const override = env?.dsh ?? {}
-  const processEnv = process.env
-  const installDir = override.installDir ?? processEnv.DSH_INSTALL_DIR
+  const scope = {
+    env: source.env ?? process.env,
+    argv: source.argv ?? process.argv,
+    resourcesPath: source.resourcesPath ?? (process as any).resourcesPath,
+  }
+  const candidates = installCandidates(override, scope)
+  let resolvedDir
+  let resolvedVersion
+  for (const dir of candidates) {
+    const found = versionOf(dir)
+    if (found === undefined) continue
+    resolvedDir = dir
+    resolvedVersion = found
+    break
+  }
   return {
-    version: override.version ?? versionOf(installDir),
-    profile: override.profile ?? processEnv.DSH_PROFILE,
-    home: override.home ?? installDir,
+    version: override.version ?? resolvedVersion,
+    profile: override.profile ?? scope.env.DSH_PROFILE,
+    home: override.home ?? (resolvedDir ?? candidates[0]),
     node: override.node ?? process.versions.node,
     electron: override.electron ?? process.versions.electron,
     uptime: override.uptime ?? process.uptime(),

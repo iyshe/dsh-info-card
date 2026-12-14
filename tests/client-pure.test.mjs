@@ -7,7 +7,7 @@ import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-p
 import { previewScale } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
 import { cardRows, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
-import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
+import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
   assert.equal(makeT('zh')( 'cards'), '卡片')
@@ -178,6 +178,18 @@ test('legacy cards map to rows losslessly', () => {
   assert.deepEqual(metricIdsOf({ rows: [{ cells: [{ metric: 'a' }, { metric: 'a' }] }] }), ['a', 'a'])
 })
 
+test('cells keep their content layout only when it is a known value', () => {
+  assert.deepEqual(
+    cardRows({ rows: [{ cells: [{ metric: 'a', contentLayout: 'stacked' }, { metric: 'b', contentLayout: 'inline' }] }] }),
+    [{ cells: [{ metric: 'a', contentLayout: 'stacked' }, { metric: 'b', contentLayout: 'inline' }] }],
+  )
+  assert.deepEqual(
+    cardRows({ rows: [{ cells: [{ metric: 'a', contentLayout: 'diagonal' }] }] }),
+    [{ cells: [{ metric: 'a' }] }],
+    'an unknown layout falls back to the left/right default',
+  )
+})
+
 test('the row editor knows its limits and completeness', () => {
   let rows = setCellMetric([{ cells: [{ metric: undefined }] }], 0, 0, 'a')
   assert.equal(isComplete(rows), true)
@@ -188,6 +200,11 @@ test('the row editor knows its limits and completeness', () => {
   rows = setCellMetric(rows, 0, 1, 'b')
   assert.equal(isComplete(rows), true)
   assert.deepEqual(trimmedRows(rows), [{ cells: [{ metric: 'a' }, { metric: 'b' }] }])
+
+  const stacked = setCellLayout([{ cells: [{ metric: 'a' }] }], 0, 0, 'stacked')
+  assert.deepEqual(trimmedRows(stacked), [{ cells: [{ metric: 'a', contentLayout: 'stacked' }] }])
+  assert.deepEqual(setCellLayout(stacked, 0, 0, 'inline'), [{ cells: [{ metric: 'a' }] }], 'inline clears the field')
+  assert.deepEqual(trimmedRows(setCellMetric(stacked, 0, 0, 'b')), [{ cells: [{ metric: 'b', contentLayout: 'stacked' }] }], 'changing metadata keeps the layout')
 
   let four = [{ cells: [{ metric: 'a' }] }]
   for (let index = 0; index < 3; index += 1) four = addCell(four, 0)

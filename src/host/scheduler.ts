@@ -207,14 +207,20 @@ export class Scheduler {
    * @param {Array<Record<string, any>>} defs
    * @param {Map<string, Record<string, any>>} presetsById
    * @param {Record<string, any>} env
-   * @param {{force?: boolean, signal?: AbortSignal}} [options]
+   * @param {{force?: boolean, signal?: AbortSignal, only?: Set<string>}} [options]
    */
-  async refresh(defs: any[], presetsById: Map<string, any>, env: Record<string, any>, options: { force?: boolean, signal?: AbortSignal } = {}) {
+  async refresh(defs: any[], presetsById: Map<string, any>, env: Record<string, any>, options: { force?: boolean, signal?: AbortSignal, only?: Set<string> } = {}) {
     const force = options.force === true
-    const { levels } = dependencyLevels(defs)
-    const maxLevel = defs.reduce((max, def) => Math.max(max, levels.get(def.id) ?? 0), 0)
+    const only = options.only !== undefined && options.only.size > 0 ? options.only : undefined
+    // A scoped pass fetches only the requested definitions (and whatever the
+    // handler added for references), but still returns and prunes against the
+    // full document so no other source loses its timestamps.
+    const fetchDefs = only === undefined ? defs : defs.filter(def => only.has(def.id))
+    if (fetchDefs.length === 0) return this.snapshot(defs, presetsById)
+    const { levels } = dependencyLevels(fetchDefs)
+    const maxLevel = fetchDefs.reduce((max, def) => Math.max(max, levels.get(def.id) ?? 0), 0)
     const donorIds = new Set()
-    for (const def of defs) {
+    for (const def of fetchDefs) {
       for (const ref of refsOf(def)) donorIds.add(ref.id)
     }
     // A forced pass must not fetch the same group twice: early waves only carry
@@ -281,14 +287,14 @@ export class Scheduler {
     // rest to the final wave lets a literal and a reference that resolve to the
     // same source share a single request instead of racing in separate waves.
     for (let level = 0; level < maxLevel; level++) {
-      const view = this.resolveDefs(defs)
+      const view = this.resolveDefs(fetchDefs)
       await fetchWave(view.defs.filter(def => (levels.get(def.id) ?? 0) === level && donorIds.has(def.id)))
     }
-    const finalView = this.resolveDefs(defs)
+    const finalView = this.resolveDefs(fetchDefs)
     await fetchWave(finalView.defs)
-    const active = new Set([...this.groups(finalView.defs, presetsById).keys()])
+    const known = new Set([...this.groups(defs, presetsById).keys()])
     for (const key of [...this.entries.keys()]) {
-      if (!active.has(key)) this.entries.delete(key)
+      if (!known.has(key)) this.entries.delete(key)
     }
     return this.snapshot(defs, presetsById)
   }

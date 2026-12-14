@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dsh, formatDuration, formatMegabytes } from '../src/host/presets/dsh.ts'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { dsh, dshRuntime, formatDuration, formatMegabytes } from '../src/host/presets/dsh.ts'
 
 const def = field => ({
   id: field,
@@ -46,6 +49,37 @@ test('unavailable facts show a placeholder, never a fabricated value', async () 
     assert.equal(metrics.get(id).status, 'ok')
     assert.equal(metrics.get(id).text, '—')
   }
+})
+
+test('the running version falls back to the packaged manifest without the env var', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-runtime-'))
+  const packageDir = join(root, 'app.asar', 'dsh', 'node_modules', '@deepseek-ai', 'dsh')
+  mkdirSync(packageDir, { recursive: true })
+  writeFileSync(join(packageDir, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: '9.9.9' }))
+
+  const fromArgv = dshRuntime({ dsh: {} }, {
+    env: {},
+    argv: ['electron', join(root, 'app.asar', 'dsh-desktop-host', 'lib', 'index.js'), join(root, 'app.asar', 'dsh')],
+    resourcesPath: '',
+  })
+  assert.equal(fromArgv.version, '9.9.9')
+  assert.equal(fromArgv.home, packageDir)
+
+  const fromResources = dshRuntime({ dsh: {} }, {
+    env: {},
+    argv: ['electron'],
+    resourcesPath: root,
+  })
+  assert.equal(fromResources.version, '9.9.9')
+  assert.equal(fromResources.home, packageDir)
+
+  const fromEnv = dshRuntime({ dsh: {} }, {
+    env: { DSH_INSTALL_DIR: packageDir, DSH_PROFILE: 'desktop' },
+    argv: ['electron'],
+    resourcesPath: '',
+  })
+  assert.equal(fromEnv.version, '9.9.9')
+  assert.equal(fromEnv.profile, 'desktop')
 })
 
 test('dsh never requires a session service', async () => {

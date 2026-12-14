@@ -73,18 +73,19 @@ export function MetricValue({
   if (display.type !== 'text') {
     return <span className={kit.value} title={t('unknownDisplay')}>{metric.text ?? ''}</span>;
   }
-  return <span className={kit.inline}><span className={kit.value} style={directionStyle}>{metric.text ?? ''}</span>{staleDot}</span>;
+  return <span className={kit.inline}><span className={kit.value} data-kind={metric.kind} style={directionStyle}>{metric.text ?? ''}</span>{staleDot}</span>;
 }
 
 /** One cell: the label sits left, the readout right, even when a row shares several cells. */
 export function MetricCell({
+  cell,
   metric,
   prefix,
   t,
   now,
   card
 }: any) {
-  return <span className={kit.cell}><span className={kit.label} title={prefix}>{prefix}</span><MetricValue metric={metric} inline={false} t={t} now={now} card={card} /></span>;
+  return <span className={kit.cell} data-cell-layout={cell?.contentLayout === 'stacked' ? 'stacked' : undefined}><span className={kit.label} title={prefix}>{prefix}</span><MetricValue metric={metric} inline={false} t={t} now={now} card={card} /></span>;
 }
 
 /** One row of cells; cells in the same row share the available width equally. */
@@ -100,6 +101,6 @@ export function CellRow({
   return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
     const metric = metrics[index];
     const prefix = prefixOf?.(cell, index) ?? metric?.label ?? cell.metric;
-    return <MetricCell key={`${rowIndex}:${index}`} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
+    return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
   })}</span>;
 }

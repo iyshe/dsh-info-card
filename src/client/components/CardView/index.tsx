@@ -61,6 +61,19 @@ export function CardMenu({
     }
   }}><button type="button" role="menuitem" onClick={() => onEdit()}>{t('edit')}</button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={() => onDelete()} {...popupProps()}><button type="button" role="menuitem" data-danger="true">{t('remove')}</button></Popconfirm></div>;
 }
+
+/** Card-level refresh trigger: the busy state and the spin/aria wiring live here. */
+export function CardRefreshButton({
+  busy,
+  onRefresh,
+  t
+}: any) {
+  return <button type="button" className={kit.refresh} aria-label={t('refreshCard')} title={t('refreshCard')} aria-busy={busy ? 'true' : undefined} disabled={busy} data-card-control="" data-card-refresh="" onPointerDown={event => event.stopPropagation()} onClick={event => {
+    event.stopPropagation();
+    void onRefresh();
+  }}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.4 5.2A4.6 4.6 0 1 0 11.9 8.4" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" /><path d="M11.8 2.7v3h-3" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg></button>;
+}
+
 export function CardView({
   card,
   metrics,
@@ -80,9 +93,11 @@ export function CardView({
 }: any) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAt, setMenuAt] = useState(null);
+  const [refreshing, setRefreshing] = useState(false);
   const triggerRef = useRef(null);
   const rows = cardRows(card);
   const cellList = rows.flatMap(row => row.cells);
+  const refreshable = metrics.some((metric: any) => metric !== undefined && metric.status !== 'link' && metric.format?.live === undefined);
   const single = cellList.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
   const label = card.label ?? single?.label ?? t('details');
@@ -108,6 +123,15 @@ export function CardView({
     setMenuOpen(false);
     setMenuAt(null);
     if (returnFocus) setTimeout(() => triggerRef.current?.focus?.(), 0);
+  };
+  const refreshCard = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await store.refreshMetrics?.(cellList.map(cell => cell.metric).filter(id => typeof id === 'string' && id !== ''));
+    } finally {
+      setRefreshing(false);
+    }
   };
   useEffect(() => {
     if (!menuOpen) return;
@@ -158,10 +182,10 @@ export function CardView({
       event.stopPropagation();
       closeMenu(true);
     }
-  }}><button type="button" ref={triggerRef} className={kit.more} aria-label={t('rowActions')} aria-haspopup="menu" aria-expanded={menuOpen} data-card-control="" onPointerDown={event => event.stopPropagation()} onClick={event => {
+  }}><span className={kit.actions} data-card-control="">{refreshable ? <CardRefreshButton busy={refreshing} onRefresh={refreshCard} t={t} /> : null}<button type="button" ref={triggerRef} className={kit.more} aria-label={t('rowActions')} aria-haspopup="menu" aria-expanded={menuOpen} data-card-control="" onPointerDown={event => event.stopPropagation()} onClick={event => {
       event.stopPropagation();
       if (menuOpen) closeMenu(false);else openMenu();
-    }}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.3" fill="currentColor" /><circle cx="7" cy="7" r="1.3" fill="currentColor" /><circle cx="11" cy="7" r="1.3" fill="currentColor" /></svg></button>{menuOpen && menuAt !== null ? createPortal(<CardMenu t={t} style={{
+    }}><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.3" fill="currentColor" /><circle cx="7" cy="7" r="1.3" fill="currentColor" /><circle cx="11" cy="7" r="1.3" fill="currentColor" /></svg></button></span>{menuOpen && menuAt !== null ? createPortal(<CardMenu t={t} style={{
       left: menuAt.left,
       top: menuAt.top
     }} onEdit={() => {

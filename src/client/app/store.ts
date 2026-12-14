@@ -395,13 +395,15 @@ export function createStore(ctx: any): any {
   }
 
   let started = false
-  let requestRefresh: (force: boolean) => void = () => {}
+  let requestRefresh: (force: boolean, targets?: string[]) => Promise<void> = async () => {}
   const start = () => {
     if (started) return () => {}
     started = true
     let disposed = false
     let timer: any = null
     let refreshing = false
+    let pendingTargets: Set<string> | null = null
+    let waiters: Array<() => void> = []
     const visible = () => typeof document === 'undefined' || document.visibilityState === 'visible'
     const clearTimer = () => {
       if (timer !== null) {
@@ -415,16 +417,39 @@ export function createStore(ctx: any): any {
       const delay = nextRefreshDelay(state.snapshot?.nextDueAt, Date.now())
       timer = setTimeout(() => { void refreshNow(false) }, delay)
     }
-    const refreshNow = async (force: boolean) => {
-      if (disposed || refreshing || !visible()) return
+    const settleWaiters = () => {
+      const pending = waiters
+      waiters = []
+      for (const done of pending) done()
+    }
+    const refreshNow = async (force: boolean, targets?: string[]): Promise<void> => {
+      if (disposed || !visible()) return
+      if (refreshing) {
+        if (targets !== undefined && targets.length > 0) {
+          pendingTargets = new Set([...(pendingTargets ?? []), ...targets])
+          return new Promise<void>(resolve => {
+            waiters.push(resolve)
+          })
+        }
+        return
+      }
       refreshing = true
       try {
-        await loadSnapshot('refresh', force ? { force: true } : undefined)
+        const payload: Record<string, any> = {}
+        if (force) payload.force = true
+        if (targets !== undefined && targets.length > 0) payload.metrics = targets
+        await loadSnapshot('refresh', Object.keys(payload).length === 0 ? undefined : payload)
       } catch (error: any) {
         if (!disposed) set({ banner: error.message })
       } finally {
         refreshing = false
         schedule()
+        if (pendingTargets !== null) {
+          const merged = [...pendingTargets]
+          pendingTargets = null
+          await refreshNow(true, merged)
+        }
+        settleWaiters()
       }
     }
     const boot = async () => {
@@ -442,9 +467,13 @@ export function createStore(ctx: any): any {
     }
     void boot()
     const refresh = () => { void refreshNow(false) }
-    requestRefresh = force => { void refreshNow(force) }
+    requestRefresh = (force, targets) => refreshNow(force, targets)
     const onVisibility = () => {
-      if (visible()) refresh()
+      if (visible() && pendingTargets !== null) {
+        const merged = [...pendingTargets]
+        pendingTargets = null
+        void refreshNow(true, merged)
+      } else if (visible()) refresh()
       else clearTimer()
     }
     window.addEventListener('focus', refresh)
@@ -452,7 +481,7 @@ export function createStore(ctx: any): any {
     return () => {
       disposed = true
       started = false
-      requestRefresh = () => {}
+      requestRefresh = async () => {}
       clearTimer()
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', onVisibility)
@@ -473,7 +502,16 @@ export function createStore(ctx: any): any {
     openCardEditor,
     closeCardEditor,
     beginDrag,
-    refresh: (force = false) => requestRefresh(force === true),
+    refresh: (force = false) => {
+      void requestRefresh(force === true)
+    },
+    refreshMetrics: (ids: string[]) => {
+      const targets = Array.isArray(ids)
+        ? [...new Set(ids.filter(id => typeof id === 'string' && id !== ''))]
+        : []
+      if (targets.length === 0) return Promise.resolve()
+      return requestRefresh(true, targets)
+    },
     setTab: (key: string) => { if (state.tab !== key) set({ tab: key }) },
     shouldIgnoreClick: () => Date.now() < suppressClickUntil,
   }
