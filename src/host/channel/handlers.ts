@@ -5,7 +5,6 @@ import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
 import { assertPublicHost } from '../core/fetch-guard.ts'
 import { presetCatalog } from '../presets/index.ts'
-import { createHttpPreset } from '../presets/http.ts'
 
 function ok(value) {
   return { ok: true, value }

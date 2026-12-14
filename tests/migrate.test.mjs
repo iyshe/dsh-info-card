@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { migrateDataV2 } from '../src/host/core/migrate.ts'
+import { migrateDataV2, migrateDataV3 } from '../src/host/core/migrate.ts'
 
 function writeV1(dir) {
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
@@ -104,4 +104,49 @@ test('migration without custom definitions still normalizes the layout', () => {
   const layout = JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))
   assert.deepEqual(layout.cards[0].rows, [{ cells: [{ metric: 'a' }, { metric: 'b' }] }])
   assert.equal(existsSync(join(dir, 'legacy-custom.json')), false)
+})
+test('migration v3 moves each interface request into the metadata item', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'info-card-v3-'))
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
+    version: 2,
+    settings: { timeoutMs: 8000, allowHttp: false },
+    platforms: [{
+      id: 'quotes', label: 'Quotes', baseUrl: 'https://api.example.com',
+      auth: { type: 'none' },
+      params: [{ key: 'region', label: 'Region', type: 'text', value: 'cn' }],
+      interfaces: [{
+        id: 'price', label: 'Price', method: 'GET', path: '/v1/{symbol}',
+        query: { region: '{region}', period: '{period}' },
+        fields: [{ id: 'symbol', label: 'Symbol', type: 'text' }, { id: 'period', label: 'Period', type: 'text' }],
+      }],
+    }],
+    defs: [
+      {
+        id: 'q1', label: 'Quote', preset: 'quotes', interface: 'price', fields: { symbol: 'AAPL', period: '1d' },
+        format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.price' },
+      },
+      { id: 'builtin', label: 'Time', preset: 'system', interface: 'clock', fields: { mode: 'time' } },
+    ],
+    seeded: true,
+  }))
+
+  const report = migrateDataV3(dir)
+  assert.deepEqual(report, { migrated: true, requests: 1 })
+  const metrics = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
+  assert.equal(metrics.version, 3)
+  assert.equal(metrics.platforms[0].interfaces, undefined, 'the platform keeps only its connection')
+  assert.deepEqual(metrics.platforms[0].params[0], { key: 'region', label: 'Region', type: 'text', value: 'cn' })
+
+  const moved = metrics.defs.find(def => def.id === 'q1')
+  assert.equal(moved.interface, undefined)
+  assert.equal(moved.fields, undefined)
+  assert.deepEqual(moved.request, { method: 'GET', path: '/v1/AAPL', query: { region: 'cn', period: '1d' } })
+
+  const builtin = metrics.defs.find(def => def.id === 'builtin')
+  assert.equal(builtin.interface, 'clock', 'built-in readouts keep their interface selector')
+  assert.ok(existsSync(join(dir, 'metrics.pre-v3.json')), 'the previous file is backed up')
+
+  const before = readFileSync(join(dir, 'metrics.json'), 'utf8')
+  assert.deepEqual(migrateDataV3(dir), { migrated: false, requests: 0 }, 'the second run is a no-op')
+  assert.equal(readFileSync(join(dir, 'metrics.json'), 'utf8'), before)
 })

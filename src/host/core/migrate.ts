@@ -58,6 +58,87 @@ function pruneCard(card, customIds) {
   return { ...rest, rows }
 }
 
+const TEMPLATE = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
+
+/** Replace known placeholders, leave unknown ones in place (runtime reports them). */
+function looseText(value, context) {
+  if (typeof value !== 'string') return value
+  return value.replace(TEMPLATE, (match, name) => {
+    if (!Object.prototype.hasOwnProperty.call(context, name)) return match
+    const found = context[name]
+    return found === undefined || found === null ? match : String(found)
+  })
+}
+
+function looseValue(value, context) {
+  if (typeof value === 'string') return looseText(value, context)
+  if (Array.isArray(value)) return value.map(entry => looseValue(entry, context))
+  if (value !== null && typeof value === 'object') {
+    const out = {}
+    for (const [key, entry] of Object.entries(value)) out[key] = looseValue(entry, context)
+    return out
+  }
+  return value
+}
+
+/**
+ * Migrate metrics.json to version 3: the request definition moves from the
+ * platform's interface list into each metadata item, rendered with the values
+ * that item already carried. Platform descriptors keep only the connection.
+ * Safe to re-run: the version gate makes it idempotent.
+ * @param {string} dir - data directory.
+ * @returns {{migrated: boolean, requests: number}}
+ */
+export function migrateDataV3(dir: string) {
+  const metricsFile = join(dir, 'metrics.json')
+  const read = readJsonFile(metricsFile)
+  if (read.missing === true || read.value === null || typeof read.value !== 'object' || Array.isArray(read.value)) {
+    return { migrated: false, requests: 0 }
+  }
+  const raw = read.value
+  if (Number(raw.version) >= 3) return { migrated: false, requests: 0 }
+
+  const platforms: any[] = Array.isArray(raw.platforms) ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object') : []
+  const byId = new Map<string, any>(platforms.map(platform => [platform.id, platform]))
+  const defs: any[] = Array.isArray(raw.defs) ? raw.defs : []
+  let requests = 0
+
+  const nextDefs = defs.map((def: any) => {
+    if (def === null || typeof def !== 'object' || Array.isArray(def)) return def
+    const platform = byId.get(def.preset)
+    if (platform === undefined) return def
+    const iface = (Array.isArray(platform.interfaces) ? platform.interfaces : []).find(entry => entry?.id === def.interface)
+    if (iface === undefined) return def
+    const context = {}
+    for (const param of Array.isArray(platform.params) ? platform.params : []) {
+      if (param?.value !== undefined) context[param.key] = param.value
+    }
+    for (const [key, value] of Object.entries(def.fields ?? {})) context[key] = value
+    requests += 1
+    const request = {
+      method: iface.method ?? 'GET',
+      path: looseText(iface.path ?? '/', context),
+      ...(iface.query === undefined ? {} : { query: looseValue(iface.query, context) }),
+      ...(iface.body === undefined ? {} : { body: looseValue(iface.body, context) }),
+    }
+    const { interface: _interface, fields: _fields, ...rest } = def
+    return { ...rest, request }
+  })
+
+  const nextPlatforms = platforms.map(platform => {
+    const { interfaces: _interfaces, ...rest } = platform
+    return rest
+  })
+
+  try {
+    copyFileSync(metricsFile, join(dir, 'metrics.pre-v3.json'))
+  } catch {
+    // A failed backup never blocks the migration.
+  }
+  writeJsonFile(metricsFile, { ...raw, version: 3, platforms: nextPlatforms, defs: nextDefs })
+  return { migrated: true, requests }
+}
+
 /**
  * Migrate metrics.json/layout.json to version 2 once. Safe to re-run: the metrics
  * version is the gate and every step is idempotent.

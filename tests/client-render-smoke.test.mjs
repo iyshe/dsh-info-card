@@ -52,7 +52,6 @@ const { CardView, CardMenu } = await import('../src/client/components/CardView/i
 const { CardModal } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
 const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
-const { InterfaceModal } = await import('../src/client/components/InterfaceModal/index.tsx')
 const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
@@ -323,24 +322,13 @@ test('the platform editor shows connection, authentication and parameters', () =
   assert.match(builtinText, /Balance/, 'each item shows its interface label')
 })
 
-test('the interface dialog lists and edits a platform interface', () => {
-  const builtin = InterfaceModal({
-    store, t, active: 'en', platform: definitions.platforms[0], onClose: noop, onError: noop,
+test('the metadata detail lists items without exposing an interface manager', () => {
+  const builtin = PlatformModal({
+    ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: true, onClose: noop, onSaved: noop, onError: noop,
   })
-  const title = collect(builtin, element => typeof element.props?.title === 'string')[0].props.title
-  assert.match(title, /Interfaces/)
-  const listText = texts(expandLayout(builtin)).join(' ')
-  assert.match(listText, /Balance/)
-  assert.match(listText, /GET \//)
-  assert.match(listText, /\+ Add interface/)
-
-  const empty = InterfaceModal({
-    store, t, active: 'en', platform: { ...definitions.platforms[0], interfaces: [] }, onClose: noop, onError: noop,
-  })
-  const emptyText = texts(expandLayout(empty)).join(' ')
-  assert.match(emptyText, /Path/)
-  assert.match(emptyText, /Interface fields/)
-  assert.match(emptyText, /\+ Add field/)
+  const text = texts(expandLayout(builtin)).join(' ')
+  assert.match(text, /Metric/)
+  assert.doesNotMatch(text, /Add interface/)
 })
 
 test('the segmented tabs expose roles, counts and arrow-key order', () => {
@@ -432,7 +420,6 @@ test('the platforms page lists built-ins read-only and offers the create action'
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /DeepSeek/)
   assert.match(rowText, /Built-in/)
-  assert.match(rowText, /1 interfaces/)
   assert.match(rowText, /1 metadata items/, 'the row shows how many metadata items use the platform')
   assert.match(rowText, /Signed in/)
   assert.equal(collect(rows[0], element => element.type === RowMenu).length, 0, 'built-in rows have no actions')

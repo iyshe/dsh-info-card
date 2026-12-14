@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { extractFields, finalizeMetric, normalizeDirection } from '../src/host/core/extract.ts'
 import { validateDef } from '../src/host/core/validate.ts'
 
-const presets = [{ id: 'http', interfaces: [{ id: 'quote', fields: [] }] }]
+const presets = [{ id: 'http', builtin: false, interfaces: [] }]
 
 const def = {
   id: 'q1',
   label: '报价',
   preset: 'http',
-  interface: 'quote',
+  request: { method: 'GET', path: '/quote' },
   format: { kind: 'text' },
   display: { type: 'text' },
   extract: { value: '$.price', direction: '$.change' },

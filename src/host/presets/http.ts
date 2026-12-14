@@ -1,7 +1,7 @@
 /** Declarative HTTP platform: the platform holds the connection, each metadata item its request. */
 import { extractFields, finalizeMetric } from '../core/extract.ts'
 import { safeFetchJson } from '../core/fetch-guard.ts'
-import { blank, failed, unconfigured } from '../metric-result.ts'
+import { blank, failed, linkMetrics, unconfigured } from '../metric-result.ts'
 
 const TOKEN = /\{([A-Za-z_][A-Za-z0-9_]*)\}/g
 
@@ -116,8 +116,14 @@ function stable(value) {
   return JSON.stringify(value)
 }
 
+/** A link item carries no request: it only points at a page. */
+function isLink(def) {
+  return def?.format?.kind === 'link'
+}
+
 /** Two items share a fetch only when their request definitions are identical. */
 function requestKey(def) {
+  if (isLink(def)) return `link:${def.link?.url ?? ''}`
   const request = requestOf(def) ?? {}
   return `http:${request.method ?? 'GET'}|${request.path ?? ''}|${stable(request.query ?? null)}|${stable(request.body ?? null)}`
 }
@@ -134,17 +140,25 @@ export function createHttpPreset(platform) {
     sourceKey: requestKey,
     async read(defs, env, signal) {
       const at = Date.now()
+      const links = defs.filter(isLink)
+      const requests = defs.filter(def => !isLink(def))
+      const map = new Map()
+      if (links.length > 0) {
+        for (const [id, metric] of linkMetrics(links, at, platform.baseUrl)) map.set(id, metric)
+      }
+      if (requests.length === 0) return map
       let raw
       try {
-        raw = await buildRequest(platform, defs[0], env, signal)
+        raw = await buildRequest(platform, requests[0], env, signal)
       } catch (error) {
         if (error.code === 'missing-param' || error.code === 'missing-credential' || error.code === 'missing-request') {
-          return unconfigured(defs, error.code, at)
+          for (const [id, metric] of unconfigured(requests, error.code, at)) map.set(id, metric)
+          return map
         }
-        return failed(defs, { code: error.code ?? 'request-failed', message: error.message ?? 'request failed' }, at)
+        for (const [id, metric] of failed(requests, { code: error.code ?? 'request-failed', message: error.message ?? 'request failed' }, at)) map.set(id, metric)
+        return map
       }
-      const map = new Map()
-      for (const def of defs) {
+      for (const def of requests) {
         try {
           map.set(def.id, finalizeMetric(def, extractFields(def, raw), at))
         } catch (error) {
@@ -157,6 +171,7 @@ export function createHttpPreset(platform) {
     },
     async probe(def, env, signal) {
       const at = Date.now()
+      if (isLink(def)) return { status: 'ok' }
       try {
         const raw = await buildRequest(platform, def, env, signal)
         const shape = shapeOf(raw)

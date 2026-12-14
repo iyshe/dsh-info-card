@@ -1,4 +1,4 @@
-/** Platform editor dialog: connection, authentication and shared parameters. Interface management lives in its own dialog. */
+/** Platform editor dialog: connection, authentication and shared parameters. A metadata item owns its request. */
 import * as React from 'react';
 import { useState } from 'react';
 import { Alert, Button, Input, Modal, Select, Space } from '../../ui/arco.tsx';
@@ -6,7 +6,7 @@ import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { CredentialField } from '../CredentialField/index.tsx';
 import { platformStatusLabel } from '../../app/i18n.ts';
-import { buildInterface, buildPlatform, interfaceDraftOf, localized, platformDraftOf, secretRefFor } from '../../app/platform.ts';
+import { buildPlatform, localized, platformDraftOf, secretRefFor } from '../../app/platform.ts';
 import css from './index.module.css';
 
 const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
@@ -42,10 +42,7 @@ export function PlatformModal({
     setError(null);
     onError(null);
     try {
-      const platformDraft = {
-        ...buildPlatform(draft),
-        interfaces: (platform?.interfaces ?? []).map(entry => buildInterface(interfaceDraftOf(entry, active)))
-      };
+      const platformDraft = buildPlatform(draft);
       await store.call(editing ? 'platform/update' : 'platform/define', editing ? {
         id: platform.id,
         platform: platformDraft
@@ -69,9 +66,12 @@ export function PlatformModal({
   if (readOnly) {
     return <Modal visible title={title} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
       width: 'min(720px, calc(100vw - 48px))'
-    }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid><Field label={t('label')}><span className={css.value}>{platformLabel}</span></Field><Field label={t('platformId')}><span className={css.mono}>{platform?.id}</span></Field><Field label={t('baseUrl')} wide><span className={css.mono}>{platform?.baseUrl ?? '—'}</span></Field><Field label={t('sectionAuth')}><span className={css.value}>{platformStatusLabel(t, platform?.status)}</span></Field></FieldGrid></DialogSection><DialogSection title={t('sectionInterfaces')} hint={t('builtinReadonly')}>{platform?.interfaces?.map(entry => <div key={entry.id} className={css.interface}><div className={css.interfacehead}><span className={css.value}>{localized(entry.label, active) || entry.id}</span><span className={css.mono}>{entry.id}</span><span className={css.meta}>{`${(entry.fields ?? []).length} ${t('interfaceFields')}`}</span></div></div>)}</DialogSection><DialogSection title={t('mainTab')} hint={`${platformDefs.length} ${t('summaryMetrics')}`}>{platformDefs.length === 0 ? <div className={css.meta}>{t('noMetrics')}</div> : platformDefs.map(def => {
+    }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid><Field label={t('label')}><span className={css.value}>{platformLabel}</span></Field><Field label={t('platformId')}><span className={css.mono}>{platform?.id}</span></Field><Field label={t('baseUrl')} wide><span className={css.mono}>{platform?.baseUrl ?? '—'}</span></Field><Field label={t('sectionAuth')}><span className={css.value}>{platformStatusLabel(t, platform?.status)}</span></Field></FieldGrid></DialogSection><DialogSection title={t('mainTab')} hint={t('builtinReadonly')}>{platformDefs.length === 0 ? <div className={css.meta}>{t('noMetrics')}</div> : platformDefs.map(def => {
       const entry = (platform?.interfaces ?? []).find(item => item.id === def.interface);
-      return <div key={def.id} className={css.interface}><div className={css.interfacehead}><span className={css.value}>{def.label}</span><span className={css.meta}>{localized(entry?.label, active) || def.interface || '—'}</span>{def.locked === true ? <span className={css.meta}>{t('builtin')}</span> : null}</div></div>;
+      const detail = entry === undefined
+        ? (def.request === undefined ? '—' : `${def.request.method ?? 'GET'} ${def.request.path ?? '/'}`)
+        : localized(entry.label, active) || def.interface;
+      return <div key={def.id} className={css.interface}><div className={css.interfacehead}><span className={css.value}>{def.label}</span><span className={css.meta}>{detail}</span>{def.locked === true ? <span className={css.meta}>{t('builtin')}</span> : null}</div></div>;
     })}</DialogSection></div></Modal>;
   }
   return <Modal visible title={title} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{

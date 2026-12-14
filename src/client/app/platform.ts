@@ -74,60 +74,8 @@ export function buildPlatform(draft) {
   }
 }
 
-export function newInterfaceDraft() {
-  return {
-    id: `i${Date.now().toString(36).slice(-5)}`,
-    label: '',
-    method: 'GET',
-    path: '/',
-    query: '',
-    body: '',
-    fields: []
-  }
-}
-
-export function interfaceDraftOf(entry, active) {
-  return {
-    id: entry.id,
-    label: localized(entry.label, active),
-    method: entry.method ?? 'GET',
-    path: entry.path ?? '/',
-    query: entry.query === undefined ? '' : JSON.stringify(entry.query),
-    body: entry.body === undefined ? '' : JSON.stringify(entry.body),
-    fields: (entry.fields ?? []).map(fieldEntry => ({
-      id: fieldEntry.id,
-      label: localized(fieldEntry.label, active),
-      type: fieldEntry.type ?? 'text',
-      options: (fieldEntry.options ?? []).join(',')
-    }))
-  }
-}
-
-export function buildInterface(entry) {
-  return {
-    id: entry.id.trim(),
-    label: entry.label.trim() === '' ? entry.id.trim() : entry.label.trim(),
-    method: entry.method,
-    path: entry.path.trim(),
-    ...(entry.query.trim() === '' ? {} : {
-      query: JSON.parse(entry.query)
-    }),
-    ...(entry.body.trim() === '' ? {} : {
-      body: JSON.parse(entry.body)
-    }),
-    fields: entry.fields.filter(fieldEntry => fieldEntry.id.trim() !== '').map(fieldEntry => ({
-      id: fieldEntry.id.trim(),
-      label: fieldEntry.label.trim() === '' ? fieldEntry.id.trim() : fieldEntry.label.trim(),
-      type: fieldEntry.type,
-      ...(fieldEntry.type === 'select' ? {
-        options: fieldEntry.options.split(',').map(option => option.trim()).filter(Boolean)
-      } : {})
-    }))
-  }
-}
-
-/** Rebuild a full platform descriptor from an existing one plus edited interface drafts. */
-export function buildDescriptor(platform, interfaces, active) {
+/** Rebuild a platform connection descriptor; interfaces no longer live on the platform. */
+export function buildDescriptor(platform, active) {
   return {
     id: platform.id,
     label: localized(platform.label, active) || platform.id,
@@ -135,7 +83,6 @@ export function buildDescriptor(platform, interfaces, active) {
     auth: platform.auth ?? {
       type: 'none'
     },
-    params: platform.params ?? [],
-    interfaces: interfaces.map(buildInterface)
+    params: platform.params ?? []
   }
 }

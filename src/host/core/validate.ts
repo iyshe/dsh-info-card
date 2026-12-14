@@ -153,24 +153,29 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
       if (problem !== undefined) return fail('invalid-field', `fields.${key}`, problem)
     }
   } else {
+    // A link item carries no request: it only opens a page.
     if (def.interface !== undefined) return fail('invalid-interface', 'interface', 'a metadata item defines its own request, not an interface')
-    const request = def.request
-    if (!isRecord(request)) return fail('invalid-request', 'request', 'a request definition is required')
-    if (!['GET', 'POST'].includes(request.method)) return fail('invalid-request', 'request.method', 'method must be GET or POST')
-    if (typeof request.path !== 'string' || !request.path.startsWith('/') || request.path.length > MAX_PATH_LENGTH || /\s/.test(request.path)) {
-      return fail('invalid-request', 'request.path', 'path must start with /, contain no spaces and stay within the length limit')
-    }
-    if (request.query !== undefined) {
-      if (!isRecord(request.query) || Object.keys(request.query).length > 16) {
-        return fail('invalid-request', 'request.query', 'query must be an object with at most 16 entries')
+    if (def.format?.kind === 'link') {
+      if (def.request !== undefined) return fail('invalid-request', 'request', 'a link item carries no request')
+    } else {
+      const request = def.request
+      if (!isRecord(request)) return fail('invalid-request', 'request', 'a request definition is required')
+      if (!['GET', 'POST'].includes(request.method)) return fail('invalid-request', 'request.method', 'method must be GET or POST')
+      if (typeof request.path !== 'string' || !request.path.startsWith('/') || request.path.length > MAX_PATH_LENGTH || /\s/.test(request.path)) {
+        return fail('invalid-request', 'request.path', 'path must start with /, contain no spaces and stay within the length limit')
       }
-      for (const [name, value] of Object.entries(request.query)) {
-        if (!HEADER_PATTERN.test(name)) return fail('invalid-request', `request.query.${name}`, 'query parameter name is malformed')
-        if (typeof value !== 'string' || value.length > 256) return fail('invalid-request', `request.query.${name}`, 'query values must be short strings')
+      if (request.query !== undefined) {
+        if (!isRecord(request.query) || Object.keys(request.query).length > 16) {
+          return fail('invalid-request', 'request.query', 'query must be an object with at most 16 entries')
+        }
+        for (const [name, value] of Object.entries(request.query)) {
+          if (!HEADER_PATTERN.test(name)) return fail('invalid-request', `request.query.${name}`, 'query parameter name is malformed')
+          if (typeof value !== 'string' || value.length > 256) return fail('invalid-request', `request.query.${name}`, 'query values must be short strings')
+        }
       }
-    }
-    if (request.body !== undefined && JSON.stringify(request.body).length > 8192) {
-      return fail('invalid-request', 'request.body', 'request body is too large')
+      if (request.body !== undefined && JSON.stringify(request.body).length > 8192) {
+        return fail('invalid-request', 'request.body', 'request body is too large')
+      }
     }
     if (def.fields !== undefined && Object.keys(def.fields).length > 0) {
       return fail('invalid-fields', 'fields', 'a metadata item uses its request definition; it declares no fields')

@@ -6,7 +6,7 @@ import { createHandlers } from './host/channel/handlers.ts'
 import { registerInfoCardRoute } from './host/channel/route.ts'
 import { pruneBuiltinCollisions } from './host/catalog.ts'
 import { isCredentialRef } from './host/core/credential.ts'
-import { migrateDataV2, mergeDeepseekPlatform } from './host/core/migrate.ts'
+import { migrateDataV2, migrateDataV3, mergeDeepseekPlatform } from './host/core/migrate.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createPresets } from './host/presets/index.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
@@ -27,6 +27,8 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
   const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'))
   const dataDir = resolveDataDir({ configured: config?.dataDir, pluginDir })
   migrateDataV2(dataDir.dir)
+  // Version 3 moves the request definition into each metadata item.
+  migrateDataV3(dataDir.dir)
 
   const store = new MetricsStore(dataDir.dir)
   const layout = new LayoutStore(dataDir.dir)

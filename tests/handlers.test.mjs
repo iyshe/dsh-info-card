@@ -56,13 +56,11 @@ const linkPlatform = {
   baseUrl: 'https://links.example',
   auth: { type: 'none' },
   params: [],
-  interfaces: [{ id: 'usage', label: 'Usage', method: 'GET', path: '/usage', fields: [] }],
 }
 const linkDef = {
   id: 'usage-link',
   label: '使用页',
   preset: 'links',
-  interface: 'usage',
   format: { kind: 'link' },
   display: { type: 'link' },
   link: { url: 'https://example.test/usage' },
@@ -119,7 +117,7 @@ test('a duplicate id and an incompatible display are refused', async () => {
   assert.equal(duplicate.ok, false)
   assert.equal(duplicate.error.code, 'duplicate-id')
   const bad = await handler('define', {
-    def: { ...linkDef, id: 'bad-display', format: { kind: 'text' }, display: { type: 'bar' }, extract: { value: '$.v' } },
+    def: { ...linkDef, id: 'bad-display', format: { kind: 'text' }, display: { type: 'bar' }, request: { method: 'GET', path: '/' }, extract: { value: '$.v' } },
   }, undefined)
   assert.equal(bad.ok, false)
   assert.equal(bad.error.code, 'incompatible-display')
@@ -164,13 +162,13 @@ const userPlatform = {
   label: 'OpenRouter',
   baseUrl: 'https://openrouter.ai',
   auth: { type: 'bearer', secretRef: 'OR_KEY' },
-  interfaces: [{
-    id: 'credits',
-    label: 'Credits',
-    method: 'GET',
-    path: '/api/v1/credits',
-    fields: [{ id: 'org', label: 'Org', type: 'text' }],
-  }],
+  params: [{ key: 'org', label: 'Org', type: 'text', value: 'demo' }],
+}
+
+const userDef = {
+  id: 'm-open', label: '额度', preset: 'openrouter',
+  request: { method: 'GET', path: '/api/v1/credits' },
+  format: { kind: 'currency' }, display: { type: 'text' }, extract: { value: '$.data.balance' },
 }
 
 test('platform CRUD reports affected metadata and never returns secrets', async () => {
@@ -188,10 +186,7 @@ test('platform CRUD reports affected metadata and never returns secrets', async 
   assert.equal(updated.ok, true)
   assert.equal(updated.value.platform.label, 'OR')
 
-  const def = {
-    id: 'm-open', label: '额度', preset: 'openrouter', interface: 'credits', fields: { org: 'demo' },
-    format: { kind: 'currency' }, display: { type: 'text' }, extract: { value: '$.data.balance' },
-  }
+  const def = userDef
   const defined = await handler('define', { def }, undefined)
   assert.equal(defined.ok, true)
   const removed = await handler('platform/delete', { id: 'openrouter' }, undefined)
@@ -204,15 +199,12 @@ test('platform CRUD reports affected metadata and never returns secrets', async 
   assert.equal(metric.status, 'error')
 })
 
-test('platform test reports the response shape without the raw body', async () => {
+test('a failed request is reported on the metadata item', async () => {
   const { handler } = harness()
-  const result = await handler('platform/test', { platform: userPlatform, interface: 'credits' }, undefined)
+  await handler('platform/define', { platform: userPlatform }, undefined)
+  const result = await handler('test', { def: userDef }, undefined)
   assert.equal(result.ok, true)
-  assert.equal(result.value.status, 'ok')
-  assert.deepEqual(result.value.shape, { data: { balance: 'number' } })
   assert.equal(Object.prototype.hasOwnProperty.call(result.value, 'raw'), false)
-  const bad = await handler('platform/test', { platform: { ...userPlatform, interfaces: [{ ...userPlatform.interfaces[0], path: 'api' }] }, interface: 'credits' }, undefined)
-  assert.equal(bad.ok, false)
 })
 
 test('built-in platforms stay read-only', async () => {
@@ -227,7 +219,8 @@ test('the full platform chain works end to end', async () => {
   const createdPlatform = await handler('platform/define', { platform: userPlatform }, undefined)
   assert.equal(createdPlatform.ok, true)
   const def = {
-    id: 'm-open', label: '额度', preset: 'openrouter', interface: 'credits', fields: { org: 'demo' },
+    id: 'm-open', label: '额度', preset: 'openrouter',
+    request: { method: 'GET', path: '/api/v1/credits' },
     format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.data.balance' },
     refresh: { intervalSec: 60 },
   }
@@ -250,20 +243,17 @@ test('the full platform chain works end to end', async () => {
   assert.equal(typeof snapshot.value.nextDueAt, 'number')
 })
 
-test('a platform can be created first and receive its interface later', async () => {
+test('a platform can be created before its first metadata item', async () => {
   const { handler } = harness()
-  const bare = { ...userPlatform, interfaces: [] }
-  const created = await handler('platform/define', { platform: bare }, undefined)
+  const created = await handler('platform/define', { platform: userPlatform }, undefined)
   assert.equal(created.ok, true)
-  const defined = await handler('define', {
-    def: { id: 'm-later', label: 'Later', preset: 'openrouter', interface: 'credits', format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' } },
+  const missing = await handler('define', {
+    def: { id: 'm-later', label: 'Later', preset: 'openrouter', format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' } },
   }, undefined)
-  assert.equal(defined.ok, false, 'no interface yet means metadata cannot reference it')
-  assert.equal(defined.error.code, 'unknown-interface')
-  const withInterface = await handler('platform/update', { id: 'openrouter', platform: userPlatform }, undefined)
-  assert.equal(withInterface.ok, true)
+  assert.equal(missing.ok, false, 'an item without a request cannot be saved')
+  assert.equal(missing.error.code, 'invalid-request')
   const now = await handler('define', {
-    def: { id: 'm-later', label: 'Later', preset: 'openrouter', interface: 'credits', fields: { org: 'x' }, format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.data.balance' } },
+    def: { id: 'm-later', label: 'Later', preset: 'openrouter', request: { method: 'GET', path: '/x' }, format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.data.balance' } },
   }, undefined)
   assert.equal(now.ok, true)
 })

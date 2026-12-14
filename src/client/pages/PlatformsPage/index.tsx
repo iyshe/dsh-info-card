@@ -5,7 +5,6 @@ import { platformStatusLabel } from '../../app/i18n.ts';
 import { platformStatusTone } from '../../app/format.ts';
 import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { PlatformModal } from '../../components/PlatformModal/index.tsx';
-import { InterfaceModal } from '../../components/InterfaceModal/index.tsx';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
 export function PlatformsPage({
@@ -20,7 +19,6 @@ export function PlatformsPage({
   onError
 }) {
   const [modal, setModal] = useState(null);
-  const [interfaceModal, setInterfaceModal] = useState(null);
   const platforms = definitions.platforms ?? [];
   const openCreate = () => setModal({
     platform: null
@@ -29,13 +27,7 @@ export function PlatformsPage({
     platform
   });
   const closeModal = () => setModal(null);
-  const handleSaved = saved => {
-    const created = modal?.platform === null || modal?.platform === undefined;
-    closeModal();
-    if (created) setInterfaceModal({
-      platform: saved
-    });
-  };
+  const handleSaved = () => closeModal();
   useEffect(() => {
     if (intent?.tab === 'platforms' && intent.action === 'create') {
       openCreate();
@@ -59,34 +51,27 @@ export function PlatformsPage({
     }
   };
   if (platforms.length === 0) {
-    return <section className={chrome.pane}><div className={chrome.empty}><p className={chrome.emptytext}>{t('noPlatforms')}</p><button type="button" className={chrome.action} data-variant="primary" onClick={openCreate}>{`+ ${t('newPlatform')}`}</button></div>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={null} readOnly={false} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}{interfaceModal !== null ? <InterfaceModal store={store} t={t} active={active} platform={interfaceModal.platform} onClose={() => setInterfaceModal(null)} onError={onError} /> : null}</section>;
+    return <section className={chrome.pane}><div className={chrome.empty}><p className={chrome.emptytext}>{t('noPlatforms')}</p><button type="button" className={chrome.action} data-variant="primary" onClick={openCreate}>{`+ ${t('newPlatform')}`}</button></div>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={null} readOnly={false} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}</section>;
   }
   return <section className={chrome.pane}><ul className={css.rows}>{platforms.map(platform => {
     const tone = platformStatusTone(platform.status);
-    const count = platform.interfaces?.length ?? 0;
     return <li key={platform.id} className={css.row}><div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${labelOf(platform)} ${platform.builtin ? t('builtin') : t('modeEdit')}`} onClick={() => openEdit(platform)} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         openEdit(platform);
       }
-    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${count} ${t('interfaces')} · ${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
-          key: 'interfaces',
-          label: t('sectionInterfaces'),
-          onSelect: () => setInterfaceModal({
-            platform
-          })
-        }, {
-          key: 'edit',
-          label: t('modeEdit'),
-          onSelect: () => openEdit(platform)
-        }, {
-          key: 'remove',
-          label: t('remove'),
-          confirm: {
-            title: t('deletePlatformTitle'),
-            content: `${t('deletePlatformConfirm')} ${t('affectedCards')}: ${refs(platform.id)}`,
-            onOk: () => removePlatform(platform.id)
-          }
-        }]} /></div>}</li>;
-  })}</ul><button type="button" className={css.addrow} onClick={openCreate}>{`+ ${t('newPlatform')}`}</button><p className={chrome.note}>{t('builtinPlatformHint')}</p>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={modal.platform} readOnly={modal.platform?.builtin === true} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}{interfaceModal !== null ? <InterfaceModal store={store} t={t} active={active} platform={interfaceModal.platform} onClose={() => setInterfaceModal(null)} onError={onError} /> : null}</section>;
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+      key: 'edit',
+      label: t('modeEdit'),
+      onSelect: () => openEdit(platform)
+    }, {
+      key: 'remove',
+      label: t('remove'),
+      confirm: {
+        title: t('deletePlatformTitle'),
+        content: `${t('deletePlatformConfirm')} ${t('affectedCards')}: ${refs(platform.id)}`,
+        onOk: () => removePlatform(platform.id)
+      }
+    }]} /></div>}</li>;
+  })}</ul><button type="button" className={css.addrow} onClick={openCreate}>{`+ ${t('newPlatform')}`}</button><p className={chrome.note}>{t('builtinPlatformHint')}</p>{modal !== null ? <PlatformModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} platform={modal.platform} readOnly={modal.platform?.builtin === true} onClose={closeModal} onSaved={handleSaved} onError={onError} /> : null}</section>;
 }

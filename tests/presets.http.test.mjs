@@ -24,16 +24,11 @@ const platform = {
   auth: { type: 'header', secretRef: 'DEMO_KEY', name: 'x-api-key' },
   headers: { 'x-org': '{org}' },
   params: [{ key: 'org', label: 'Org', type: 'text', value: 'acme' }],
-  interfaces: [{
-    id: 'credits', label: 'Credits', method: 'GET', path: '/v1/credits',
-    query: { period: '{period}' },
-    fields: [{ id: 'period', label: 'Period', type: 'text' }],
-  }],
 }
 
 const def = {
-  id: 'm1', label: 'Balance', preset: 'demo', interface: 'credits',
-  fields: { period: '2026-12' },
+  id: 'm1', label: 'Balance', preset: 'demo',
+  request: { method: 'GET', path: '/v1/credits', query: { org: '{org}' } },
   format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$.data.balance' },
 }
 
@@ -44,32 +39,27 @@ test('the HTTP preset renders the URL, query, headers and extracts per definitio
   assert.equal(metrics.get('m1').status, 'ok')
   assert.equal(metrics.get('m1').text, '12.5')
   assert.equal(capture.length, 1)
-  assert.equal(capture[0].url, 'https://api.example.com/v1/credits?period=2026-12')
+  assert.notEqual(capture[0].url.indexOf('https://api.example.com/v1/credits?org=acme'), -1)
   assert.equal(capture[0].init.method, 'GET')
   assert.equal(capture[0].init.headers['x-api-key'], 'secret:DEMO_KEY')
   assert.equal(capture[0].init.headers['x-org'], 'acme')
 })
 
-test('the source key separates interfaces and parameter sets', () => {
+test('items share a fetch only when their request definition matches', () => {
   const preset = createHttpPreset(platform)
   const base = preset.sourceKey(def)
-  assert.match(base, /^credits\|/)
-  assert.notEqual(base, preset.sourceKey({ ...def, fields: { period: '2026-11' } }))
+  assert.match(base, /^http:/)
+  assert.equal(base, preset.sourceKey({ ...def, id: 'm2' }), 'identical requests share a fetch')
+  assert.notEqual(base, preset.sourceKey({ ...def, request: { ...def.request, path: '/v1/other' } }))
+  assert.notEqual(base, preset.sourceKey({ ...def, request: { method: 'POST', path: '/v1/credits' } }))
   assert.equal(createHttpPreset({ ...platform, id: 'other' }).sourceKey(def), base, 'the scheduler prefixes the platform id')
 })
 
 test('a POST body is rendered and sent as JSON', async () => {
-  const post = {
-    ...platform,
-    interfaces: [{
-      id: 'spend', label: 'Spend', method: 'POST', path: '/v1/spend',
-      body: { org: '{org}', period: '{period}', nested: ['{org}'] },
-      fields: [{ id: 'period', label: 'Period', type: 'text' }],
-    }],
-  }
-  const preset = createHttpPreset(post)
+  const preset = createHttpPreset(platform)
   const capture = []
-  await preset.read([{ ...def, interface: 'spend' }], envWith(capture))
+  const post = { ...def, request: { method: 'POST', path: '/v1/spend', body: { org: '{org}', period: '2026-12', nested: ['{org}'] } } }
+  await preset.read([post], envWith(capture))
   assert.equal(capture[0].init.method, 'POST')
   assert.deepEqual(JSON.parse(capture[0].init.body), { org: 'acme', period: '2026-12', nested: ['acme'] })
 })
@@ -78,8 +68,14 @@ test('an unconfigured secret or parameter reports unconfigured, not zero', async
   const preset = createHttpPreset(platform)
   const noSecret = await preset.read([def], { ...envWith([]), resolveCredential: async () => undefined })
   assert.equal(noSecret.get('m1').status, 'unconfigured')
-  const noParam = await preset.read([{ ...def, fields: {} }], envWith([]))
+  const noParam = await preset.read([{ ...def, request: { method: 'GET', path: '/v1/credits', query: { period: '{missing}' } } }], envWith([]))
   assert.equal(noParam.get('m1').status, 'unconfigured')
+})
+
+test('an item without a request definition is unconfigured', async () => {
+  const preset = createHttpPreset(platform)
+  const metrics = await preset.read([{ ...def, request: undefined }], envWith([]))
+  assert.equal(metrics.get('m1').status, 'unconfigured')
 })
 
 test('probe reports the response shape without extracting a value', async () => {

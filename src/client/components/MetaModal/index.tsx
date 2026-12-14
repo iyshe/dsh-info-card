@@ -25,13 +25,17 @@ function blankDef() {
   return {
     id: `m${Date.now().toString(36).slice(-6)}`,
     label: '',
-    preset: 'deepseek',
-    interface: 'account-balance',
-    fields: {
-      includeBonus: true
+    preset: '',
+    interface: undefined,
+    fields: {},
+    request: {
+      method: 'GET',
+      path: '/',
+      query: '',
+      body: ''
     },
     format: {
-      kind: 'currency'
+      kind: 'text'
     },
     display: {
       type: 'text',
@@ -40,13 +44,41 @@ function blankDef() {
     extract: {
       value: '$'
     },
-    link: {
-      url: ''
-    },
     refresh: {
       intervalSec: 300
     }
   };
+}
+
+/** Draft form: query/body are JSON text so the fields stay editable. */
+function requestDraftOf(request) {
+  return {
+    method: request?.method ?? 'GET',
+    path: request?.path ?? '/',
+    query: request?.query === undefined ? '' : JSON.stringify(request.query, null, 2),
+    body: request?.body === undefined ? '' : JSON.stringify(request.body, null, 2)
+  };
+}
+
+/**
+ * Turn the draft request into its stored shape.
+ * @returns {Record<string, any>|undefined} undefined when the JSON is invalid.
+ */
+function requestPayloadOf(request) {
+  const next = {
+    method: request?.method === 'POST' ? 'POST' : 'GET',
+    path: typeof request?.path === 'string' && request.path.trim() !== '' ? request.path.trim() : '/'
+  };
+  for (const key of ['query', 'body']) {
+    const text = typeof request?.[key] === 'string' ? request[key].trim() : '';
+    if (text === '') continue;
+    try {
+      next[key] = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+  }
+  return next;
 }
 
 function optionsFrom(values) {
@@ -90,6 +122,7 @@ export function MetaModal({
       intervalSec: 300
     };
     clone.fields = clone.fields ?? {};
+    clone.request = requestDraftOf(clone.request);
     return clone;
   });
   const initial = useRef(JSON.stringify(draft));
@@ -130,6 +163,20 @@ export function MetaModal({
       [key]: value
     }
   });
+  const setRequest = patch => setDraft({
+    ...draft,
+    request: {
+      ...(draft.request ?? {}),
+      ...patch
+    }
+  });
+  const methods = [{
+    value: 'GET',
+    label: 'GET'
+  }, {
+    value: 'POST',
+    label: 'POST'
+  }];
   const requestClose = () => {
     if (!dirty()) {
       onClose();
@@ -144,12 +191,32 @@ export function MetaModal({
       ...popupProps()
     });
   };
+  const platformOf = id => (definitions.platforms ?? definitions.presets ?? []).find(entry => entry.id === id);
+  const payloadOf = base => {
+    const payload = {
+      ...base,
+      fields: base.fields ?? {}
+    };
+    if (platformOf(base.preset)?.builtin === true) {
+      delete payload.request;
+    } else {
+      const request = requestPayloadOf(base.request);
+      if (request === undefined) return undefined;
+      delete payload.interface;
+      delete payload.fields;
+      payload.request = request;
+    }
+    return payload;
+  };
   const saveDraft = async () => {
     onError(null);
-    const payload = {
-      ...draft,
-      fields: draft.fields ?? {}
-    };
+    const payload = payloadOf(draft);
+    if (payload === undefined) {
+      onError(Object.assign(new Error(t('invalidRequestJson')), {
+        code: 'invalid-request'
+      }));
+      return;
+    }
     if (payload.format?.live !== undefined) delete payload.refresh;else if (payload.refresh === undefined) payload.refresh = {
       intervalSec: 300
     };
@@ -170,12 +237,16 @@ export function MetaModal({
   const testDraft = async () => {
     setTestResult(null);
     onError(null);
+    const payload = payloadOf(draft);
+    if (payload === undefined) {
+      onError(Object.assign(new Error(t('invalidRequestJson')), {
+        code: 'invalid-request'
+      }));
+      return;
+    }
     try {
       const result = await store.call('test', {
-        def: {
-          ...draft,
-          fields: draft.fields ?? {}
-        },
+        def: payload,
         locale: store.locale?.() ?? 'en'
       });
       setTestResult(result);
@@ -196,6 +267,7 @@ export function MetaModal({
     label: localized(entry.label, active) || entry.id
   }));
   const currentInterface = (currentPlatform?.interfaces ?? []).find(entry => entry.id === draft.interface);
+  const builtin = currentPlatform?.builtin === true;
   const showsLimit = !['boolean', 'text', 'link'].includes(kind);
   const live = draft.format?.live !== undefined;
   const shaped = currentInterface?.shaped === true;
@@ -230,7 +302,15 @@ export function MetaModal({
     width: 'min(760px, calc(100vw - 48px))'
   }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>}><Button size="small" onClick={testDraft}>{t('test')}</Button></DialogFooter>} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid columns={1}><Field label={t('label')} help={t('helpMetaName')}><Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
-      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionSource')}>{currentPlatform === undefined ? <div className={css.missing}>{t('platformMissing')}</div> : null}<FieldGrid><Field label={t('preset')} help={t('helpMetaPlatform')}><Select size="small" value={draft.preset} onChange={pickPlatform} options={platformOptions} placeholder={t('choosePlatform')} /></Field><Field label={t('interfaceName')} help={t('helpMetaInterface')}><Select size="small" value={draft.interface ?? ''} onChange={pickInterface} options={interfaceOptions} placeholder={t('chooseInterface')} disabled={currentPlatform === undefined} /></Field>{(currentInterface?.fields ?? []).map(entry => <Field key={entry.id} label={localized(entry.label, active) || entry.id} help={entry.id === 'includeBonus' ? t('helpIncludeBonus') : undefined}>{fieldControl(entry)}</Field>)}</FieldGrid></DialogSection><DialogSection title={t('sectionValue')}><FieldGrid><Field label={t('dataKind')} help={t('helpDataKind')}><Select size="small" value={kind} onChange={value => set({
+      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionSource')}>{currentPlatform === undefined ? <div className={css.missing}>{t('platformMissing')}</div> : null}<FieldGrid><Field label={t('preset')} help={t('helpMetaPlatform')}><Select size="small" value={draft.preset} onChange={pickPlatform} options={platformOptions} placeholder={t('choosePlatform')} /></Field>{builtin ? <Field label={t('readoutName')} help={t('helpMetaReadout')}><Select size="small" value={draft.interface ?? ''} onChange={pickInterface} options={interfaceOptions} placeholder={t('chooseReadout')} disabled={currentPlatform === undefined} /></Field> : null}{builtin ? (currentInterface?.fields ?? []).map(entry => <Field key={entry.id} label={localized(entry.label, active) || entry.id} help={entry.id === 'includeBonus' ? t('helpIncludeBonus') : undefined}>{fieldControl(entry)}</Field>) : null}{builtin || currentPlatform === undefined ? null : <><Field label={t('requestMethod')} help={t('helpRequestMethod')}><Select size="small" value={draft.request?.method ?? 'GET'} onChange={value => setRequest({
+        method: value
+      })} options={methods} /></Field><Field label={t('requestPath')} wide help={t('helpRequestPath')}><Input size="small" value={draft.request?.path ?? '/'} onChange={value => setRequest({
+        path: value
+      })} /></Field><Field label={t('requestQuery')} wide help={t('helpRequestQuery')}><Input.TextArea rows={2} value={draft.request?.query ?? ''} onChange={value => setRequest({
+        query: value
+      })} /></Field><Field label={t('requestBody')} wide help={t('helpRequestBody')}><Input.TextArea rows={2} value={draft.request?.body ?? ''} onChange={value => setRequest({
+        body: value
+      })} /></Field></>}</FieldGrid></DialogSection><DialogSection title={t('sectionValue')}><FieldGrid><Field label={t('dataKind')} help={t('helpDataKind')}><Select size="small" value={kind} onChange={value => set({
         format: {
           ...draft.format,
           kind: value
