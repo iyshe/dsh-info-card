@@ -1,12 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateDef, validateLayout, validatePlatform } from '../src/host/core/validate.ts'
+import { volcengineArkPlatformType } from '../src/host/presets/volcengine-ark.ts'
 
 const presets = [
   { id: 'openrouter', builtin: false, interfaces: [] },
+  { id: 'ark', builtin: false, kind: 'adapter', interfaces: [{
+    id: 'coding-plan', shaped: true,
+    fields: [
+      { id: 'window', type: 'select', options: ['session', 'weekly', 'monthly'] },
+      { id: 'measure', type: 'select', options: ['used', 'remaining'] },
+    ],
+  }] },
   { id: 'deepseek', builtin: true, interfaces: [{ id: 'balance', shaped: true, fields: [{ id: 'includeBonus', type: 'boolean' }] }] },
   { id: 'system', builtin: true, interfaces: [{ id: 'clock', shaped: true, fields: [{ id: 'mode', type: 'select', options: ['time', 'date'] }, { id: 'label', type: 'text' }] }] },
 ]
+const platformTypes = [volcengineArkPlatformType]
 
 const base = {
   id: 'm1',
@@ -177,6 +186,49 @@ test('platform descriptors validate their connection and params only', () => {
   assert.equal(validatePlatform({ ...platform, headers: { 'bad name': 'x' } }).error.code, 'invalid-headers')
   assert.equal(validatePlatform({ ...platform, params: [{ key: 'orgId', label: 'Org', type: 'nope' }] }).error.code, 'invalid-params')
   assert.equal(validatePlatform({ ...platform, params: Array.from({ length: 9 }, (_, index) => ({ key: `k${index}`, label: 'x', type: 'text' })) }).error.code, 'invalid-params')
+})
+
+test('an adapter platform validates only its declared connection fields', () => {
+  const platform = {
+    id: 'ark', label: 'Ark', kind: 'adapter', adapter: 'volcengine-ark',
+    baseUrl: 'https://open.volcengineapi.com',
+    auth: { type: 'secret', secretRef: 'IC_ark' },
+    params: [
+      { key: 'region', label: 'Region', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
+      { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: 'AKLTexample' },
+    ],
+  }
+  assert.equal(validatePlatform(platform, { platformTypes }).ok, true)
+  assert.equal(validatePlatform({ ...platform, adapter: 'gone' }, { platformTypes }).error.code, 'unknown-adapter')
+  assert.equal(validatePlatform({ ...platform, baseUrl: 'https://evil.example' }, { platformTypes }).error.code, 'fixed-base-url')
+  assert.equal(validatePlatform({ ...platform, params: [platform.params[0]] }, { platformTypes }).error.code, 'missing-field')
+  assert.equal(validatePlatform({ ...platform, params: [platform.params[1]] }, { platformTypes }).error.code, 'missing-field')
+  assert.equal(validatePlatform({
+    ...platform,
+    params: [...platform.params, { key: 'extra', label: 'Extra', type: 'text', value: 'x' }],
+  }, { platformTypes }).error.code, 'invalid-params')
+  assert.equal(validatePlatform({
+    ...platform,
+    params: [{ ...platform.params[0], value: 'cn-shanghai' }, platform.params[1]],
+  }, { platformTypes }).error.code, 'invalid-params')
+  assert.equal(validatePlatform({ ...platform, auth: { type: 'bearer', secretRef: 'IC_ark' } }, { platformTypes }).error.code, 'invalid-auth')
+  assert.equal(validatePlatform({ ...platform, auth: { type: 'secret', secretRef: '1bad' } }, { platformTypes }).error.code, 'invalid-auth')
+  assert.equal(validatePlatform({ ...platform, headers: { 'x-a': 'b' } }, { platformTypes }).error.code, 'invalid-headers')
+  assert.equal(validatePlatform({ ...platform, interfaces: [{ id: 'coding-plan' }] }, { platformTypes }).error.code, 'invalid-platform')
+  assert.equal(validatePlatform({ ...platform, kind: 'other' }, { platformTypes }).error.code, 'invalid-kind')
+  assert.equal(validatePlatform({
+    id: 'x', label: 'X', baseUrl: 'https://x.example', adapter: 'volcengine-ark',
+  }, { platformTypes }).error.code, 'invalid-adapter')
+})
+
+test('an adapter readout saves an interface and never a request', () => {
+  const readout = {
+    id: 'ark-session', label: 'Session', preset: 'ark', interface: 'coding-plan',
+    fields: { window: 'session' }, format: { kind: 'percent' }, display: { type: 'bar' },
+  }
+  assert.equal(validateDef(readout, { presets }).ok, true)
+  assert.equal(validateDef({ ...readout, request: { method: 'GET', path: '/x' } }, { presets }).error.code, 'invalid-request')
+  assert.equal(validateDef({ ...readout, interface: 'nope' }, { presets }).error.code, 'unknown-interface')
 })
 
 test('card anchors accept floating corners and known slots', () => {

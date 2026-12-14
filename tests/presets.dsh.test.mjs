@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { dsh, dshRuntime, formatDuration, formatMegabytes } from '../src/host/presets/dsh.ts'
 
 const def = field => ({
@@ -175,4 +176,139 @@ test('the platform status follows the account session', async () => {
   assert.equal(await dsh.statusHook(accountEnv(accountWith({ status: 'ready', value: [] }))), 'signed-in')
   assert.equal(await dsh.statusHook(accountEnv({ async getState() { return { status: 'signed-out' } } })), 'signed-out')
   assert.equal(await dsh.statusHook({ getAccount: () => undefined }), 'signed-out')
+})
+
+const usageFixture = name => JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'deepseek-usage', name), 'utf8'),
+)
+const NORMAL_KEY = '11111111-1111-4111-8111-111111111111'
+
+const usageDef = (scope, metric = 'cost', window = 'today', keyId) => ({
+  id: `${scope}-${metric}-${window}`,
+  label: 'usage',
+  preset: 'dsh',
+  interface: 'usage',
+  fields: { scope, window, metric, ...(keyId === undefined ? {} : { keyId }) },
+  format: { kind: metric === 'tokens' ? 'tokens' : 'currency' },
+  display: { type: 'text' },
+  extract: { value: '$' },
+})
+
+function usageEnv(payload, { session = { origin: 'https://platform.deepseek.com', token: 'session-token' }, fail = false, onRequest } = {}) {
+  return {
+    locale: 'en',
+    version: '0.1.0',
+    getAccount: () => accountWith({ status: 'ready', value: [] }),
+    getPlatformSession: async () => session,
+    accountMetadata: () => ({ version: '0.1.0', locale: 'en', timezoneOffsetSeconds: 28_800 }),
+    fetchPolicy: { timeoutMs: 5000, maxResponseBytes: 262_144 },
+    lookupImpl: async () => [{ address: '93.184.216.34' }],
+    fetchImpl: async (url, init) => {
+      onRequest?.(url, init)
+      if (fail) throw new Error('network down')
+      return new Response(JSON.stringify(payload), { status: 200, headers: { 'content-type': 'application/json' } })
+    },
+  }
+}
+
+test('the signed-in account reads all three usage scopes', async () => {
+  const amount = usageFixture('amount-today.json')
+  const cost = usageFixture('cost-today.json')
+
+  const accountCost = (await dsh.read([usageDef('account', 'cost')], usageEnv(cost))).get('account-cost-today')
+  assert.equal(accountCost.status, 'ok')
+  assert.equal(accountCost.kind, 'currency')
+  assert.equal(accountCost.text, '¥3.87')
+  assert.equal(accountCost.link, undefined)
+
+  const harnessTokens = (await dsh.read([usageDef('dsh', 'tokens')], usageEnv(amount))).get('dsh-tokens-today')
+  assert.equal(harnessTokens.status, 'ok')
+  assert.equal(harnessTokens.value, 1_635_999)
+  assert.equal(harnessTokens.text, '1.6M')
+
+  const keyCost = (await dsh.read([usageDef('key', 'cost', 'today', NORMAL_KEY)], usageEnv(cost))).get('key-cost-today')
+  assert.equal(keyCost.status, 'ok')
+  assert.equal(keyCost.text, '¥3.53')
+})
+
+test('the request carries the session header and the local-day window', async () => {
+  let seen
+  const def = usageDef('account', 'cost')
+  await dsh.read([def], usageEnv(usageFixture('cost-today.json'), {
+    onRequest: (url, init) => { seen = { url, init } },
+  }))
+  assert.match(seen.url, /\/api\/v0\/usage\/by_api_key\/cost\?/)
+  assert.match(seen.url, /tz=28800/)
+  assert.equal(seen.init.headers['x-dsh-auth-token'], 'session-token')
+  const start = Number(new URL(seen.url).searchParams.get('start'))
+  const end = Number(new URL(seen.url).searchParams.get('end'))
+  assert.equal(end - start, 86_400)
+})
+
+test('the month window runs from the first of the month to the end of today', async () => {
+  let seen
+  const def = usageDef('account', 'tokens', 'month')
+  const metric = (await dsh.read([def], usageEnv(usageFixture('amount-today.json'), {
+    onRequest: (url) => { seen = url },
+  }))).get('account-tokens-month')
+  assert.equal(metric.status, 'ok')
+  const start = Number(new URL(seen).searchParams.get('start'))
+  const end = Number(new URL(seen).searchParams.get('end'))
+  assert.equal((end - start) % 86_400, 0)
+  assert.ok(end - start > 86_400)
+})
+
+test('a signed-out account is unconfigured, never zero', async () => {
+  let calls = 0
+  const def = usageDef('account', 'cost')
+  const metric = (await dsh.read([def], usageEnv(usageFixture('cost-today.json'), {
+    session: null, onRequest: () => { calls += 1 },
+  }))).get('account-cost-today')
+  assert.equal(metric.status, 'unconfigured')
+  assert.equal(metric.value, undefined)
+  assert.equal(metric.link.url, 'https://platform.deepseek.com/usage')
+  assert.equal(calls, 0)
+})
+
+test('a failed usage request is an error, never zero', async () => {
+  const def = usageDef('account', 'cost')
+  const metric = (await dsh.read([def], usageEnv(usageFixture('cost-today.json'), { fail: true }))).get('account-cost-today')
+  assert.equal(metric.status, 'error')
+  assert.equal(metric.value, undefined)
+})
+
+test('an expired token is unconfigured rather than a zero balance', async () => {
+  const def = usageDef('dsh', 'tokens')
+  const metric = (await dsh.read([def], usageEnv({ code: 40_003, msg: 'Authorization Failed', data: null }))).get('dsh-tokens-today')
+  assert.equal(metric.status, 'unconfigured')
+  assert.equal(metric.reason, 'signed-out')
+})
+
+test('the key scope needs a tracking id', async () => {
+  let calls = 0
+  const metric = (await dsh.read([usageDef('key', 'cost')], usageEnv(usageFixture('cost-today.json'), {
+    onRequest: () => { calls += 1 },
+  }))).get('key-cost-today')
+  assert.equal(metric.status, 'unconfigured')
+  assert.equal(metric.reason, 'missing-key')
+  assert.equal(calls, 0)
+})
+
+test('cost and tokens of the same scope use separate requests', async () => {
+  let calls = 0
+  const defs = [usageDef('account', 'cost'), usageDef('account', 'tokens')]
+  const env = usageEnv(usageFixture('cost-today.json'), { onRequest: () => { calls += 1 } })
+  await dsh.read(defs, env)
+  assert.equal(calls, 2)
+})
+
+test('a readout that no longer exists is unconfigured and fetches nothing', async () => {
+  let calls = 0
+  const def = { ...usageDef('account', 'cost'), interface: 'gone' }
+  const metric = (await dsh.read([def], usageEnv(usageFixture('cost-today.json'), {
+    onRequest: () => { calls += 1 },
+  }))).get('account-cost-today')
+  assert.equal(metric.status, 'unconfigured')
+  assert.equal(metric.reason, 'unknown-readout')
+  assert.equal(calls, 0)
 })

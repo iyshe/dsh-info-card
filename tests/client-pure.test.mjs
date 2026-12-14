@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeT, DICT, statusLabel } from '../src/client/app/i18n.ts'
+import { makeT, DICT, errorLabel, reasonLabel, statusLabel } from '../src/client/app/i18n.ts'
 import { attentionDefs, compact, countdown, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
@@ -8,12 +8,102 @@ import { previewScale } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
 import { cardRows, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
 import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
+import {
+  buildPlatform,
+  newPlatformDraft,
+  platformDraftOf,
+  platformTypeOptions,
+  secretRefForPattern,
+} from '../src/client/app/platform.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
   assert.equal(makeT('zh')( 'cards'), '卡片')
   assert.equal(makeT('en-US')('cards'), 'Cards')
   assert.equal(makeT('zh')('missing-key'), 'missing-key')
   assert.ok(Object.keys(DICT.zh).length > 0)
+})
+
+test('unconfigured reasons and failed sources get actionable labels', () => {
+  assert.equal(reasonLabel(makeT('en'), 'signed-out'), 'Sign in to read')
+  assert.equal(reasonLabel(makeT('zh'), 'no-plan'), '无可用套餐')
+  assert.equal(reasonLabel(makeT('en'), 'no-credentials'), 'Credentials not configured')
+  assert.equal(reasonLabel(makeT('en'), 'no-window'), 'Window not in the plan')
+  assert.equal(reasonLabel(makeT('en'), 'missing-key'), 'Key ID required')
+  assert.equal(reasonLabel(makeT('en'), 'unknown-readout'), 'Readout is missing')
+  assert.equal(reasonLabel(makeT('en'), undefined), 'Not configured')
+  assert.equal(reasonLabel(makeT('en'), 'something-else'), 'Not configured')
+  assert.equal(errorLabel(makeT('en'), 'ark-signature'), 'Check the AK/SK and Ark read permission')
+  assert.equal(errorLabel(makeT('zh'), 'ark-access-denied'), '请检查 AK/SK 与方舟只读权限')
+  assert.equal(errorLabel(makeT('en'), 'ark-rate-limited'), 'Ark rate limit; try again later')
+  assert.equal(errorLabel(makeT('en'), 'http-error'), 'Unavailable')
+  assert.equal(errorLabel(makeT('en'), undefined), 'Unavailable')
+})
+
+test('a new HTTP platform draft keeps the declarative connection shape', () => {
+  const draft = newPlatformDraft()
+  assert.equal(draft.kind, 'http')
+  assert.equal(draft.adapter, undefined)
+  assert.deepEqual(draft.auth, { type: 'none' })
+  assert.deepEqual(draft.params, [])
+  const built = buildPlatform({ ...draft, label: 'OpenRouter', baseUrl: 'https://openrouter.ai' })
+  assert.deepEqual(built, {
+    id: draft.id,
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai',
+    auth: { type: 'none' },
+    params: [],
+  })
+})
+
+test('a new Ark draft starts from the platform type contract', () => {
+  const type = {
+    id: 'volcengine-ark',
+    adapter: 'volcengine-ark',
+    label: { en: 'Volcengine Ark', zh: '火山方舟' },
+    connection: {
+      baseUrl: 'https://open.volcengineapi.com',
+      auth: { type: 'secret', secretRefPattern: 'IC_{id}' },
+      fields: [
+        { id: 'region', label: { en: 'Region' }, type: 'select', target: 'param', options: ['cn-beijing'], default: 'cn-beijing' },
+        { id: 'accessKeyId', label: { en: 'AccessKey ID' }, type: 'text', target: 'param' },
+        { id: 'secretAccessKey', label: { en: 'SecretAccessKey' }, type: 'secret', target: 'secret' },
+      ],
+    },
+  }
+  const draft = newPlatformDraft(type, 'ark-prod')
+  assert.equal(draft.kind, 'adapter')
+  assert.equal(draft.adapter, 'volcengine-ark')
+  assert.equal(draft.baseUrl, 'https://open.volcengineapi.com')
+  assert.deepEqual(draft.auth, { type: 'secret', secretRef: 'IC_ark_prod' })
+  assert.deepEqual(draft.params.map(param => [param.key, param.type, param.value]), [
+    ['region', 'select', 'cn-beijing'],
+    ['accessKeyId', 'text', ''],
+  ])
+  const built = buildPlatform({
+    ...draft,
+    label: 'Ark',
+    params: draft.params.map(param => param.key === 'accessKeyId' ? { ...param, value: 'AKLTexample' } : param),
+  })
+  assert.equal(built.kind, 'adapter')
+  assert.equal(built.adapter, 'volcengine-ark')
+  assert.equal(built.auth.type, 'secret')
+  assert.equal(built.params.length, 2)
+  assert.equal(secretRefForPattern('IC_{id}', 'ark-prod'), 'IC_ark_prod')
+  assert.deepEqual(platformTypeOptions([type], 'zh'), [{ value: 'volcengine-ark', label: '火山方舟' }])
+})
+
+test('a stored platform without a kind loads as HTTP', () => {
+  const draft = platformDraftOf({
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai',
+    auth: { type: 'bearer', secretRef: 'OR_KEY' },
+    params: [{ key: 'orgId', label: 'Org', type: 'text', value: 'acct' }],
+  }, 'en')
+  assert.equal(draft.kind, 'http')
+  assert.equal(draft.adapter, undefined)
+  assert.equal(draft.auth.type, 'bearer')
+  assert.deepEqual(draft.params.map(param => param.key), ['orgId'])
 })
 
 test('formatting helpers keep their existing output shape', () => {

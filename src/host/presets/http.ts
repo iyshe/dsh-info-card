@@ -134,6 +134,7 @@ export function createHttpPreset(platform) {
     id: platform.id,
     label: { en: platform.label, zh: platform.label },
     builtin: false,
+    kind: 'http',
     status: 'ready',
     platform,
     interfaces: [],

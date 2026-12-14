@@ -142,9 +142,16 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
   if (isCreate && existing.some(entry => entry.id === def.id)) {
     return fail('duplicate-id', 'id', 'id already exists')
   }
-  const builtin = preset.builtin === true
+  // A platform with code-declared readouts is driven by an interface; a user
+  // HTTP platform is driven by the item's own request. Adapter-backed user
+  // platforms sit on the interface side too.
+  const hasInterfaces = (preset.interfaces ?? []).length > 0
+  const adapterPlatform = preset.kind === 'adapter'
   let shaped = false
-  if (builtin) {
+  if (hasInterfaces) {
+    if (adapterPlatform && def.request !== undefined) {
+      return fail('invalid-request', 'request', 'an adapter readout item carries no request')
+    }
     const iface = preset.interfaces.find(entry => entry.id === def.interface)
     if (iface === undefined) return fail('unknown-interface', 'interface', 'unknown readout for this platform')
     shaped = iface.shaped === true
@@ -199,7 +206,9 @@ export function validateDef(raw, { presets, existing = [], isCreate = true, allo
   if (!optionsCheck.ok) return optionsCheck
 
   const derive = def.extract?.derive ?? 'value'
-  if (!DERIVES_BY_KIND[def.format.kind].includes(derive)) {
+  // A shaped readout produces its own value, so the extraction derivation does
+  // not apply; its format still drives the display.
+  if (!shaped && !DERIVES_BY_KIND[def.format.kind].includes(derive)) {
     return fail('incompatible-derive', 'extract.derive', `derive ${derive} does not fit ${def.format.kind}`)
   }
 
@@ -379,11 +388,13 @@ export function validateLayout(raw) {
 }
 
 /**
- * Validate one user HTTP platform descriptor.
+ * Validate one user platform descriptor: an HTTP platform owns its connection
+ * and params; an adapter platform owns only the fields its platform type
+ * declares, with a fixed base URL and a stored secret reference.
  * @param {unknown} raw
- * @param {{existing?: Array<{id: string}>, builtin?: string[], allowHttp?: boolean}} [options]
+ * @param {{existing?: Array<{id: string}>, builtin?: string[], allowHttp?: boolean, platformTypes?: Array<Record<string, any>>}} [options]
  */
-export function validatePlatform(raw, { existing = [], builtin = [], allowHttp = false } = {}) {
+export function validatePlatform(raw, { existing = [], builtin = [], allowHttp = false, platformTypes = [] } = {}) {
   if (!isRecord(raw)) return fail('invalid-platform', 'platform', 'platform must be an object')
   const platform = raw
   if (typeof platform.id !== 'string' || !ID_PATTERN.test(platform.id)) {
@@ -394,31 +405,10 @@ export function validatePlatform(raw, { existing = [], builtin = [], allowHttp =
   if (typeof platform.label !== 'string' || platform.label.trim().length === 0 || platform.label.trim().length > 40) {
     return fail('invalid-label', 'label', 'label must be 1-40 characters')
   }
-  const urlIssue = urlProblem(platform.baseUrl, allowHttp)
-  if (urlIssue !== undefined) return fail('invalid-url', 'baseUrl', urlIssue)
-
-  const auth = platform.auth ?? { type: 'none' }
-  if (!isRecord(auth) || !AUTH_TYPES.includes(auth.type)) {
-    return fail('invalid-auth', 'auth.type', 'unknown authentication type')
+  if (platform.kind !== undefined && platform.kind !== 'http' && platform.kind !== 'adapter') {
+    return fail('invalid-kind', 'kind', 'platform kind must be http or adapter')
   }
-  if (auth.type !== 'none') {
-    if (typeof auth.secretRef !== 'string' || !REF_PATTERN.test(auth.secretRef)) {
-      return fail('invalid-auth', 'auth.secretRef', 'credential reference is malformed')
-    }
-    if (['header', 'query'].includes(auth.type) && (typeof auth.name !== 'string' || !HEADER_PATTERN.test(auth.name))) {
-      return fail('invalid-auth', 'auth.name', 'header or query parameter name is malformed')
-    }
-  }
-
-  if (platform.headers !== undefined) {
-    if (!isRecord(platform.headers) || Object.keys(platform.headers).length > MAX_PLATFORM_HEADERS) {
-      return fail('invalid-headers', 'headers', `headers must be an object with at most ${MAX_PLATFORM_HEADERS} entries`)
-    }
-    for (const [name, value] of Object.entries(platform.headers)) {
-      if (!HEADER_PATTERN.test(name)) return fail('invalid-headers', `headers.${name}`, 'header name is malformed')
-      if (typeof value !== 'string' || value.length > 256) return fail('invalid-headers', `headers.${name}`, 'header value must be a short string')
-    }
-  }
+  const kind = platform.kind === 'adapter' ? 'adapter' : 'http'
 
   const params = platform.params ?? []
   if (!Array.isArray(params) || params.length > MAX_PLATFORM_PARAMS) {
@@ -447,10 +437,88 @@ export function validatePlatform(raw, { existing = [], builtin = [], allowHttp =
     }
   }
 
+  if (kind === 'adapter') return validateAdapterPlatform(platform, { existing, allowHttp, platformTypes, params })
+
+  if (platform.adapter !== undefined) return fail('invalid-adapter', 'adapter', 'only adapter platforms name an adapter')
+  const urlIssue = urlProblem(platform.baseUrl, allowHttp)
+  if (urlIssue !== undefined) return fail('invalid-url', 'baseUrl', urlIssue)
+
+  const auth = platform.auth ?? { type: 'none' }
+  if (!isRecord(auth) || !AUTH_TYPES.includes(auth.type)) {
+    return fail('invalid-auth', 'auth.type', 'unknown authentication type')
+  }
+  if (auth.type !== 'none') {
+    if (typeof auth.secretRef !== 'string' || !REF_PATTERN.test(auth.secretRef)) {
+      return fail('invalid-auth', 'auth.secretRef', 'credential reference is malformed')
+    }
+    if (['header', 'query'].includes(auth.type) && (typeof auth.name !== 'string' || !HEADER_PATTERN.test(auth.name))) {
+      return fail('invalid-auth', 'auth.name', 'header or query parameter name is malformed')
+    }
+  }
+
+  if (platform.headers !== undefined) {
+    if (!isRecord(platform.headers) || Object.keys(platform.headers).length > MAX_PLATFORM_HEADERS) {
+      return fail('invalid-headers', 'headers', `headers must be an object with at most ${MAX_PLATFORM_HEADERS} entries`)
+    }
+    for (const [name, value] of Object.entries(platform.headers)) {
+      if (!HEADER_PATTERN.test(name)) return fail('invalid-headers', `headers.${name}`, 'header name is malformed')
+      if (typeof value !== 'string' || value.length > 256) return fail('invalid-headers', `headers.${name}`, 'header value must be a short string')
+    }
+  }
+
   if (platform.interfaces !== undefined && Array.isArray(platform.interfaces) && platform.interfaces.length > 0) {
     return fail('invalid-platform', 'interfaces', 'platforms no longer carry interfaces: a metadata item defines its request')
   }
 
+  if (existing.length >= MAX_PLATFORMS) return fail('too-many-platforms', 'platforms', 'platform limit reached')
+  return { ok: true, platform }
+}
+
+/**
+ * The adapter branch: fixed base URL, a stored secret, and only the declared
+ * connection fields, each present when required and inside its select options.
+ * @param {Record<string, any>} platform
+ * @param {{existing: Array<{id: string}>, allowHttp: boolean, platformTypes: Array<Record<string, any>>, params: Array<any>}} context
+ */
+function validateAdapterPlatform(platform, { existing, allowHttp, platformTypes, params }) {
+  const type = platformTypes.find(entry => entry.id === platform.adapter || entry.adapter === platform.adapter)
+  if (type === undefined) return fail('unknown-adapter', 'adapter', 'the adapter is not registered')
+  const connection = type.connection ?? {}
+  if (platform.baseUrl !== connection.baseUrl) return fail('fixed-base-url', 'baseUrl', 'the adapter fixes this base URL')
+  const urlIssue = urlProblem(platform.baseUrl, allowHttp)
+  if (urlIssue !== undefined) return fail('invalid-url', 'baseUrl', urlIssue)
+  if (platform.headers !== undefined) return fail('invalid-headers', 'headers', 'an adapter platform declares no headers')
+
+  const auth = platform.auth
+  if (!isRecord(auth) || auth.type !== 'secret') {
+    return fail('invalid-auth', 'auth.type', 'an adapter platform stores one secret reference')
+  }
+  if (typeof auth.secretRef !== 'string' || !REF_PATTERN.test(auth.secretRef)) {
+    return fail('invalid-auth', 'auth.secretRef', 'credential reference is malformed')
+  }
+  if (auth.name !== undefined) return fail('invalid-auth', 'auth.name', 'an adapter platform uses no header name')
+
+  const fields: any[] = Array.isArray(connection.fields) ? connection.fields : []
+  const declared = new Map<string, any>()
+  for (const field of fields) {
+    if (field.target !== 'secret') declared.set(field.id, field)
+  }
+  for (const param of params) {
+    if (!declared.has(param.key)) return fail('invalid-params', `params.${param.key}`, 'the adapter declares no such field')
+  }
+  for (const field of declared.values()) {
+    const param = params.find(entry => entry.key === field.id)
+    if (field.required === true && (param === undefined || typeof param.value !== 'string' || param.value.trim() === '')) {
+      return fail('missing-field', `params.${field.id}`, `${field.id} is required`)
+    }
+    if (field.type === 'select' && param !== undefined && param.value !== undefined
+      && (!Array.isArray(field.options) || !field.options.includes(param.value))) {
+      return fail('invalid-field', `params.${field.id}`, 'value must be one of the declared options')
+    }
+  }
+  if (platform.interfaces !== undefined && Array.isArray(platform.interfaces) && platform.interfaces.length > 0) {
+    return fail('invalid-platform', 'interfaces', 'platforms do not carry interfaces: the platform type declares them')
+  }
   if (existing.length >= MAX_PLATFORMS) return fail('too-many-platforms', 'platforms', 'platform limit reached')
   return { ok: true, platform }
 }

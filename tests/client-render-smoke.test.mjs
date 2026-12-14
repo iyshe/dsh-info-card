@@ -911,3 +911,151 @@ test('the platforms page makes the create action and the read-only rule visible'
   assert.equal(create.length, 1, 'a create action sits under the built-in list')
   assert.match(texts(page).join(' '), /read-only/i)
 })
+
+const arkType = {
+  id: 'volcengine-ark',
+  adapter: 'volcengine-ark',
+  label: { en: 'Volcengine Ark', zh: '火山方舟' },
+  connection: {
+    baseUrl: 'https://open.volcengineapi.com',
+    auth: { type: 'secret', secretRefPattern: 'IC_{id}' },
+    fields: [
+      { id: 'region', label: { en: 'Region', zh: '区域' }, type: 'select', target: 'param', options: ['cn-beijing'], default: 'cn-beijing' },
+      { id: 'accessKeyId', label: { en: 'AccessKey ID', zh: 'AccessKey ID' }, type: 'text', target: 'param' },
+      { id: 'secretAccessKey', label: { en: 'SecretAccessKey', zh: 'SecretAccessKey' }, type: 'secret', target: 'secret' },
+    ],
+    fixed: [
+      { label: { en: 'Signing', zh: '签名' }, value: 'Volcengine V4' },
+      { label: { en: 'Action', zh: '操作' }, value: 'GetCodingPlanUsage' },
+      { label: { en: 'Version', zh: '版本' }, value: '2024-01-01' },
+    ],
+  },
+  interfaces: [],
+}
+
+const arkPlatform = {
+  id: 'ark',
+  label: { en: 'Ark', zh: 'Ark' },
+  status: 'missing-credentials',
+  builtin: false,
+  kind: 'adapter',
+  adapter: 'volcengine-ark',
+  baseUrl: 'https://open.volcengineapi.com',
+  auth: { type: 'secret', secretRef: 'IC_ark' },
+  params: [
+    { key: 'region', label: 'Region', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
+    { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: 'AKLTexample' },
+  ],
+  interfaces: [{
+    id: 'coding-plan',
+    label: { en: 'Coding Plan usage', zh: 'Coding Plan 用量' },
+    capability: 'quota',
+    status: 'ready',
+    shaped: true,
+    defaults: { format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } } },
+    fields: [
+      { id: 'window', label: { en: 'Window', zh: '窗口' }, type: 'select', options: ['session', 'weekly', 'monthly'], optionLabels: { session: { en: '5 hours', zh: '5 小时' }, weekly: { en: 'This week', zh: '本周' }, monthly: { en: 'This month', zh: '本月' } } },
+      { id: 'measure', label: { en: 'Measure', zh: '度量' }, type: 'select', options: ['used', 'remaining'], optionLabels: { used: { en: 'Used', zh: '已用' }, remaining: { en: 'Remaining', zh: '剩余' } } },
+    ],
+  }],
+}
+
+const arkDefinitions = {
+  ...definitions,
+  defs: [],
+  platforms: [arkPlatform],
+  presets: [arkPlatform],
+  platformTypes: [arkType],
+}
+
+test('the platform editor renders the Ark connection fields and hides the HTTP sections', () => {
+  const tree = PlatformModal({
+    ctx, store, t, active: 'en', definitions: arkDefinitions, platform: arkPlatform,
+    readOnly: false, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const text = texts(expandLayout(tree)).join(' ')
+  assert.match(text, /Volcengine Ark/)
+  assert.match(text, /Region/)
+  assert.match(text, /AccessKey ID/)
+  assert.match(text, /SecretAccessKey/)
+  assert.match(text, /Volcengine V4/)
+  assert.match(text, /GetCodingPlanUsage/)
+  assert.doesNotMatch(text, /Authentication/)
+  assert.doesNotMatch(text, /Platform parameters/)
+  assert.doesNotMatch(text, /Add parameter/)
+})
+
+test('the adapter platform detail reports the credential status and fixed values', () => {
+  const tree = PlatformModal({
+    ctx, store, t, active: 'en', definitions: arkDefinitions, platform: arkPlatform,
+    readOnly: true, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const text = texts(expandLayout(tree)).join(' ')
+  assert.match(text, /Volcengine Ark/)
+  assert.match(text, /Credentials not configured/)
+  assert.match(text, /Volcengine V4/)
+})
+
+test('the metadata editor drives an adapter readout from its declared fields', () => {
+  const platform = { ...arkPlatform, interfaces: arkPlatform.interfaces }
+  const def = {
+    id: 'ark-session', label: '5 hours', preset: 'ark', interface: 'coding-plan',
+    fields: { window: 'session', measure: 'used' },
+    format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } },
+    extract: { value: '$' },
+  }
+  const tree = MetaModal({
+    ctx, store, t, active: 'en',
+    definitions: { ...definitions, defs: [def], platforms: [platform], presets: [platform] },
+    def, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const expanded = expandLayout(tree)
+  const text = texts(expanded).join(' ')
+  assert.match(text, /Window/)
+  assert.match(text, /Measure/)
+  assert.match(text, /Show countdown/)
+  assert.doesNotMatch(text, /Limit path/)
+  assert.doesNotMatch(text, /Method/)
+  assert.doesNotMatch(text, /Path/)
+  assert.doesNotMatch(text, /Query \(JSON\)/)
+  assert.doesNotMatch(text, /Body \(JSON\)/)
+  const selects = collect(expanded, element => Array.isArray(element.props?.options))
+  const windowSelect = selects.find(element => element.props.options.some(option => option.value === 'session'))
+  assert.deepEqual(windowSelect.props.options.map(option => option.label), ['5 hours', 'This week', 'This month'])
+  const measureSelect = selects.find(element => element.props.options.some(option => option.value === 'used'))
+  assert.deepEqual(measureSelect.props.options.map(option => option.label), ['Used', 'Remaining'])
+})
+
+test('a new metadata item does not claim its platform is missing before one is picked', () => {
+  const tree = MetaModal({
+    ctx, store, t, active: 'en', definitions, def: null,
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const text = texts(expandLayout(tree)).join(' ')
+  assert.doesNotMatch(text, /Platform is missing/)
+})
+
+test('an unconfigured metric explains its reason and keeps the usage entry', () => {
+  const tree = MetricValue({
+    metric: {
+      ...metric, status: 'unconfigured', reason: 'signed-out',
+      link: { url: 'https://platform.deepseek.com/usage' },
+    },
+    inline: false, t, now, card,
+  })
+  assert.match(texts(tree).join(' '), /Sign in to read/)
+  const link = collect(tree, element => element.type === 'a')[0]
+  assert.equal(link.props.href, 'https://platform.deepseek.com/usage')
+  assert.match(texts(link).join(' '), /Usage page/)
+})
+
+test('an Ark credential failure renders the check hint, not a generic unavailable', () => {
+  const tree = MetricValue({
+    metric: { ...metric, status: 'error', error: { code: 'ark-signature', message: 'mismatch' } },
+    inline: false, t, now, card,
+  })
+  const text = texts(tree).join(' ')
+  assert.match(text, /Check the AK\/SK and Ark read permission/)
+  assert.doesNotMatch(text, /Unavailable/)
+  assert.equal(collect(tree, element => element.type === 'span')[0].props.title, 'mismatch')
+})

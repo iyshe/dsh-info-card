@@ -28,19 +28,19 @@ function picker(locale) {
 /**
  * One catalog entry: the same shape as a stored definition plus `locked`.
  * Live entries carry no refresh interval because the client renders them.
- * @param {{id: string, label: string, preset: string, interface: string, fields?: Record<string, unknown>, live?: string, intervalSec?: number}} input
+ * @param {{id: string, label: string, preset: string, interface: string, fields?: Record<string, unknown>, live?: string, intervalSec?: number, format?: Record<string, any>, display?: Record<string, any>, extract?: Record<string, any>}} input
  */
 function define(input) {
-  const { id, label, preset, interface: interfaceId, fields = {}, live, intervalSec } = input
+  const { id, label, preset, interface: interfaceId, fields = {}, live, intervalSec, format, display, extract } = input
   return {
     id,
     label,
     preset,
     interface: interfaceId,
     fields,
-    format: live === undefined ? { kind: 'text' } : { kind: 'text', live },
-    display: TEXT,
-    extract: { value: '$' },
+    format: format ?? (live === undefined ? { kind: 'text' } : { kind: 'text', live }),
+    display: display ?? TEXT,
+    extract: extract ?? { value: '$' },
     locked: true,
     ...(intervalSec === undefined ? {} : { refresh: { intervalSec } }),
   }
@@ -69,6 +69,42 @@ export function catalogDefs(locale = 'en') {
     define({ id: 'dsh-memory', label: l('Memory', '内存占用'), preset: 'dsh', interface: 'info', fields: { field: 'memory' }, intervalSec: 60 }),
     define({ id: 'dsh-node', label: l('Node version', 'Node 版本'), preset: 'dsh', interface: 'info', fields: { field: 'node' }, intervalSec: 600 }),
     define({ id: 'dsh-electron', label: l('Electron version', 'Electron 版本'), preset: 'dsh', interface: 'info', fields: { field: 'electron' }, intervalSec: 600 }),
+    define({
+      id: 'dsh-ds-today-cost',
+      label: l('Spend today', '今日消费'),
+      preset: 'dsh',
+      interface: 'usage',
+      fields: { scope: 'account', window: 'today', metric: 'cost' },
+      format: { kind: 'currency' },
+      intervalSec: 300,
+    }),
+    define({
+      id: 'dsh-ds-today-tokens',
+      label: l('Tokens today', '今日 Tokens'),
+      preset: 'dsh',
+      interface: 'usage',
+      fields: { scope: 'account', window: 'today', metric: 'tokens' },
+      format: { kind: 'tokens' },
+      intervalSec: 300,
+    }),
+    define({
+      id: 'dsh-ds-harness-today-cost',
+      label: l('Harness spend today', 'Harness Key 今日消费'),
+      preset: 'dsh',
+      interface: 'usage',
+      fields: { scope: 'dsh', window: 'today', metric: 'cost' },
+      format: { kind: 'currency' },
+      intervalSec: 300,
+    }),
+    define({
+      id: 'dsh-ds-harness-today-tokens',
+      label: l('Harness tokens today', 'Harness Key 今日 Tokens'),
+      preset: 'dsh',
+      interface: 'usage',
+      fields: { scope: 'dsh', window: 'today', metric: 'tokens' },
+      format: { kind: 'tokens' },
+      intervalSec: 300,
+    }),
   ]
 }
 

@@ -20,6 +20,7 @@ export function PlatformsPage({
 }) {
   const [modal, setModal] = useState(null);
   const platforms = definitions.platforms ?? [];
+  const platformTypes = definitions.platformTypes ?? [];
   const openCreate = () => setModal({
     platform: null
   });
@@ -40,6 +41,13 @@ export function PlatformsPage({
     return label ?? platform.id;
   };
   const refs = id => (definitions.defs ?? []).filter(def => def.preset === id).length;
+  const typeLabelOf = platform => {
+    if (platform.kind !== 'adapter') return undefined;
+    const type = platformTypes.find(entry => (entry.adapter ?? entry.id) === platform.adapter);
+    const label = type?.label;
+    if (label !== null && typeof label === 'object') return label[active.startsWith('zh') ? 'zh' : 'en'] ?? platform.adapter;
+    return label ?? platform.adapter;
+  };
   const removePlatform = async id => {
     try {
       await store.call('platform/delete', {
@@ -60,7 +68,7 @@ export function PlatformsPage({
         event.preventDefault();
         openEdit(platform);
       }
-    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <span className={css.badge}>{t('builtin')}</span> : null}{platform.kind === 'adapter' ? <span className={css.badge}>{typeLabelOf(platform) ?? t('adapterPlatform')}</span> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
       key: 'edit',
       label: t('modeEdit'),
       onSelect: () => openEdit(platform)

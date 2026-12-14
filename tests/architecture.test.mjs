@@ -19,7 +19,7 @@ const PURE = new Set([
   'src/client/components/style.ts',
   'src/client/ui/preview.ts',
 ])
-const ADAPTERS = new Set(['dsh', 'system', 'wttr'])
+const ADAPTERS = new Set(['dsh', 'system', 'wttr', 'volcengine-ark'])
 const stem = file => file.split('/').pop().replace(/\.[^.]+$/, '')
 const pageOf = file => file.startsWith('src/client/pages/') ? file.split('/')[3] : undefined
 

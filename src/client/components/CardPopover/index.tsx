@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useEffect, useRef } from 'react';
 import { countdown, relative } from '../../app/format.ts';
+import { errorLabel, reasonLabel } from '../../app/i18n.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function placement(anchor, width, maxHeight) {
@@ -52,7 +53,7 @@ export function CardPopover({
   const nav = store.navigation;
   return <div ref={ref} className={css.pop} role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className={css.prow} key={metric?.id ?? index}><span className={kit.label}>{metric?.label ?? t('invalidMetric')}</span><span style={{
         textAlign: 'right'
-      }}>{metric === undefined ? t('invalidMetric') : metric.status === 'unconfigured' ? t('unconfigured') : metric.status === 'error' ? t('unavailable') : metric.status === 'link' ? <a className={kit.link} href={metric.link?.url} target="_blank" rel="noopener noreferrer">{`${t('usage')} ↗`}</a> : metric.text ?? ''}{metric?.fetchedAt ? <div className={kit.hint}>{`${t('updated')} ${relative(t, metric.fetchedAt, now)}`}</div> : null}{metric?.resetsAt !== undefined ? <div className={kit.hint}>{countdown(metric.resetsAt, now, t) ?? ''}</div> : null}</span></div>)}<div className={css.actions}><button type="button" className={kit.btn} onClick={() => {
+      }}>{metric === undefined ? t('invalidMetric') : metric.status === 'unconfigured' ? <span>{reasonLabel(t, metric.reason)}{metric.link?.url ? <a className={kit.link} href={metric.link.url} target="_blank" rel="noopener noreferrer">{` · ${t('usage')} ↗`}</a> : null}</span> : metric.status === 'error' ? errorLabel(t, metric.error?.code) : metric.status === 'link' ? <a className={kit.link} href={metric.link?.url} target="_blank" rel="noopener noreferrer">{`${t('usage')} ↗`}</a> : metric.text ?? ''}{metric?.fetchedAt ? <div className={kit.hint}>{`${t('updated')} ${relative(t, metric.fetchedAt, now)}`}</div> : null}{metric?.resetsAt !== undefined ? <div className={kit.hint}>{countdown(metric.resetsAt, now, t) ?? ''}</div> : null}</span></div>)}<div className={css.actions}><button type="button" className={kit.btn} onClick={() => {
         void store.loadSnapshot('refresh', {
           force: true
         });

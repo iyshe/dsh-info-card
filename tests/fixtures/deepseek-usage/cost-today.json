@@ -1,0 +1,363 @@
+{
+  "code": 0,
+  "msg": "",
+  "data": {
+    "biz_code": 0,
+    "biz_msg": "",
+    "biz_data": {
+      "start": 1797177600,
+      "end": 1797264000,
+      "bucket": 3600,
+      "models": [
+        "deepseek-flash"
+      ],
+      "functions": [
+        "tool-search"
+      ],
+      "data": [
+        {
+          "currency": "CNY",
+          "series": [
+            {
+              "api_key": {
+                "tracking_id": "11111111-1111-4111-8111-111111111111",
+                "name": "deepseek",
+                "sensitive_id": "sk-masked",
+                "valid": true,
+                "key_type": "NORMAL",
+                "project_id": "33333333-3333-4333-8333-333333333333",
+                "project_name": "Default Project",
+                "project_status": "ACTIVE"
+              },
+              "model": "deepseek-flash",
+              "buckets": [
+                {
+                  "time": 1797177600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797181200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797184800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797188400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797192000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797195600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797199200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797202800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797206400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797210000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797213600,
+                  "cost": "0.0281880000000000"
+                },
+                {
+                  "time": 1797217200,
+                  "cost": "2.6379137600000000"
+                },
+                {
+                  "time": 1797220800,
+                  "cost": "0.7548776400000000"
+                },
+                {
+                  "time": 1797224400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797228000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797231600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797235200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797238800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797242400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797246000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797249600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797253200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797256800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797260400,
+                  "cost": "0"
+                }
+              ]
+            },
+            {
+              "api_key": {
+                "tracking_id": "22222222-2222-4222-8222-222222222222",
+                "name": "Harness",
+                "sensitive_id": "Managed by Harness",
+                "valid": true,
+                "key_type": "DSH",
+                "project_id": "44444444-4444-4444-8444-444444444444",
+                "project_name": "Harness Project",
+                "project_status": "ACTIVE"
+              },
+              "model": "deepseek-flash",
+              "buckets": [
+                {
+                  "time": 1797177600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797181200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797184800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797188400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797192000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797195600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797199200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797202800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797206400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797210000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797213600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797217200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797220800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797224400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797228000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797231600,
+                  "cost": "0.3384526400000000"
+                },
+                {
+                  "time": 1797235200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797238800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797242400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797246000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797249600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797253200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797256800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797260400,
+                  "cost": "0"
+                }
+              ]
+            }
+          ],
+          "function_series": [
+            {
+              "api_key": {
+                "tracking_id": "11111111-1111-4111-8111-111111111111",
+                "name": "deepseek",
+                "sensitive_id": "sk-masked",
+                "valid": true,
+                "key_type": "NORMAL",
+                "project_id": "33333333-3333-4333-8333-333333333333",
+                "project_name": "Default Project",
+                "project_status": "ACTIVE"
+              },
+              "model": "tool-search",
+              "buckets": [
+                {
+                  "time": 1797177600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797181200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797184800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797188400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797192000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797195600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797199200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797202800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797206400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797210000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797213600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797217200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797220800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797224400,
+                  "cost": "0.0850000000000000"
+                },
+                {
+                  "time": 1797228000,
+                  "cost": "0.0300000000000000"
+                },
+                {
+                  "time": 1797231600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797235200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797238800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797242400,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797246000,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797249600,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797253200,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797256800,
+                  "cost": "0"
+                },
+                {
+                  "time": 1797260400,
+                  "cost": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "biz_toast": null
+  },
+  "toast": null
+}

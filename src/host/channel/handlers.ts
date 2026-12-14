@@ -5,7 +5,7 @@ import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
 import { assertPublicHost } from '../core/fetch-guard.ts'
 import { findReferenceCycle, isReference, referenceValue, refCountsOf, refsOf } from '../core/references.ts'
-import { presetCatalog } from '../presets/index.ts'
+import { platformTypeCatalog, presetCatalog } from '../presets/index.ts'
 
 function ok(value) {
   return { ok: true, value }
@@ -177,6 +177,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           return ok({
             presets: catalog,
             platforms,
+            platformTypes: platformTypeCatalog(),
             defs,
             references: refCountsOf(defs),
             settings: store.settings,
@@ -224,6 +225,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             existing: store.platforms,
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
+            platformTypes: platformTypeCatalog(),
           })
           if (!checked.ok) return validationFailure(checked.error)
           await checkHost(new URL(payload.platform.baseUrl))
@@ -240,6 +242,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             existing: store.platforms.filter(entry => entry.id !== payload.id),
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
+            platformTypes: platformTypeCatalog(),
           })
           if (!checked.ok) return validationFailure(checked.error)
           await checkHost(new URL(payload.platform.baseUrl))

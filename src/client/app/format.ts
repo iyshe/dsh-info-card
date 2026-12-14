@@ -109,7 +109,7 @@ export function isRowActivation(key: string | undefined): boolean {
 /** Tone of a platform status, for the dot rendered beside a platform row. */
 export function platformStatusTone(status: string | undefined): string {
   if (status === 'signed-in' || status === 'no-credentials' || status === 'ready') return 'ok'
-  if (status === 'signed-out' || status === 'unverified') return 'warn'
+  if (status === 'signed-out' || status === 'unverified' || status === 'missing-credentials') return 'warn'
   return 'idle'
 }
 

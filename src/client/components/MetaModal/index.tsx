@@ -176,13 +176,26 @@ export function MetaModal({
       }
     }
   });
-  const setField = (key, value) => setDraft({
-    ...draft,
-    fields: {
-      ...(draft.fields ?? {}),
-      [key]: value
+  const setField = (key, value) => {
+    const next = {
+      ...draft,
+      fields: {
+        ...(draft.fields ?? {}),
+        [key]: value
+      }
+    };
+    // A readout may tie a value to the semantics it produces (cost vs tokens).
+    const platform = (definitions.platforms ?? definitions.presets ?? []).find(entry => entry.id === draft.preset);
+    const formats = platform?.interfaces?.find(entry => entry.id === draft.interface)?.defaults?.formatByField?.[key];
+    if (formats !== undefined && formats[value] !== undefined) {
+      next.format = { ...formats[value] };
+      next.display = {
+        ...(next.display ?? { type: 'text' }),
+        options: { ...(next.display?.options ?? {}) }
+      };
     }
-  });
+    setDraft(next);
+  };
   const setRequest = patch => setDraft({
     ...draft,
     request: {
@@ -217,7 +230,7 @@ export function MetaModal({
       ...base,
       fields: base.fields ?? {}
     };
-    if (platformOf(base.preset)?.builtin === true) {
+    if ((platformOf(base.preset)?.interfaces ?? []).length > 0) {
       delete payload.request;
     } else {
       const request = requestPayloadOf(base.request);
@@ -293,10 +306,10 @@ export function MetaModal({
     label: localized(entry.label, active) || entry.id
   }));
   const currentInterface = (currentPlatform?.interfaces ?? []).find(entry => entry.id === draft.interface);
-  const builtin = currentPlatform?.builtin === true;
-  const showsLimit = !['boolean', 'text', 'link'].includes(kind);
-  const live = draft.format?.live !== undefined;
+  const hasInterfaces = (currentPlatform?.interfaces ?? []).length > 0;
   const shaped = currentInterface?.shaped === true;
+  const showsLimit = !['boolean', 'text', 'link'].includes(kind) && !shaped;
+  const live = draft.format?.live !== undefined;
   const errorText = error ? `${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim() : '';
   const testText = testResult ? `${t('testResult')}: ${testResult.status}${testResult.values?.length ? ` · ${testResult.values.map(value => value.text).join(' / ')}` : ''}` : '';
   const title = editing ? t('metaEditTitle') : t('metaCreateTitle');
@@ -307,10 +320,20 @@ export function MetaModal({
   });
   const pickInterface = value => {
     const iface = (currentPlatform?.interfaces ?? []).find(entry => entry.id === value);
-    set({
+    const patch: Record<string, any> = {
       interface: value,
       fields: defaultFields(iface)
-    });
+    };
+    // An adapter readout declares the semantics it produces; apply them once so
+    // a newly picked Coding Plan window is a percentage bar, not raw text.
+    if (iface?.defaults?.format !== undefined) patch.format = { ...iface.defaults.format };
+    if (iface?.defaults?.display !== undefined) {
+      patch.display = {
+        ...iface.defaults.display,
+        options: { ...(iface.defaults.display.options ?? {}) }
+      };
+    }
+    set(patch);
   };
   const fieldControl = entry => {
     const value = (draft.fields ?? {})[entry.id];
@@ -344,7 +367,7 @@ export function MetaModal({
     width: 'min(760px, calc(100vw - 48px))'
   }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>}><Button size="small" onClick={testDraft}>{t('test')}</Button></DialogFooter>} {...popupProps()}><div className={css.dialog}><DialogSection title={t('sectionBasic')}><FieldGrid columns={1}><Field label={t('label')} help={t('helpMetaName')}><Input size="small" value={draft.label} maxLength={40} onChange={value => set({
         label: value
-      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionSource')}>{currentPlatform === undefined ? <div className={css.missing}>{t('platformMissing')}</div> : null}<FieldGrid><Field label={t('preset')} help={t('helpMetaPlatform')}><Select size="small" value={draft.preset} onChange={pickPlatform} options={platformOptions} placeholder={t('choosePlatform')} /></Field>{builtin ? <Field label={t('readoutName')} help={t('helpMetaReadout')}><Select size="small" value={draft.interface ?? ''} onChange={pickInterface} options={interfaceOptions} placeholder={t('chooseReadout')} disabled={currentPlatform === undefined} /></Field> : null}{builtin ? (currentInterface?.fields ?? []).map(entry => <Field key={entry.id} label={localized(entry.label, active) || entry.id} help={entry.id === 'includeBonus' ? t('helpIncludeBonus') : undefined}>{fieldControl(entry)}</Field>) : null}{builtin || currentPlatform === undefined ? null : <><Field label={t('requestMethod')} help={t('helpRequestMethod')}><Select size="small" value={draft.request?.method ?? 'GET'} onChange={value => setRequest({
+      })} /></Field></FieldGrid></DialogSection><DialogSection title={t('sectionSource')}>{draft.preset !== '' && currentPlatform === undefined ? <div className={css.missing}>{t('platformMissing')}</div> : null}<FieldGrid><Field label={t('preset')} help={t('helpMetaPlatform')}><Select size="small" value={draft.preset} onChange={pickPlatform} options={platformOptions} placeholder={t('choosePlatform')} /></Field>{hasInterfaces ? <Field label={t('readoutName')} help={t('helpMetaReadout')}><Select size="small" value={draft.interface ?? ''} onChange={pickInterface} options={interfaceOptions} placeholder={t('chooseReadout')} disabled={currentPlatform === undefined} /></Field> : null}{hasInterfaces ? (currentInterface?.fields ?? []).map(entry => <Field key={entry.id} label={localized(entry.label, active) || entry.id} help={entry.id === 'includeBonus' ? t('helpIncludeBonus') : undefined}>{fieldControl(entry)}</Field>) : null}{hasInterfaces || currentPlatform === undefined ? null : <><Field label={t('requestMethod')} help={t('helpRequestMethod')}><Select size="small" value={draft.request?.method ?? 'GET'} onChange={value => setRequest({
         method: value
       })} options={methods} /></Field><Field label={t('requestPath')} wide help={t('helpRequestPath')}><Input size="small" value={draft.request?.path ?? '/'} onChange={value => setRequest({
         path: value

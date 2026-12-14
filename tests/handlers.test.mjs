@@ -214,6 +214,67 @@ test('built-in platforms stay read-only', async () => {
   assert.equal(removed.error.code, 'builtin-platform')
 })
 
+const arkPlatform = {
+  id: 'ark',
+  label: 'Ark',
+  kind: 'adapter',
+  adapter: 'volcengine-ark',
+  baseUrl: 'https://open.volcengineapi.com',
+  auth: { type: 'secret', secretRef: 'IC_ark' },
+  params: [
+    { key: 'region', label: 'Region', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
+    { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: 'AKLTexample' },
+  ],
+}
+
+test('definitions expose platform types and adapter platforms save', async () => {
+  const { handler, store } = harness()
+  const listed = await handler('definitions', {}, undefined)
+  assert.equal(Array.isArray(listed.value.platformTypes), true)
+  assert.equal(listed.value.platformTypes.length, 1)
+  assert.equal(listed.value.platformTypes[0].id, 'volcengine-ark')
+  assert.equal(listed.value.platformTypes[0].connection.auth.type, 'secret')
+  assert.equal(JSON.stringify(listed.value.platformTypes).includes('SECRET'), false)
+
+  const created = await handler('platform/define', { platform: arkPlatform }, undefined)
+  assert.equal(created.ok, true)
+  const after = await handler('definitions', {}, undefined)
+  const entry = after.value.platforms.find(platform => platform.id === 'ark')
+  assert.equal(entry.kind, 'adapter')
+  assert.equal(entry.adapter, 'volcengine-ark')
+  assert.equal(entry.builtin, false)
+  assert.equal(entry.interfaces.length, 1)
+  assert.equal(entry.interfaces[0].id, 'coding-plan')
+
+  const readout = {
+    id: 'ark-session', label: '5 hours', preset: 'ark', interface: 'coding-plan',
+    fields: { window: 'session', measure: 'used' },
+    format: { kind: 'percent' }, display: { type: 'bar' }, refresh: { intervalSec: 300 },
+  }
+  const defined = await handler('define', { def: readout }, undefined)
+  assert.equal(defined.ok, true)
+  assert.equal(defined.value.def.interface, 'coding-plan')
+  assert.equal(defined.value.def.request, undefined)
+
+  const before = store.platforms.length
+  const changedUrl = await handler('platform/define', {
+    platform: { ...arkPlatform, id: 'ark-2', baseUrl: 'https://evil.example' },
+  }, undefined)
+  assert.equal(changedUrl.ok, false)
+  assert.equal(changedUrl.error.code, 'fixed-base-url')
+  const missingAk = await handler('platform/define', {
+    platform: { ...arkPlatform, id: 'ark-3', params: [arkPlatform.params[0]] },
+  }, undefined)
+  assert.equal(missingAk.ok, false)
+  assert.equal(missingAk.error.code, 'missing-field')
+  const unknown = await handler('platform/define', {
+    platform: { ...arkPlatform, id: 'ark-4', adapter: 'gone' },
+  }, undefined)
+  assert.equal(unknown.ok, false)
+  assert.equal(unknown.error.code, 'unknown-adapter')
+  assert.equal(store.platforms.length, before, 'a refused platform is never written')
+})
+
 test('the full platform chain works end to end', async () => {
   const { handler } = harness()
   const createdPlatform = await handler('platform/define', { platform: userPlatform }, undefined)

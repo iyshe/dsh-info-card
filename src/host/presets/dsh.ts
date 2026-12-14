@@ -1,13 +1,16 @@
 /** DSH adapter: process-level facts plus the signed-in account balance. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { aggregateCost, aggregateTokens, parseUsageEnvelope, usageWindow } from '../core/deepseek-usage.ts'
 import { finalizeMetric } from '../core/extract.ts'
+import { safeFetchJson } from '../core/fetch-guard.ts'
 import { formatCurrency } from '../core/format.ts'
 import { blank, failed, unconfigured } from '../metric-result.ts'
 
 /** Shown when a fact is unavailable: a placeholder, never a fabricated value. */
 const MISSING = '—'
 const DEEPSEEK_USAGE = 'https://platform.deepseek.com/usage'
+const DEFAULT_ORIGIN = 'https://platform.deepseek.com'
 
 type RuntimeSource = { env?: Record<string, string | undefined>, argv?: string[], resourcesPath?: string }
 
@@ -179,6 +182,115 @@ async function readBalance(defs, env, map) {
 }
 
 /**
+ * The account-level usage groups of one read: the scheduler already groups by
+ * source key, but the fields are re-grouped here so a mixed set still makes at
+ * most one request per distinct endpoint, window and key.
+ * @param {Array<Record<string, any>>} defs
+ */
+function usageGroups(defs) {
+  const groups = new Map()
+  for (const def of defs) {
+    const scope = def.fields?.scope === 'dsh' || def.fields?.scope === 'key' ? def.fields.scope : 'account'
+    const window = def.fields?.window === 'month' ? 'month' : 'today'
+    const metric = def.fields?.metric === 'tokens' ? 'tokens' : 'cost'
+    const keyId = typeof def.fields?.keyId === 'string' ? def.fields.keyId.trim() : ''
+    const key = `${scope}|${window}|${metric}|${keyId}`
+    if (!groups.has(key)) groups.set(key, { defs: [], scope, window, metric, keyId })
+    groups.get(key).defs.push(def)
+  }
+  return groups
+}
+
+/**
+ * One usage request for one group and one shaped metric per item.
+ * @param {{defs: Array<Record<string, any>>, scope: string, window: string, metric: string, keyId: string}} group
+ * @param {{origin?: string, token: string, requestHeaders?: Record<string, string>}} session
+ * @param {Record<string, any>} env
+ * @param {number} at
+ * @param {Map<string, any>} map
+ * @param {AbortSignal} [signal]
+ */
+async function readUsageGroup(group, session, env, at, map, signal) {
+  if (group.scope === 'key' && group.keyId === '') {
+    absorb(unconfigured(group.defs, 'missing-key', at, DEEPSEEK_USAGE), map)
+    return
+  }
+  const offset = env.accountMetadata?.().timezoneOffsetSeconds ?? -new Date().getTimezoneOffset() * 60
+  const range = usageWindow(at, offset, group.window)
+  const origin = typeof session.origin === 'string' && session.origin !== '' ? session.origin : DEFAULT_ORIGIN
+  const target = new URL(`/api/v0/usage/by_api_key/${group.metric === 'tokens' ? 'amount' : 'cost'}`, origin)
+  target.searchParams.set('start', String(range.start))
+  target.searchParams.set('end', String(range.end))
+  target.searchParams.set('tz', String(range.tz))
+
+  let payload
+  try {
+    payload = await safeFetchJson({
+      url: target.href,
+      method: 'GET',
+      headers: { ...(session.requestHeaders ?? {}), 'x-dsh-auth-token': session.token },
+      timeoutMs: env.fetchPolicy?.timeoutMs,
+      maxBytes: env.fetchPolicy?.maxResponseBytes,
+      allowHttp: env.fetchPolicy?.allowHttp,
+      signal,
+      fetchImpl: env.fetchImpl,
+      lookupImpl: env.lookupImpl,
+    })
+  } catch (error) {
+    absorb(failed(group.defs, { code: error.code ?? 'usage-request-failed', message: error.message ?? 'usage request failed' }, at), map)
+    return
+  }
+
+  const parsed = parseUsageEnvelope(payload)
+  if (parsed.error !== undefined) {
+    if (parsed.error.code === 'not-signed-in' || parsed.error.code === 'token-invalid') {
+      absorb(unconfigured(group.defs, 'signed-out', at, DEEPSEEK_USAGE), map)
+    } else {
+      absorb(failed(group.defs, parsed.error, at), map)
+    }
+    return
+  }
+
+  const aggregate: any = group.metric === 'tokens'
+    ? aggregateTokens(parsed.data, group.scope, group.keyId)
+    : aggregateCost(parsed.data, group.scope, group.keyId)
+  const fields = group.metric === 'tokens'
+    ? { value: aggregate.value }
+    : { value: aggregate.value, currency: aggregate.currency }
+  for (const def of group.defs) {
+    try {
+      map.set(def.id, finalizeMetric(def, fields, at))
+    } catch (error) {
+      map.set(def.id, blank(def, 'error', at, { error: { code: error.code ?? 'invalid-value', message: error.message ?? 'value is not numeric' } }))
+    }
+  }
+}
+
+/**
+ * Account-level usage from the signed-in platform session.
+ * @param {Array<Record<string, any>>} defs
+ * @param {Record<string, any>} env
+ * @param {Map<string, any>} map
+ * @param {AbortSignal} [signal]
+ */
+async function readUsage(defs, env, map, signal) {
+  const at = Date.now()
+  let session
+  try {
+    session = await env.getPlatformSession?.()
+  } catch {
+    session = undefined
+  }
+  if (session === null || session === undefined || typeof session.token !== 'string' || session.token === '') {
+    absorb(unconfigured(defs, 'signed-out', at, DEEPSEEK_USAGE), map)
+    return
+  }
+  for (const group of usageGroups(defs).values()) {
+    await readUsageGroup(group, session, env, at, map, signal)
+  }
+}
+
+/**
  * Process-level runtime facts.
  * @param {Array<Record<string, any>>} defs
  * @param {Record<string, any>} env
@@ -243,15 +355,75 @@ export const dsh = {
         },
       }],
     },
+    {
+      id: 'usage',
+      label: { en: 'Account usage', zh: '账户用量' },
+      capability: 'usage',
+      status: 'ready',
+      shaped: true,
+      defaults: {
+        format: { kind: 'currency' },
+        display: { type: 'text', options: {} },
+        formatByField: {
+          metric: { cost: { kind: 'currency' }, tokens: { kind: 'tokens' } },
+        },
+      },
+      fields: [
+        {
+          id: 'scope',
+          label: { en: 'Scope', zh: '范围' },
+          type: 'select',
+          options: ['account', 'dsh', 'key'],
+          optionLabels: {
+            account: { en: 'All keys', zh: '全部 Key' },
+            dsh: { en: 'Harness key', zh: 'Harness Key' },
+            key: { en: 'One key', zh: '指定 Key' },
+          },
+        },
+        {
+          id: 'window',
+          label: { en: 'Window', zh: '时间范围' },
+          type: 'select',
+          options: ['today', 'month'],
+          optionLabels: {
+            today: { en: 'Today', zh: '今日' },
+            month: { en: 'This month', zh: '本月' },
+          },
+        },
+        {
+          id: 'metric',
+          label: { en: 'Metric', zh: '指标' },
+          type: 'select',
+          options: ['cost', 'tokens'],
+          optionLabels: {
+            cost: { en: 'Spend', zh: '消费' },
+            tokens: { en: 'Tokens', zh: 'Tokens' },
+          },
+        },
+        { id: 'keyId', label: { en: 'Key ID', zh: 'Key 标识' }, type: 'text' },
+      ],
+    },
   ],
   sourceKey(def) {
-    return def.interface === 'balance' ? 'dsh:balance' : `dsh:${def.fields?.field ?? 'version'}`
+    if (def.interface === 'balance') return 'dsh:balance'
+    if (def.interface === 'usage') {
+      const fields = def.fields ?? {}
+      const keyId = typeof fields.keyId === 'string' ? fields.keyId.trim() : ''
+      return `dsh:usage:${fields.scope ?? 'account'}:${fields.window ?? 'today'}:${fields.metric ?? 'cost'}:${keyId}`
+    }
+    return `dsh:${def.fields?.field ?? 'version'}`
   },
-  async read(defs, env) {
+  async read(defs, env, signal) {
     const map = new Map()
-    const balanceDefs = defs.filter(def => def.interface === 'balance')
-    const runtimeDefs = defs.filter(def => def.interface !== 'balance')
+    const known = new Set(['balance', 'info', 'usage'])
+    const unknown = defs.filter(def => !known.has(def.interface))
+    if (unknown.length > 0) absorb(unconfigured(unknown, 'unknown-readout', Date.now()), map)
+    const knownDefs = defs.filter(def => known.has(def.interface))
+    const balanceDefs = knownDefs.filter(def => def.interface === 'balance')
+    const usageDefs = knownDefs.filter(def => def.interface === 'usage')
+    const runtimeDefs = knownDefs.filter(def => def.interface === 'info')
     if (balanceDefs.length > 0) await readBalance(balanceDefs, env, map)
+    if (usageDefs.length > 0) await readUsage(usageDefs, env, map, signal)
     if (runtimeDefs.length > 0) readRuntime(runtimeDefs, env, map)
     return map
   },

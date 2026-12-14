@@ -1,6 +1,7 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
 import { countdown, directionColor, remainingText, toneFor } from '../../app/format.ts';
+import { errorLabel, reasonLabel } from '../../app/i18n.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function MetricValue({
@@ -19,10 +20,13 @@ export function MetricValue({
   }
   if (metric.status === 'loading') return <span className={css.muted}>…</span>;
   if (metric.status === 'unconfigured') {
-    return <span className={css.muted} title={metric.reason ?? ''}>{t('unconfigured')}</span>;
+    const link = metric.link?.url;
+    return <span className={kit.inline}><span className={css.muted} title={metric.reason ?? ''}>{reasonLabel(t, metric.reason)}</span>{link ? <a className={kit.link} data-card-control="" href={link} target="_blank" rel="noopener noreferrer" onClick={event => {
+      if (inline) event.stopPropagation();
+    }}>{`${t('usage')} ↗`}</a> : null}</span>;
   }
   if (metric.status === 'error') {
-    return <span className={css.muted} title={metric.error?.message ?? ''}>{t('unavailable')}</span>;
+    return <span className={css.muted} title={metric.error?.message ?? ''}>{errorLabel(t, metric.error?.code)}</span>;
   }
   if (metric.status === 'link') {
     const url = metric.link?.url;

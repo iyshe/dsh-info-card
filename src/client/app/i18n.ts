@@ -120,8 +120,16 @@ export const DICT = {
     platformParams: '平台参数', addParam: '添加参数', paramKey: '参数名', paramLabel: '显示名', paramValue: '参数值',
     baseUrl: '平台地址', platformId: '标识', choosePlatform: '选择平台', chooseInterface: '选择读取项', platformMissing: '平台已失效',
     builtin: '内置', builtinReadonly: '内置平台只读',
+    platformType: '平台类型', platformTypeHttp: 'HTTP 平台', adapterPlatform: '适配器',
+    sectionConnection: '连接', sectionConnectionHint: '该平台类型固定地址，只需填写以下字段。',
+    helpPlatformType: '选择平台类型；HTTP 平台自行填写地址与认证，适配器类型只填写它声明的连接字段。',
+    helpFixedBaseUrl: '该平台类型固定使用此地址，不能修改。',
     statusSignedIn: '已登录', statusSignedOut: '未登录', statusNoCredentials: '无需凭证',
-    statusUnverified: '未验证', statusReady: '就绪', statusUnknown: '未知',
+    statusUnverified: '未验证', statusReady: '就绪', statusUnknown: '未知', statusMissingCredentials: '凭据未配置',
+    reasonSignedOut: '登录后读取', reasonNoCredentials: '凭据未配置', reasonNoPlan: '无可用套餐',
+    reasonNoWindow: '套餐中没有该窗口', reasonMissingKey: '需要 Key 标识',
+    reasonUnknownReadout: '读取项已失效', reasonMissingInput: '引用的值不存在', reasonReferenceCycle: '引用形成循环',
+    errorArkCredentials: '请检查 AK/SK 与方舟只读权限', errorArkRateLimited: '方舟限流，请稍后重试',
     testShape: '试取结果', noPlatforms: '还没有平台',
   },
   en: {
@@ -243,8 +251,16 @@ export const DICT = {
     platformParams: 'Platform parameters', addParam: 'Add parameter', paramKey: 'Key', paramLabel: 'Label', paramValue: 'Value',
     baseUrl: 'Base URL', platformId: 'ID', choosePlatform: 'Pick platform', chooseInterface: 'Pick a readout', platformMissing: 'Platform is missing',
     builtin: 'Built-in', builtinReadonly: 'Built-in platforms are read-only',
+    platformType: 'Platform type', platformTypeHttp: 'HTTP platform', adapterPlatform: 'Adapter',
+    sectionConnection: 'Connection', sectionConnectionHint: 'This platform type fixes the address; fill in the fields below.',
+    helpPlatformType: 'Choose a platform type; an HTTP platform asks for its own URL and auth, an adapter type asks only for the fields it declares.',
+    helpFixedBaseUrl: 'This platform type fixes the address; it cannot be changed.',
     statusSignedIn: 'Signed in', statusSignedOut: 'Signed out', statusNoCredentials: 'No credentials',
-    statusUnverified: 'Unverified', statusReady: 'Ready', statusUnknown: 'Unknown',
+    statusUnverified: 'Unverified', statusReady: 'Ready', statusUnknown: 'Unknown', statusMissingCredentials: 'Credentials not configured',
+    reasonSignedOut: 'Sign in to read', reasonNoCredentials: 'Credentials not configured', reasonNoPlan: 'No plan',
+    reasonNoWindow: 'Window not in the plan', reasonMissingKey: 'Key ID required',
+    reasonUnknownReadout: 'Readout is missing', reasonMissingInput: 'Referenced value is missing', reasonReferenceCycle: 'Reference cycle',
+    errorArkCredentials: 'Check the AK/SK and Ark read permission', errorArkRateLimited: 'Ark rate limit; try again later',
     testShape: 'Test shape', noPlatforms: 'No platforms yet',
   },
 }
@@ -273,6 +289,7 @@ const PLATFORM_STATUS_KEYS = {
   'signed-in': 'statusSignedIn',
   'signed-out': 'statusSignedOut',
   'no-credentials': 'statusNoCredentials',
+  'missing-credentials': 'statusMissingCredentials',
   unverified: 'statusUnverified',
   ready: 'statusReady',
 }
@@ -280,4 +297,34 @@ const PLATFORM_STATUS_KEYS = {
 /** Localized label for a platform status; unknown states fall back to "unknown". */
 export function platformStatusLabel(t: (key: string) => string, status: string | undefined): string {
   return t(PLATFORM_STATUS_KEYS[status] ?? 'statusUnknown')
+}
+
+const REASON_KEYS = {
+  'signed-out': 'reasonSignedOut',
+  'no-credentials': 'reasonNoCredentials',
+  'no-plan': 'reasonNoPlan',
+  'no-window': 'reasonNoWindow',
+  'missing-key': 'reasonMissingKey',
+  'unknown-readout': 'reasonUnknownReadout',
+  'missing-input': 'reasonMissingInput',
+  'reference-cycle': 'reasonReferenceCycle',
+}
+
+/** Localized reason for a `unconfigured` metric; unknown reasons stay generic. */
+export function reasonLabel(t: (key: string) => string, reason: string | undefined): string {
+  if (typeof reason !== 'string' || reason === '') return t('unconfigured')
+  return t(REASON_KEYS[reason] ?? 'unconfigured')
+}
+
+const ERROR_KEYS = {
+  'ark-invalid-access-key': 'errorArkCredentials',
+  'ark-signature': 'errorArkCredentials',
+  'ark-access-denied': 'errorArkCredentials',
+  'ark-rate-limited': 'errorArkRateLimited',
+}
+
+/** Localized hint for a failed metric; only codes with an actionable hint change the label. */
+export function errorLabel(t: (key: string) => string, code: string | undefined): string {
+  if (typeof code !== 'string' || code === '') return t('unavailable')
+  return t(ERROR_KEYS[code] ?? 'unavailable')
 }

@@ -30,6 +30,9 @@
 
 .cell:last-child{padding-right:0}
 
+/* Hairline divider between cells in one row. */
+.cell+.cell{border-left:1px solid var(--dsw-alias-border-l2)}
+
 /* Stacked cell: the label owns the first line, the readout the second. Equal
    widths, the hairline divider and ellipsis truncation stay untouched. */
 .cell[data-cell-layout="stacked"]{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:0}

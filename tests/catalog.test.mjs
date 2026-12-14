@@ -20,16 +20,17 @@ const EXPECTED = [
   'sys-local-ip', 'sys-os', 'sys-timezone', 'sys-location',
   'dsh-version', 'dsh-profile', 'dsh-home', 'dsh-uptime', 'dsh-memory',
   'dsh-node', 'dsh-electron',
+  'dsh-ds-today-cost', 'dsh-ds-today-tokens',
+  'dsh-ds-harness-today-cost', 'dsh-ds-harness-today-tokens',
 ]
 
-test('catalog exposes nine system and seven harness definitions', () => {
+test('catalog exposes nine system and eleven harness definitions', () => {
   const defs = catalogDefs('en')
   assert.deepEqual(defs.map(def => def.id), EXPECTED)
   for (const def of defs) {
     assert.equal(def.locked, true)
     assert.ok(def.preset === 'system' || def.preset === 'dsh')
     assert.deepEqual(def.extract, { value: '$' })
-    assert.equal(def.format.kind, 'text')
     if (def.format.live === undefined) {
       assert.ok(Number.isInteger(def.refresh?.intervalSec), `${def.id} needs an interval`)
       assert.ok(def.refresh.intervalSec >= 30 && def.refresh.intervalSec <= 86_400)
@@ -37,6 +38,32 @@ test('catalog exposes nine system and seven harness definitions', () => {
       assert.equal(def.refresh, undefined, `${def.id} is live and must not refresh`)
     }
   }
+})
+
+test('the four DeepSeek usage entries name their scope and format', () => {
+  const defs = catalogDefs('en')
+  const usage = defs.filter(def => def.interface === 'usage')
+  assert.deepEqual(usage.map(def => def.id), [
+    'dsh-ds-today-cost', 'dsh-ds-today-tokens',
+    'dsh-ds-harness-today-cost', 'dsh-ds-harness-today-tokens',
+  ])
+  assert.deepEqual(usage.map(def => [def.preset, def.fields.scope, def.fields.window, def.fields.metric, def.format.kind]), [
+    ['dsh', 'account', 'today', 'cost', 'currency'],
+    ['dsh', 'account', 'today', 'tokens', 'tokens'],
+    ['dsh', 'dsh', 'today', 'cost', 'currency'],
+    ['dsh', 'dsh', 'today', 'tokens', 'tokens'],
+  ])
+  assert.deepEqual(usage.map(def => def.display), [
+    { type: 'text', options: {} }, { type: 'text', options: {} },
+    { type: 'text', options: {} }, { type: 'text', options: {} },
+  ])
+  assert.equal(usage.every(def => def.refresh.intervalSec === 300), true)
+  assert.deepEqual(catalogDefs('zh-CN').filter(def => def.interface === 'usage').map(def => def.label), [
+    '今日消费', '今日 Tokens', 'Harness Key 今日消费', 'Harness Key 今日 Tokens',
+  ])
+  assert.deepEqual(catalogDefs('en').filter(def => def.interface === 'usage').map(def => def.label), [
+    'Spend today', 'Tokens today', 'Harness spend today', 'Harness tokens today',
+  ])
 })
 
 test('the location entry is a read-only system item that refreshes hourly', () => {

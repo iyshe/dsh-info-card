@@ -118,11 +118,13 @@ async function readCapped(response, maxBytes, controller) {
 }
 
 /**
- * Perform one guarded JSON request.
+ * Perform one guarded JSON request, optionally keeping a JSON error body.
  * @param {{url: string, method?: string, headers?: Record<string,string>, body?: string, timeoutMs?: number, maxBytes?: number, allowHttp?: boolean, allowTextJson?: boolean, signal?: AbortSignal}} input
- * @returns {Promise<unknown>} decoded JSON.
+ * @param {boolean} allowErrorStatus - return the parsed body for 4xx/5xx instead
+ *   of throwing, so a signed API can read its own error envelope.
+ * @returns {Promise<{status: number, json: unknown}>}
  */
-export async function safeFetchJson(input) {
+async function readJsonResponse(input, allowErrorStatus) {
   const url = assertSafeUrl(input.url, input.allowHttp === true)
   await assertPublicHost(url, input.lookupImpl)
   const doFetch = input.fetchImpl ?? globalThis.fetch
@@ -150,13 +152,13 @@ export async function safeFetchJson(input) {
     if (response.status >= 300 && response.status < 400) {
       throw new FetchGuardError('redirect', 'request.url', 'redirects are not followed')
     }
-    if (!response.ok) throw new FetchGuardError('http-error', 'request.url', `upstream returned HTTP ${response.status}`)
+    if (!allowErrorStatus && !response.ok) throw new FetchGuardError('http-error', 'request.url', `upstream returned HTTP ${response.status}`)
     const mediaType = (response.headers.get('content-type') ?? '').toLowerCase()
     const jsonMediaType = mediaType.includes('json') || (input.allowTextJson === true && mediaType.includes('text/plain'))
     if (!jsonMediaType) throw new FetchGuardError('not-json', 'request.url', 'response is not JSON')
     const text = await readCapped(response, input.maxBytes ?? 262_144, controller)
     try {
-      return JSON.parse(text)
+      return { status: response.status, json: JSON.parse(text) }
     } catch {
       throw new FetchGuardError('invalid-json', 'request.url', 'response is not valid JSON')
     }
@@ -177,4 +179,25 @@ export async function safeFetchJson(input) {
     clearTimeout(timer)
     if (input.signal !== undefined) input.signal.removeEventListener('abort', forwardAbort)
   }
+}
+
+/**
+ * Perform one guarded JSON request.
+ * @param {{url: string, method?: string, headers?: Record<string,string>, body?: string, timeoutMs?: number, maxBytes?: number, allowHttp?: boolean, allowTextJson?: boolean, signal?: AbortSignal}} input
+ * @returns {Promise<unknown>} decoded JSON.
+ */
+export async function safeFetchJson(input) {
+  const { json } = await readJsonResponse(input, false)
+  return json
+}
+
+/**
+ * Perform one guarded JSON request and keep the HTTP status, decoding a JSON
+ * error body instead of throwing on 4xx/5xx. Signed APIs use this to read
+ * their own error envelope before mapping it to a stable failure.
+ * @param {{url: string, method?: string, headers?: Record<string,string>, body?: string, timeoutMs?: number, maxBytes?: number, allowHttp?: boolean, allowTextJson?: boolean, signal?: AbortSignal}} input
+ * @returns {Promise<{status: number, json: unknown}>}
+ */
+export async function safeFetchJsonWithStatus(input) {
+  return readJsonResponse(input, true)
 }

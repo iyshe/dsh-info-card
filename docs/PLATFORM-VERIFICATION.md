@@ -1,6 +1,6 @@
 # Platform verification
 
-Status: **no unverified built-in platforms remain.** The project ships three built-in platforms — System, DeepSeek Harness and wttr.in. Volcengine Ark, Baidu Qianfan and the stock quote adapter were removed from the built-in catalog.
+Status: **no unverified built-in platforms remain.** The project ships three built-in platforms — System, DeepSeek Harness and wttr.in. Volcengine Ark is no longer a built-in platform: it is a **user adapter platform type** (see below). Baidu Qianfan and the stock quote adapter were removed.
 
 ## Verified built-in platforms
 
@@ -36,9 +36,13 @@ Probed from the plugin host on 2026-12-14:
 
 ## Removed built-in platforms
 
-- **Volcengine Ark Coding Plan** and **Baidu Qianfan Token Plan**: their official quota endpoints were never verified, and their console-only pages are not usable as an API. The link-only adapters were removed. Anyone with a confirmed official JSON endpoint can recreate them as a user HTTP platform on the Platforms tab.
+- **Baidu Qianfan Token Plan**: its official quota endpoint was never verified, and its console-only page is not usable as an API. The link-only adapter was removed.
 - **Stock quotes**: relied on the unofficial Eastmoney JSON endpoint (`push2.eastmoney.com`), which can throttle or rename fields. Removed from the built-in catalog; it is no longer maintained here.
+
+## Volcengine Ark Coding Plan (user adapter platform)
+
+A `Volcengine Ark` platform type asks for `Region`, `AccessKey ID` and `SecretAccessKey`, fixes `https://open.volcengineapi.com`, and signs `GetCodingPlanUsage` (service `ark`, `Version=2024-01-01`, body `{}`) with Volcengine V4. The signer is pinned to two vectors produced by `volc-sdk-golang` (`tests/volc-sign.test.mjs`): `AKLTexample` / `cn-beijing` / `GetCodingPlanUsage` → `deb80c…c047`, and `AKLTexample` / `cn-shanghai` / `GetAFPUsage` → `8a241b…bb23`. **No live AK/SK with Ark read permission was available in this environment**, so the HTTP exchange itself was not exercised; the parser, adapter orchestration, missing-credential, no-plan and permission/signature paths are covered by fixtures and unit tests. The ARK inference API key is rejected by the control plane and is never sent.
 
 ## Known platform notes
 
-- **DeepSeek (the DSH platform's balance interface)**: only wallet balances are available through the host account service; no usage numbers are exposed.
+- **DeepSeek account usage**: verified read-only on 2026-12-14 against the signed-in account. The Platform session token (header `x-dsh-auth-token`, host-only) reads `GET /api/v0/usage/by_api_key/amount` and `.../cost`; the Platform usage page's own bundle uses the same endpoints with `start`/`end` (whole days) and `tz` (whole-hour seconds). The account, DSH (`key_type: DSH`) and one-`tracking_id` scopes aggregate as documented; sanitized fixtures live in `tests/fixtures/deepseek-usage/`. This is a private, unpublished surface, so it stays best-effort: a failure is `Not configured` or a stable error, never `0`.

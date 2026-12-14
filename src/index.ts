@@ -62,6 +62,7 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
     locale,
     version: pkg.version,
     getAccount: account,
+    getPlatformSession: () => account()?.getPlatformSession?.(),
     resolveCredential: async (ref: string) => {
       if (!isCredentialRef(ref)) return undefined
       const resolved = await credentials()?.resolve(ref)
