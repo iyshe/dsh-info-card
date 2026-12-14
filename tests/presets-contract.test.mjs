@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createPresets, functionCatalog, presetCatalog, signerCatalog, BUILTIN_PLATFORMS } from '../src/host/presets/index.ts'
 import { seedPlatforms } from '../src/host/seeds.ts'
+import { functionSpec } from '../src/host/core/functions.ts'
 
 test('every platform becomes one runtime on the same contract', () => {
   const presets = createPresets(seedPlatforms())
-  assert.deepEqual(presets.map(preset => preset.id), ['system', 'dsh', 'weather', 'ark'])
+  assert.deepEqual(presets.map(preset => preset.id), ['system', 'dsh', 'ark', 'wttr'])
   for (const preset of presets) {
     assert.equal(typeof preset.sourceKey, 'function')
     assert.equal(typeof preset.read, 'function')
@@ -13,7 +14,7 @@ test('every platform becomes one runtime on the same contract', () => {
     assert.equal(typeof preset.statusHook, 'function')
     assert.ok(Array.isArray(preset.params))
   }
-  assert.equal(presets.filter(preset => preset.builtin).length, 3)
+  assert.equal(presets.filter(preset => preset.builtin).length, 2)
 })
 
 test('fetch-group keys separate expressions and requests', () => {
@@ -48,10 +49,10 @@ test('function catalog exposes typed inputs and outputs', () => {
   assert.equal(sum.output, 'number')
   const random = functions.find(entry => entry.id === 'randomInt')
   assert.equal(random.volatile, true)
-  const weather = functions.find(entry => entry.id === 'weather')
-  assert.deepEqual(weather.inputs.map(input => input.name), ['city', 'metric'])
-  assert.equal(weather.output, 'text')
-  assert.equal(weather.inputs[0].label, '城市')
+  // The retired weather function stays registered for stored expressions but is
+  // filtered out of the editor catalog.
+  assert.equal(functions.some(entry => entry.id === 'weather'), false)
+  assert.equal(functionSpec('weather').deprecated, true)
   const ark = functions.find(entry => entry.id === 'arkUsage')
   assert.equal(ark.output.type, 'record')
   assert.deepEqual(ark.output.fields.map(field => field.name), ['value', 'limit', 'resetsAt'])

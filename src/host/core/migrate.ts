@@ -3,7 +3,7 @@ import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonFile, writeJsonFile } from './atomic.ts'
 import { cardRows } from './cards.ts'
-import { seedPlatforms } from '../seeds.ts'
+import { seedPlatforms, seedWeatherDefs, seedWttrPlatform } from '../seeds.ts'
 
 const DEFAULT_ZONES = {
   'top-left': { offsetX: 16, offsetY: 16 },
@@ -307,7 +307,8 @@ export function migrateDataV4(dir) {
     // A failed backup never blocks the migration.
   }
   if (legacy.length > 0) writeJsonFile(join(dir, 'legacy-v4.json'), { version: 1, defs: legacy })
-  const seeded = seedPlatforms()
+  // Only the Ark platform belongs to this version; wttr arrives with version 6.
+  const seeded = seedPlatforms().filter(platform => platform.id === 'ark')
   for (const platform of seeded) {
     if (!platforms.some(entry => entry.id === platform.id)) platforms.push(platform)
   }
@@ -493,6 +494,62 @@ export function migrateDataV5(dir) {
   }
   writeJsonFile(metricsFile, { ...raw, version: 5, platforms: nextPlatforms, defs: nextDefs })
   return { migrated: true, legacy: 0 }
+}
+
+/**
+ * Migrate metrics.json to version 6: the built-in weather platform retires, the
+ * `wttr` user platform and its seven preset items are seeded, and stored
+ * definitions that still point at `weather` follow the new platform. Safe to
+ * re-run via the version gate; an existing preset id is never overwritten.
+ * @param {string} dir - data directory.
+ */
+export function migrateDataV6(dir) {
+  const metricsFile = join(dir, 'metrics.json')
+  const layoutFile = join(dir, 'layout.json')
+  const read = readJsonFile(metricsFile)
+  if (read.missing === true || read.value === null || typeof read.value !== 'object' || Array.isArray(read.value)) {
+    return { migrated: false, seeded: 0, remapped: 0 }
+  }
+  const raw = read.value
+  if (Number(raw.version) >= 6) return { migrated: false, seeded: 0, remapped: 0 }
+
+  const platforms = Array.isArray(raw.platforms)
+    ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry))
+    : []
+  const defs = Array.isArray(raw.defs)
+    ? raw.defs.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry))
+    : []
+
+  let remapped = 0
+  const nextDefs = defs.map(def => {
+    if (def.platform !== 'weather') return def
+    remapped += 1
+    return { ...def, platform: 'wttr' }
+  })
+  const nextPlatforms = platforms.filter(platform => platform.id !== 'weather')
+  const wttr = seedWttrPlatform()
+  const existingWttr = nextPlatforms.find(platform => platform.id === 'wttr')
+  if (existingWttr === undefined) {
+    nextPlatforms.push(wttr)
+  } else if (!(existingWttr.params ?? []).some(param => param?.key === 'city')) {
+    const index = nextPlatforms.indexOf(existingWttr)
+    nextPlatforms[index] = { ...existingWttr, params: [...(existingWttr.params ?? []), wttr.params[0]] }
+  }
+  let seeded = 0
+  for (const def of seedWeatherDefs()) {
+    if (nextDefs.some(entry => entry.id === def.id)) continue
+    nextDefs.push(def)
+    seeded += 1
+  }
+
+  try {
+    copyFileSync(metricsFile, join(dir, 'metrics.pre-v6.json'))
+    if (existsSync(layoutFile)) copyFileSync(layoutFile, join(dir, 'layout.pre-v6.json'))
+  } catch {
+    // A failed backup never blocks the migration.
+  }
+  writeJsonFile(metricsFile, { ...raw, version: 6, platforms: nextPlatforms, defs: nextDefs })
+  return { migrated: true, seeded, remapped }
 }
 
 function disabledDef(old) {

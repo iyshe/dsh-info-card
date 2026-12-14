@@ -220,7 +220,7 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   if (!isRecord(raw)) return fail('invalid-def', 'def', 'definition must be an object')
   const def = raw
   if (typeof def.id !== 'string' || !ID_PATTERN.test(def.id)) return fail('invalid-id', 'id', 'id must be 1-32 lowercase letters, digits or hyphens')
-  if (isReservedId(def.id)) return fail('reserved-id', 'id', 'ids starting with sys-, dsh- or weather- are reserved for built-in metadata')
+  if (isReservedId(def.id)) return fail('reserved-id', 'id', 'ids starting with sys- or dsh- are reserved for built-in metadata')
   if (typeof def.label !== 'string' || def.label.trim().length === 0 || def.label.trim().length > 40) {
     return fail('invalid-label', 'label', 'label must be 1-40 characters')
   }
@@ -244,6 +244,18 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   if (!DISPLAY_TYPES.includes(def.display.type)) return fail('invalid-display', 'display.type', 'unknown display form')
   const allowed = DISPLAY_BY_KIND[format.kind] ?? []
   if (!allowed.includes(def.display.type)) return fail('incompatible-display', 'display.type', `this data semantics does not support ${def.display.type}`)
+  const template = format.template
+  if (template !== undefined) {
+    if (format.kind !== 'text') return fail('invalid-format', 'format.template', 'only text metadata can carry a template')
+    if (typeof template !== 'string' || template.length === 0 || template.length > 64) {
+      return fail('invalid-format', 'format.template', 'template must be 1-64 characters')
+    }
+    if (!template.includes('{value}')) return fail('invalid-format', 'format.template', 'template needs a {value} slot')
+    const leftover = template.replace(/\{value\}/g, '').replace(/\{limit\}/g, '')
+    if (leftover.includes('{') || leftover.includes('}')) {
+      return fail('invalid-format', 'format.template', 'template has an unknown placeholder')
+    }
+  }
 
   if (format.kind === 'link') {
     if (def.value !== undefined) return fail('invalid-value', 'value', 'link metadata carries no value definition')
@@ -297,6 +309,9 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
     if (def.sign.options !== undefined && !isRecord(def.sign.options)) return fail('invalid-sign', 'sign.options', 'options must be an object')
   }
   if (!['GET', 'POST'].includes(value.method)) return fail('invalid-request', 'value.method', 'method must be GET or POST')
+  if (value.acceptTextJson !== undefined && typeof value.acceptTextJson !== 'boolean') {
+    return fail('invalid-request', 'value.acceptTextJson', 'acceptTextJson must be a boolean')
+  }
   if (typeof value.url !== 'string' || value.url.trim() === '' || value.url.length > MAX_PATH_LENGTH * 4) {
     return fail('invalid-request', 'value.url', 'a URL template is required')
   }
@@ -336,6 +351,9 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   }
   if (derive === 'ratio' || derive === 'remainingPercent') {
     if (def.extract.limit === undefined) return fail('invalid-extract', 'extract.limit', 'a ratio needs a limit path')
+  }
+  if (format.template !== undefined && format.template.includes('{limit}') && def.extract.limit === undefined) {
+    return fail('invalid-extract', 'extract.limit', 'a template with {limit} needs a limit path')
   }
   void typeLabel
   return { ok: true, def }

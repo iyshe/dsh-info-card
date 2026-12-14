@@ -30,7 +30,7 @@ function blankDef() {
     platform: '',
     valueMode: 'expression',
     expression: '',
-    request: { method: 'GET', url: '', headersText: '', queryText: '', bodyText: '' },
+    request: { method: 'GET', url: '', headersText: '', queryText: '', bodyText: '', acceptTextJson: false },
     sign: { scheme: '', credentialsText: '{}', optionsText: '{}' },
     link: { url: '' },
     format: { kind: 'text' },
@@ -72,6 +72,7 @@ function draftOf(def) {
       headersText: isRequest ? textOfJson(value.headers) : '',
       queryText: isRequest ? textOfJson(value.query) : '',
       bodyText: isRequest ? textOfJson(value.body) : '',
+      acceptTextJson: isRequest ? value.acceptTextJson === true : false,
     },
     sign: {
       scheme: def.sign?.scheme ?? '',
@@ -135,26 +136,36 @@ export function MetaModal({
     });
   };
 
+  const formatOf = base => {
+    const format = { ...(base.format ?? { kind: 'text' }) };
+    const template = typeof format.template === 'string' ? format.template.trim() : '';
+    if (format.kind === 'text' && template !== '') format.template = template;
+    else delete format.template;
+    return format;
+  };
+
   const payloadOf = base => {
-    if (base.format?.kind === 'link') {
+    const format = formatOf(base);
+    if (format.kind === 'link') {
       return {
         id: base.id,
         label: base.label,
         platform: base.platform,
         link: base.link,
-        format: base.format,
+        format,
         display: base.display,
       };
     }
-    const payload: any = { id: base.id, label: base.label, platform: base.platform, format: base.format, display: base.display };
-    if (base.format?.live === undefined) payload.refresh = base.refresh ?? { intervalSec: 300 };
+    const payload: any = { id: base.id, label: base.label, platform: base.platform, format, display: base.display };
+    if (format.live === undefined) payload.refresh = base.refresh ?? { intervalSec: 300 };
 
     if (base.valueMode === 'request') {
-      const request = { method: base.request.method === 'POST' ? 'POST' : 'GET', url: String(base.request.url ?? '').trim() };
+      const request: Record<string, any> = { method: base.request.method === 'POST' ? 'POST' : 'GET', url: String(base.request.url ?? '').trim() };
       for (const [field, text] of [['headers', base.request.headersText], ['query', base.request.queryText], ['body', base.request.bodyText]]) {
         const parsed = parseJson(text);
         if (parsed !== undefined) request[field] = parsed;
       }
+      if (base.request.acceptTextJson === true) request.acceptTextJson = true;
       payload.value = { kind: 'request', ...request };
       if (base.extract !== undefined) payload.extract = base.extract;
       if (base.sign?.scheme) {
@@ -242,6 +253,9 @@ export function MetaModal({
       <Field label={t('requestBody')} wide help={t('helpRequestBody')}>
         <Input.TextArea rows={2} value={draft.request.bodyText} onChange={value => setRequest({ bodyText: value })} />
       </Field>
+      <Field label={t('acceptTextJson')} wide help={t('helpAcceptTextJson')}>
+        <Checkbox checked={draft.request.acceptTextJson === true} onChange={checked => setRequest({ acceptTextJson: checked })} />
+      </Field>
       <Field label={t('signScheme')} help={t('signOptions')}>
         <Select size="small" value={draft.sign.scheme} onChange={value => setSign({ scheme: value })} options={signerOptions} allowClear placeholder="—" />
       </Field>
@@ -286,6 +300,7 @@ export function MetaModal({
           <Select size="small" value={draft.display.type} onChange={value => setDisplay({ type: value })} options={(DISPLAY_BY_KIND[kind] ?? ['text']).map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} />
         </Field>
         {link ? <Field label={t('linkUrl')} wide help={t('helpLinkUrl')}><Input size="small" value={draft.link?.url ?? ''} onChange={value => set({ link: { url: value } })} /></Field> : null}
+        {kind === 'text' ? <Field label={t('textTemplate')} wide help={t('helpTextTemplate')}><Input size="small" value={draft.format?.template ?? ''} onChange={value => set({ format: { ...draft.format, template: value } })} placeholder="{value}°C" /></Field> : null}
         {link || draft.valueMode !== 'request' ? null : <>
           <Field label={t('valuePath')} wide help={t('helpValuePath')}><Input size="small" value={draft.extract?.value ?? ''} onChange={value => setExtract({ value })} placeholder="$.data.balance" /></Field>
           {kind !== 'boolean' && kind !== 'text' ? <Field label={t('limitPath')} wide help={t('helpLimitPath')}><Input size="small" value={draft.extract?.limit ?? ''} onChange={value => setExtract({ limit: value })} /></Field> : null}

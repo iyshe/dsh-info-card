@@ -255,6 +255,7 @@ const SPECS = {
     id: 'weather',
     kind: 'host',
     volatile: false,
+    deprecated: true,
     label: { en: 'Weather', zh: '天气' },
     inputs: [
       { name: 'city', label: { en: 'City', zh: '城市' }, type: 'text', required: true },

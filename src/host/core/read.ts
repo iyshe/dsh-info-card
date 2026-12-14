@@ -82,6 +82,7 @@ export async function readGroup(defs, platform, env, signal) {
         timeoutMs: env.fetchPolicy?.timeoutMs,
         maxBytes: env.fetchPolicy?.maxResponseBytes,
         allowHttp: env.fetchPolicy?.allowHttp,
+        allowTextJson: requestDefs[0]?.value?.acceptTextJson === true,
         signal,
         fetchImpl: env.fetchImpl,
         lookupImpl: env.lookupImpl,

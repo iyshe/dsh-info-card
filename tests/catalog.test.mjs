@@ -22,8 +22,6 @@ const EXPECTED = [
   'dsh-node', 'dsh-electron',
   'dsh-ds-today-cost', 'dsh-ds-today-tokens',
   'dsh-ds-harness-today-cost', 'dsh-ds-harness-today-tokens',
-  'weather-current-temp', 'weather-feels-like', 'weather-humidity', 'weather-wind',
-  'weather-condition', 'weather-today-range', 'weather-tomorrow-range',
 ]
 
 test('catalog exposes the built-in definitions as locked expression entries', () => {
@@ -31,7 +29,7 @@ test('catalog exposes the built-in definitions as locked expression entries', ()
   assert.deepEqual(defs.map(def => def.id), EXPECTED)
   for (const def of defs) {
     assert.equal(def.locked, true)
-    assert.ok(['system', 'dsh', 'weather'].includes(def.platform))
+    assert.ok(['system', 'dsh'].includes(def.platform))
     assert.equal(def.value.kind, 'expression')
     assert.equal(typeof def.value.expression, 'string')
     assert.equal(def.fields, undefined)
@@ -89,11 +87,12 @@ test('catalog labels follow the requested locale', () => {
   assert.equal(catalogDefs('en-US').find(def => def.id === 'dsh-memory').label, 'Memory')
 })
 
-test('built-in ids form a reserved namespace but Ark ids are not reserved', () => {
+test('built-in ids form a reserved namespace while weather- and ark- ids are not reserved', () => {
   const ids = catalogIds()
   assert.equal(ids.size, EXPECTED.length)
   for (const id of EXPECTED) assert.equal(isReservedId(id), true)
   assert.equal(isReservedId('ark-session'), false)
+  assert.equal(isReservedId('weather-custom'), false)
   assert.equal(isReservedId('my-sys-clock'), false)
 })
 

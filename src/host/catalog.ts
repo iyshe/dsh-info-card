@@ -7,7 +7,7 @@
  */
 import { localize } from './presets/index.ts'
 
-const RESERVED_ID = /^(sys|dsh|weather)-/
+const RESERVED_ID = /^(sys|dsh)-/
 const TEXT = { type: 'text', options: {} }
 
 /** @param {string} id @returns {boolean} */
@@ -56,14 +56,6 @@ export function catalogDefs(locale = 'en') {
     def({ id: 'dsh-ds-today-tokens', label: t('Tokens today', '今日 Tokens'), platform: 'dsh', expression: '$dshUsage(scope: "account", window: "today", metric: "tokens")', format: { kind: 'tokens' }, refresh: 300 }),
     def({ id: 'dsh-ds-harness-today-cost', label: t('Harness spend today', 'Harness Key 今日消费'), platform: 'dsh', expression: '$dshUsage(scope: "dsh", window: "today", metric: "cost")', format: { kind: 'currency' }, refresh: 300 }),
     def({ id: 'dsh-ds-harness-today-tokens', label: t('Harness tokens today', 'Harness Key 今日 Tokens'), platform: 'dsh', expression: '$dshUsage(scope: "dsh", window: "today", metric: "tokens")', format: { kind: 'tokens' }, refresh: 300 }),
-
-    def({ id: 'weather-current-temp', label: t('Current temperature', '当前温度'), platform: 'weather', expression: '$weather(city: "auto", metric: "current-temp")', refresh: 300 }),
-    def({ id: 'weather-feels-like', label: t('Feels like', '体感温度'), platform: 'weather', expression: '$weather(city: "auto", metric: "feels-like")', refresh: 300 }),
-    def({ id: 'weather-humidity', label: t('Humidity', '湿度'), platform: 'weather', expression: '$weather(city: "auto", metric: "humidity")', refresh: 300 }),
-    def({ id: 'weather-wind', label: t('Wind', '风'), platform: 'weather', expression: '$weather(city: "auto", metric: "wind")', refresh: 300 }),
-    def({ id: 'weather-condition', label: t('Condition', '天气状况'), platform: 'weather', expression: '$weather(city: "auto", metric: "condition")', refresh: 300 }),
-    def({ id: 'weather-today-range', label: t('Today high & low', '今日高低温'), platform: 'weather', expression: '$weather(city: "auto", metric: "today-range")', refresh: 300 }),
-    def({ id: 'weather-tomorrow-range', label: t('Tomorrow high & low', '明日高低温'), platform: 'weather', expression: '$weather(city: "auto", metric: "tomorrow-range")', refresh: 300 }),
   ]
 }
 

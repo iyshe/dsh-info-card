@@ -60,7 +60,8 @@ test('refresh interval is optional and bounded', () => {
 test('identifier, label, platform and reserved id rules reject bad input', () => {
   assert.equal(check({ ...expression, id: 'Bad Id' }).error.code, 'invalid-id')
   assert.equal(check({ ...expression, id: 'sys-x' }).error.code, 'reserved-id')
-  assert.equal(check({ ...expression, id: 'weather-x' }).error.code, 'reserved-id')
+  assert.equal(check({ ...expression, id: 'dsh-x' }).error.code, 'reserved-id')
+  assert.equal(check({ ...expression, id: 'weather-x' }).ok, true)
   assert.equal(check({ ...expression, id: 'ark-custom' }).ok, true)
   assert.equal(check({ ...expression, label: '' }).error.code, 'invalid-label')
   assert.equal(check({ ...expression, platform: 'nope' }).error.code, 'unknown-platform')

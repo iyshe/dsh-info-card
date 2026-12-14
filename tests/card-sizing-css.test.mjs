@@ -48,7 +48,8 @@ test('cells in one row share the width without carrying card geometry', () => {
   assert.doesNotMatch(cell, /(?:^|;)\s*(?:width|max-width)\s*:/)
   const grid = blockOf(kit, /\.rowgrid\{([^}]*)\}/)
   assert.match(grid, /display:flex/)
-  assert.match(kit, /\.cell\+\.cell\{border-left:1px solid var\(--dsw-alias-border-l2\)\}/)
+  // Cells no longer carry a hairline divider between them.
+  assert.doesNotMatch(kit, /\.cell\+\.cell\{border-left/)
   assert.match(kit, /\.cell\{[^}]*justify-content:space-between/)
   assert.match(kit, /\.label\{[^}]*text-overflow:ellipsis/)
   assert.match(kit, /\.value\{[^}]*text-overflow:ellipsis/, 'a long readout truncates instead of overflowing')
@@ -78,7 +79,7 @@ test('a stacked cell puts the label above the readout without changing row geome
   assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \.label\{[^}]*max-width:100%/)
   assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \.value\{[^}]*text-align:left/)
   assert.match(kit, /\.cell\{[^}]*flex:1 1 0/, 'stacked cells still share the row width')
-  assert.match(kit, /\.cell\+\.cell\{border-left:1px solid var\(--dsw-alias-border-l2\)\}/, 'the divider is unchanged')
+  assert.doesNotMatch(kit, /\.cell\+\.cell\{border-left/, 'no cell divider is introduced by stacking')
 })
 
 test('prose readouts use the interface font while numbers keep the code stack', () => {

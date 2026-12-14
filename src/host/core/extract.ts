@@ -103,6 +103,22 @@ function toBoolean(value) {
   return undefined
 }
 
+/**
+ * Render a text readout template. Only `{value}` and `{limit}` are allowed;
+ * a missing source field is a failure, never an empty string or a zero.
+ * @param {string} template
+ * @param {Record<string, unknown>} fields
+ */
+function renderTextTemplate(template, fields) {
+  return template.replace(/\{(value|limit)\}/g, (_match, key) => {
+    const value = fields[key]
+    if (value === undefined || value === null) {
+      throw new ExtractError('invalid-value', key === 'limit' ? 'extract.limit' : 'extract.value', `template needs ${key}`)
+    }
+    return String(value)
+  })
+}
+
 function currencySymbol(def, fields) {
   const code = String(fields.currency ?? def.format?.currency ?? 'CNY').toUpperCase()
   if (def.format?.symbol === '¥' || def.format?.symbol === '$') return def.format.symbol
@@ -178,7 +194,10 @@ export function finalizeMetric(def, fields, fetchedAt) {
     if (fields.value === undefined || fields.value === null) {
       throw new ExtractError('invalid-value', 'extract.value', 'value is missing')
     }
-    return { ...base, status: 'ok', value: fields.value, text: String(fields.value), fetchedAt }
+    const text = (typeof def.format?.template === 'string'
+      ? renderTextTemplate(def.format.template, fields)
+      : String(fields.value)).trim()
+    return { ...base, status: 'ok', value: fields.value, text, fetchedAt }
   }
 
   const numeric = toNumber(fields.value)

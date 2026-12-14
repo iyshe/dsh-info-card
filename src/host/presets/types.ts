@@ -66,6 +66,7 @@
  * @property {FunctionInput[]} inputs
  * @property {FunctionOutput} output
  * @property {boolean} [volatile] - non-deterministic: results are not cached
+ * @property {boolean} [deprecated] - kept for stored expressions but hidden from the editor catalog
  * @property {boolean} [platformScoped] - the call depends on the host platform (cache key includes it)
  * @property {string[]} [needsParams] - host platform parameters the implementation reads
  * @property {(args: Record<string, any>, ctx: Record<string, any>) => any} run

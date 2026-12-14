@@ -34,12 +34,6 @@ export const BUILTIN_PLATFORMS = [
     builtin: true,
     params: [],
   },
-  {
-    id: 'weather',
-    label: { en: 'Weather', zh: '天气' },
-    builtin: true,
-    params: [],
-  },
 ]
 
 /**
@@ -93,7 +87,7 @@ export function presetCatalog(presets, locale = 'en') {
  * @param {string} [locale]
  */
 export function functionCatalog(locale = 'en') {
-  return FUNCTION_IDS.map(id => functionSpec(id)).filter(Boolean).map(spec => ({
+  return FUNCTION_IDS.map(id => functionSpec(id)).filter(spec => spec !== undefined && spec.deprecated !== true).map(spec => ({
     id: spec.id,
     kind: spec.kind,
     volatile: spec.volatile === true,

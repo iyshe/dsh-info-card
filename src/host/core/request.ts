@@ -152,5 +152,6 @@ export function requestKey(def: any, values: any) {
   const urlText = renderValue(request.url ?? '', values ?? {}, { loose: true })
   const headers = renderValue(request.headers ?? {}, values ?? {}, { loose: true })
   const body = request.body === undefined ? undefined : renderValue(request.body, values ?? {}, { loose: true })
-  return `req:${String(request.method ?? 'GET').toUpperCase()}|${urlText}|${stable(headers)}|${stable(body)}|${def?.sign?.scheme ?? ''}`
+  const media = request.acceptTextJson === true ? 'text-json' : 'json'
+  return `req:${String(request.method ?? 'GET').toUpperCase()}|${urlText}|${stable(headers)}|${stable(body)}|${def?.sign?.scheme ?? ''}|${media}`
 }

@@ -23,6 +23,8 @@ test('seed platforms are valid namespaces', () => {
   assert.deepEqual(ark.params.map(param => [param.key, param.type]), [
     ['region', 'select'], ['accessKeyId', 'text'], ['secretAccessKey', 'secret'],
   ])
+  const wttr = seedPlatforms().find(platform => platform.id === 'wttr')
+  assert.deepEqual(wttr.params.map(param => [param.key, param.type, param.value]), [['city', 'text', '']])
 })
 
 test('seed card is a valid layout', () => {
@@ -39,8 +41,7 @@ test('metrics and platforms seed only once and survive a reload', () => {
   assert.equal(store.seedPlatforms(seedPlatforms()), false)
   const again = new MetricsStore(dir)
   assert.equal(again.defs.length, seedDefs().length)
-  assert.equal(again.platforms.length, 1)
-  assert.equal(again.platforms[0].id, 'ark')
+  assert.deepEqual(again.platforms.map(platform => platform.id), ['ark', 'wttr'])
 })
 
 test('layout seed only once and keeps the default card', () => {
