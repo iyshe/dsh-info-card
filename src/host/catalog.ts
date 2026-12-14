@@ -61,6 +61,7 @@ export function catalogDefs(locale = 'en') {
     define({ id: 'sys-local-ip', label: l('Local IP', '本地 IP'), preset: 'system', interface: 'host', fields: { field: 'localIp' }, intervalSec: 300 }),
     define({ id: 'sys-os', label: l('System', '系统'), preset: 'system', interface: 'host', fields: { field: 'os' }, intervalSec: 300 }),
     define({ id: 'sys-timezone', label: l('Timezone', '时区'), preset: 'system', interface: 'host', fields: { field: 'timezone' }, intervalSec: 300 }),
+    define({ id: 'sys-location', label: l('Location', '位置'), preset: 'system', interface: 'location', intervalSec: 3600 }),
     define({ id: 'dsh-version', label: l('DSH version', 'DSH 版本'), preset: 'dsh', interface: 'info', fields: { field: 'version' }, intervalSec: 600 }),
     define({ id: 'dsh-profile', label: l('Runtime profile', '运行 profile'), preset: 'dsh', interface: 'info', fields: { field: 'profile' }, intervalSec: 600 }),
     define({ id: 'dsh-home', label: l('Install directory', '安装目录'), preset: 'dsh', interface: 'info', fields: { field: 'home' }, intervalSec: 600 }),

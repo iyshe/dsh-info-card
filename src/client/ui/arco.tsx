@@ -6,6 +6,11 @@
  * the render smoke tests one module to stand in for. Only components the pages
  * actually render are listed; the rest would only grow the client artifact.
  */
+// Arco's imperative APIs (Modal.confirm, Message, Notification) render through a
+// helper that only knows ReactDOM.createRoot when this side-effect module injects
+// it. The host provides React 19, whose react-dom entry no longer exports
+// createRoot, so without this import the fallback ReactDOM.render throws.
+import '@arco-design/web-react/es/_util/react-19-adapter'
 import * as React from 'react'
 import ConfigProvider from '@arco-design/web-react/es/ConfigProvider'
 import Modal from '@arco-design/web-react/es/Modal'
@@ -13,6 +18,7 @@ import Button from '@arco-design/web-react/es/Button'
 import Input from '@arco-design/web-react/es/Input'
 import InputNumber from '@arco-design/web-react/es/InputNumber'
 import Select from '@arco-design/web-react/es/Select'
+import AutoComplete from '@arco-design/web-react/es/AutoComplete'
 import ColorPicker from '@arco-design/web-react/es/ColorPicker'
 import Checkbox from '@arco-design/web-react/es/Checkbox'
 import Switch from '@arco-design/web-react/es/Switch'
@@ -28,6 +34,7 @@ import '@arco-design/web-react/es/Button/style/css.js'
 import '@arco-design/web-react/es/Input/style/css.js'
 import '@arco-design/web-react/es/InputNumber/style/css.js'
 import '@arco-design/web-react/es/Select/style/css.js'
+import '@arco-design/web-react/es/AutoComplete/style/css.js'
 import '@arco-design/web-react/es/ColorPicker/style/css.js'
 import '@arco-design/web-react/es/Checkbox/style/css.js'
 import '@arco-design/web-react/es/Switch/style/css.js'
@@ -43,6 +50,7 @@ export {
   Input,
   InputNumber,
   Select,
+  AutoComplete,
   ColorPicker,
   Checkbox,
   Switch,

@@ -102,3 +102,78 @@ test('the system field shows a friendly platform name', async () => {
   const expected = process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : process.platform === 'linux' ? 'Linux' : process.platform
   assert.equal(metric.text, expected)
 })
+
+function locationDef() {
+  return {
+    id: 'loc', label: 'loc', preset: 'system', interface: 'location', fields: {},
+    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+  }
+}
+
+function locationEnv(fetchImpl) {
+  return {
+    locale: 'en',
+    version: '0.1.0',
+    fetchPolicy: {},
+    lookupImpl: async () => [{ address: '93.184.216.34' }],
+    fetchImpl,
+  }
+}
+
+test('location reads the city from the first provider that answers', async () => {
+  const calls = []
+  const metric = (await system.read([locationDef()], locationEnv(async url => {
+    calls.push(url)
+    return new Response(JSON.stringify({ ip: '203.0.113.9', city: 'Shanghai' }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }))).get('loc')
+  assert.equal(metric.status, 'ok')
+  assert.equal(metric.text, 'Shanghai')
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /ipinfo\.io/)
+})
+
+test('location falls back when the first provider has no city', async () => {
+  const calls = []
+  const metric = (await system.read([locationDef()], locationEnv(async url => {
+    calls.push(url)
+    const body = url.includes('ipinfo.io') ? { ip: '203.0.113.9' } : { city: 'Hangzhou' }
+    return new Response(JSON.stringify(body), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }))).get('loc')
+  assert.equal(metric.status, 'ok')
+  assert.equal(metric.text, 'Hangzhou')
+  assert.equal(calls.length, 2)
+  assert.match(calls[1], /ipwho\.is/)
+})
+
+test('location stays unavailable when no provider yields a city', async () => {
+  const metric = (await system.read([locationDef()], locationEnv(async url => {
+    const body = url.includes('ipinfo.io') ? { ip: '203.0.113.9' } : { city: '   ' }
+    return new Response(JSON.stringify(body), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    })
+  }))).get('loc')
+  assert.equal(metric.status, 'error')
+  assert.equal(metric.text, '—')
+  assert.equal(metric.error.code, 'invalid-location-response')
+})
+
+test('location provider failures never fabricate a city', async () => {
+  const metric = (await system.read([locationDef()], locationEnv(async () => {
+    throw new Error('offline')
+  }))).get('loc')
+  assert.equal(metric.status, 'error')
+  assert.equal(metric.text, '—')
+})
+
+test('the location interface is shaped and declares no fields', () => {
+  const location = system.interfaces.find(entry => entry.id === 'location')
+  assert.notEqual(location, undefined)
+  assert.equal(location.shaped, true)
+  assert.deepEqual(location.fields, [])
+  assert.equal(system.sourceKey(locationDef()), 'system:location')
+  assert.equal(system.sourceKey({ ...locationDef(), id: 'other' }), 'system:location')
+})

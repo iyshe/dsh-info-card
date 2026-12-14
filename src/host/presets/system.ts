@@ -39,6 +39,12 @@ const PUBLIC_IP_PROVIDERS = [
   'https://api.ipify.org?format=json',
 ]
 
+/** Ordered city-level geolocation providers: the first city wins. */
+const LOCATION_PROVIDERS = [
+  'https://ipinfo.io/json',
+  'https://ipwho.is/',
+]
+
 /**
  * @param {Record<string, any>} env
  * @param {AbortSignal} [signal]
@@ -65,6 +71,36 @@ async function lookupPublicIp(env, signal) {
     }
   }
   return { error: lastError ?? { code: 'ip-lookup-failed', message: 'IP lookup failed' } }
+}
+
+/**
+ * The city the public IP resolves to. Providers answer with a `city` field;
+ * anything else counts as a failed attempt so the next provider is tried.
+ * @param {Record<string, any>} env
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<{city?: string, error?: {code: string, message: string}}>}
+ */
+async function lookupLocation(env, signal) {
+  let lastError
+  for (const url of LOCATION_PROVIDERS) {
+    try {
+      const raw = await safeFetchJson({
+        url,
+        timeoutMs: env.fetchPolicy?.timeoutMs,
+        maxBytes: 4096,
+        allowHttp: env.fetchPolicy?.allowHttp,
+        signal,
+        fetchImpl: env.fetchImpl,
+        lookupImpl: env.lookupImpl,
+      })
+      const city = raw !== null && typeof raw === 'object' && typeof raw.city === 'string' ? raw.city.trim() : ''
+      if (city !== '') return { city }
+      lastError = { code: 'invalid-location-response', message: 'location lookup returned no city' }
+    } catch (error) {
+      lastError = { code: error.code ?? 'location-lookup-failed', message: error.message ?? 'location lookup failed' }
+    }
+  }
+  return { error: lastError ?? { code: 'location-lookup-failed', message: 'location lookup failed' } }
 }
 
 /** @type {import('./types.ts').Preset} */
@@ -123,14 +159,24 @@ export const system = {
         },
       }],
     },
+    {
+      id: 'location',
+      label: { en: 'Location', zh: '位置' },
+      capability: 'local',
+      status: 'ready',
+      shaped: true,
+      fields: [],
+    },
   ],
   sourceKey(def) {
+    if (def.interface === 'location') return 'system:location'
     return `system:${def.interface}:${def.fields?.mode ?? ''}:${def.fields?.field ?? ''}`
   },
   async read(defs, env, signal) {
     const at = Date.now()
     const map = new Map()
     let publicIp
+    let location
     for (const def of defs) {
       if (def.interface === 'clock') {
         const mode = def.fields?.mode ?? 'time'
@@ -145,6 +191,16 @@ export const system = {
           map.set(def.id, blank(def, 'error', at, { error: publicIp.error }))
         } else {
           map.set(def.id, finalizeMetric({ ...def, format: { kind: 'text' } }, { value: publicIp.ip }, at))
+        }
+        continue
+      }
+      if (def.interface === 'location') {
+        // One lookup per group, not per definition: every location item shares it.
+        if (location === undefined) location = await lookupLocation(env, signal)
+        if (location.city === undefined) {
+          map.set(def.id, blank(def, 'error', at, { error: location.error }))
+        } else {
+          map.set(def.id, finalizeMetric({ ...def, format: { kind: 'text' } }, { value: location.city }, at))
         }
         continue
       }

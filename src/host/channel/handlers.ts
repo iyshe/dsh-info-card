@@ -4,6 +4,7 @@ import { validateDef, validateLayout, validatePlatform } from '../core/validate.
 import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
 import { assertPublicHost } from '../core/fetch-guard.ts'
+import { findReferenceCycle, isReference, referenceValue, refCountsOf, refsOf } from '../core/references.ts'
 import { presetCatalog } from '../presets/index.ts'
 
 function ok(value) {
@@ -102,12 +103,28 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
       const checkDef = (def, { isCreate, allowSameId = false }): any => {
         const id = isRecord(def) && typeof def.id === 'string' ? def.id : undefined
         const existing = allowSameId ? store.defs.filter(entry => entry.id !== id) : store.defs
-        return validateDef(def, {
+        const checked: any = validateDef(def, {
           presets: catalog,
           existing,
           isCreate,
           allowHttp: store.settings.allowHttp,
         })
+        if (!checked.ok) return checked
+        // A candidate may reference another definition and that one may reference
+        // it back: validation sees one definition at a time, so the cycle check
+        // runs against the merged graph with the candidate substituted in place.
+        const merged = mergedDefs(store, locale)
+        const graph = merged.some(entry => entry.id === checked.def.id)
+          ? merged.map(entry => entry.id === checked.def.id ? checked.def : entry)
+          : [...merged, checked.def]
+        const cycle = findReferenceCycle(graph, checked.def.id)
+        if (cycle !== undefined) {
+          return {
+            ok: false,
+            error: { code: 'reference-cycle', field: `fields.${cycle.field}`, message: 'this reference would create a cycle' },
+          }
+        }
+        return checked
       }
 
       switch (endpoint) {
@@ -135,6 +152,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             presets: catalog,
             platforms,
             defs,
+            references: refCountsOf(defs),
             settings: store.settings,
             secretRefs: store.load().secretRefs,
             dataDir,
@@ -168,7 +186,10 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
 
         case 'delete': {
           if (!isRecord(payload) || typeof payload.id !== 'string') return failure('bad-request', 'id', 'id is required')
-          return ok(store.remove(payload.id))
+          const dependents = store.defs
+            .filter(def => refsOf(def).some(ref => ref.id === payload.id))
+            .map(def => def.id)
+          return ok({ ...store.remove(payload.id), dependents })
         }
 
         case 'platform/define': {
@@ -267,11 +288,66 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           const checked = checkDef(payload.def, { isCreate: true, allowSameId: true })
           if (!checked.ok) return validationFailure(checked.error)
           await checkEndpoint(checked.def)
-          const preset: any = byId.get(checked.def.preset)
-          if (preset === undefined) return failure('unknown-preset', 'preset', 'unknown preset')
           const def = normalizeDef(checked.def)
+          const defsById = new Map(defs.map(entry => [entry.id, entry]))
+          defsById.set(def.id, def)
+          const testValues = new Map()
+          const reading = new Set()
+
+          async function valueForTest(id, depth) {
+            if (testValues.has(id)) return testValues.get(id)
+            const cached = scheduler.valueText(id)
+            if (cached !== undefined) {
+              testValues.set(id, cached)
+              return cached
+            }
+            const donor = defsById.get(id)
+            if (donor === undefined || depth > 8 || reading.has(id)) return undefined
+            reading.add(id)
+            const resolvedDonor = await resolveDefForTest(donor, depth + 1)
+            reading.delete(id)
+            if (resolvedDonor === undefined) return undefined
+            const donorPreset: any = byId.get(resolvedDonor.preset)
+            if (donorPreset === undefined) return undefined
+            let donorMetrics
+            try {
+              donorMetrics = await donorPreset.read([resolvedDonor], env, signal)
+            } catch {
+              return undefined
+            }
+            const text = referenceValue(donorMetrics.get(resolvedDonor.id))
+            if (text !== undefined) testValues.set(id, text)
+            return text
+          }
+
+          async function resolveDefForTest(entry, depth) {
+            if (depth > 8) return undefined
+            const fields = {}
+            for (const [field, value] of Object.entries(entry.fields ?? {})) {
+              if (!isReference(value)) {
+                fields[field] = value
+                continue
+              }
+              const text = await valueForTest((value as { ref: string }).ref, depth)
+              if (text === undefined) return undefined
+              fields[field] = text
+            }
+            return { ...entry, fields }
+          }
+
+          const resolved = await resolveDefForTest(def, 0)
+          if (resolved === undefined) {
+            return ok({
+              status: 'unconfigured',
+              values: [],
+              shape: null,
+              error: { code: 'missing-input', message: 'referenced metadata is not available' },
+            })
+          }
+          const preset: any = byId.get(resolved.preset)
+          if (preset === undefined) return failure('unknown-preset', 'preset', 'unknown preset')
           if (typeof preset.probe === 'function') {
-            const probe = await preset.probe(def, env, signal)
+            const probe = await preset.probe(resolved, env, signal)
             return ok({
               status: probe.status,
               values: probeValue(probe.metric),
@@ -279,8 +355,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
               error: probe.error ?? probe.metric?.error ?? null,
             })
           }
-          const metrics = await preset.read([def], env, signal)
-          const metric = metrics.get(def.id)
+          const metrics = await preset.read([resolved], env, signal)
+          const metric = metrics.get(resolved.id)
           return ok({
             status: metric?.status ?? 'error',
             values: probeValue(metric),

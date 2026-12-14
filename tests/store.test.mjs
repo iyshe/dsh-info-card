@@ -163,3 +163,14 @@ test('the client store defaults to the platforms tab and keeps a selection', () 
   store.setTab('cards')
   assert.equal(store.getSnapshot().tab, 'cards')
 })
+
+test('a literal built-in field survives a reload unchanged', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  store.seed([{
+    id: 'weather', label: 'Weather', preset: 'wttr', interface: 'current-temp',
+    fields: { city: '北京' }, format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+  }])
+  const reloaded = new MetricsStore(dir)
+  assert.deepEqual(reloaded.defs[0].fields, { city: '北京' })
+})

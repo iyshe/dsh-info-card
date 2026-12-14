@@ -17,12 +17,12 @@ import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 
 const EXPECTED = [
   'sys-clock', 'sys-date', 'sys-weekday', 'sys-ip', 'sys-hostname',
-  'sys-local-ip', 'sys-os', 'sys-timezone',
+  'sys-local-ip', 'sys-os', 'sys-timezone', 'sys-location',
   'dsh-version', 'dsh-profile', 'dsh-home', 'dsh-uptime', 'dsh-memory',
   'dsh-node', 'dsh-electron',
 ]
 
-test('catalog exposes eight system and seven harness definitions', () => {
+test('catalog exposes nine system and seven harness definitions', () => {
   const defs = catalogDefs('en')
   assert.deepEqual(defs.map(def => def.id), EXPECTED)
   for (const def of defs) {
@@ -37,6 +37,17 @@ test('catalog exposes eight system and seven harness definitions', () => {
       assert.equal(def.refresh, undefined, `${def.id} is live and must not refresh`)
     }
   }
+})
+
+test('the location entry is a read-only system item that refreshes hourly', () => {
+  const def = catalogDefs('en').find(entry => entry.id === 'sys-location')
+  assert.notEqual(def, undefined)
+  assert.equal(def.preset, 'system')
+  assert.equal(def.interface, 'location')
+  assert.deepEqual(def.fields, {})
+  assert.equal(def.refresh.intervalSec, 3600)
+  assert.equal(def.format.live, undefined)
+  assert.equal(catalogDefs('zh-CN').find(entry => entry.id === 'sys-location').label, '位置')
 })
 
 test('live entries are the three clock faces', () => {

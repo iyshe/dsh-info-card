@@ -6,6 +6,15 @@ export function localized(value, active) {
   return String(value)
 }
 
+/** Localized "platform · readout" source label for one metadata definition. */
+export function metadataSourceOf(def, platforms, active) {
+  const platform = (platforms ?? []).find(entry => entry.id === def.preset)
+  const platformLabel = localized(platform?.label, active) || def.preset
+  if (def.interface === undefined || def.interface === null) return platformLabel
+  const readout = (platform?.interfaces ?? []).find(entry => entry.id === def.interface)
+  return `${platformLabel} · ${localized(readout?.label, active) || def.interface}`
+}
+
 /** DSH credential refs allow letters, digits and underscores; platform ids may carry hyphens. */
 export function secretRefFor(id) {
   const cleaned = String(id ?? '').replace(/[^A-Za-z0-9_]/g, '_')

@@ -93,13 +93,23 @@ test('upstream failures degrade to unavailable', async () => {
   assert.equal(unavailable.get('x').status, 'error')
   assert.equal(unavailable.get('x').text, '—')
 
-  const notJson = await wttr.read([def('y', 'current-temp', 'Shanghai')], env({ body: 'plain text', contentType: 'text/plain' }))
+  const notJson = await wttr.read([def('y', 'current-temp', 'Shanghai')], env({ body: 'plain text', contentType: 'text/html' }))
   assert.equal(notJson.get('y').status, 'error')
   assert.equal(notJson.get('y').error.code, 'not-json')
 
   const malformed = await wttr.read([def('z', 'current-temp', 'Shanghai')], env({ body: { weather: [] } }))
   assert.equal(malformed.get('z').status, 'error')
   assert.equal(malformed.get('z').error.code, 'invalid-weather-response')
+})
+
+test('wttr JSON served as text/plain is still accepted', async () => {
+  const metrics = await wttr.read([def('t', 'current-temp', 'Shanghai')], env({ contentType: 'text/plain' }))
+  assert.equal(metrics.get('t').status, 'ok')
+  assert.equal(metrics.get('t').text, '9°C')
+
+  const invalid = await wttr.read([def('bad', 'current-temp', 'Shanghai')], env({ body: 'not json', contentType: 'text/plain' }))
+  assert.equal(invalid.get('bad').status, 'error')
+  assert.equal(invalid.get('bad').error.code, 'invalid-json')
 })
 
 test('a non-ascii city is percent-encoded', async () => {

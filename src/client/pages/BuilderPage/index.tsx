@@ -27,8 +27,17 @@ export function BuilderSection({
   }, [store, active]);
   const definitions = state.definitions;
   const tab = state.tab ?? 'platforms';
+  // Until `definitions` arrives the page has no content of its own, so a failed
+  // load must show its reason here: the skeleton branch is the only surface a
+  // broken channel would otherwise leave blank.
+  const loadFailure = formError ?? (typeof state.banner === 'string' && state.banner !== '' ? { message: state.banner } : null);
+  const reload = () => {
+    setFormError(null);
+    void store.loadDefinitions().catch(error => setFormError(error));
+    store.refresh?.(true);
+  };
   if (definitions === null) {
-    return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div></div><div className={chrome.skeleton} /><div className={chrome.skeleton} /></div>;
+    return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div><div className={css.headactions}><button type="button" className={chrome.action} data-variant="ghost" onClick={reload}>{t('reload')}</button></div></div>{loadFailure === null ? <><div className={chrome.skeleton} /><div className={chrome.skeleton} /></> : <div className={css.banner} role="alert">{`${loadFailure.code ?? ''} ${loadFailure.message ?? ''}`.trim()}</div>}</div>;
   }
   const summary = summarize(definitions, state.snapshot, state.layout);
   const navigate = (nextTab, action?) => {

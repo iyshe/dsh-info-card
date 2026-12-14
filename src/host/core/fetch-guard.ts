@@ -119,7 +119,7 @@ async function readCapped(response, maxBytes, controller) {
 
 /**
  * Perform one guarded JSON request.
- * @param {{url: string, method?: string, headers?: Record<string,string>, body?: string, timeoutMs?: number, maxBytes?: number, allowHttp?: boolean, signal?: AbortSignal}} input
+ * @param {{url: string, method?: string, headers?: Record<string,string>, body?: string, timeoutMs?: number, maxBytes?: number, allowHttp?: boolean, allowTextJson?: boolean, signal?: AbortSignal}} input
  * @returns {Promise<unknown>} decoded JSON.
  */
 export async function safeFetchJson(input) {
@@ -152,7 +152,8 @@ export async function safeFetchJson(input) {
     }
     if (!response.ok) throw new FetchGuardError('http-error', 'request.url', `upstream returned HTTP ${response.status}`)
     const mediaType = (response.headers.get('content-type') ?? '').toLowerCase()
-    if (!mediaType.includes('json')) throw new FetchGuardError('not-json', 'request.url', 'response is not JSON')
+    const jsonMediaType = mediaType.includes('json') || (input.allowTextJson === true && mediaType.includes('text/plain'))
+    if (!jsonMediaType) throw new FetchGuardError('not-json', 'request.url', 'response is not JSON')
     const text = await readCapped(response, input.maxBytes ?? 262_144, controller)
     try {
       return JSON.parse(text)

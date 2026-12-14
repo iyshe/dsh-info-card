@@ -14,6 +14,7 @@ const PURE = new Set([
   'src/client/app/cards.ts',
   'src/client/app/card-editor.ts',
   'src/client/app/platform.ts',
+  'src/client/app/references.ts',
   'src/client/app/styles.ts',
   'src/client/components/style.ts',
   'src/client/ui/preview.ts',

@@ -33,24 +33,50 @@ function sendJson(response: any, status: number, body: unknown): void {
   response.end(text)
 }
 
+/**
+ * The Peer this request speaks for.
+ *
+ * DSH 0.3.0's web server admits a `required` route itself and passes the Peer
+ * to the handler, so the route never re-checks the fence. Carriers that pass
+ * no Peer fall back to `connection.admit`, which applies the same Host/Origin
+ * fence and returns the first credential verifier's Peer.
+ * @param {any} sub - the context holding `connection`.
+ * @param {any} request - incoming HTTP request.
+ * @param {any} peer - Peer handed over by the carrier, when it admits routes.
+ * @returns {any} `{ peer }` or `{ rejection: 401 | 403 | 503 }`.
+ */
+function admitRequest(sub: any, request: any, peer: any): any {
+  if (peer !== undefined && peer !== null) return { peer }
+  const admit = sub.connection?.admit
+  if (typeof admit !== 'function') return { rejection: 401 }
+  return admit({
+    headers: request.headers,
+    method: request.method,
+    url: request.url,
+    signal: request.signal,
+    socket: request.socket,
+  }) ?? { rejection: 401 }
+}
+
 export function registerInfoCardRoute(sub: any, handler: any): void {
   sub.effect(() => sub.webServer.register({
     kind: 'prefix',
     path: CHANNEL,
-    handler: async (request: any, response: any) => {
-      const headers = { headers: request.headers }
-      if (sub.connection.requestRejection(headers) !== undefined) {
-        response.writeHead(403)
-        response.end('forbidden')
-        return
-      }
-      const admission = sub.connection.admit(headers)
+    // The carrier passes the admitted Peer as the third argument. `admit` is
+    // the fallback only: DSH 0.3.0 removed the old `connection.requestRejection`
+    // pre-check, and `admit` already carries the Host/Origin fence.
+    handler: async (request: any, response: any, peer: any) => {
+      const admission = admitRequest(sub, request, peer)
       if ('rejection' in admission) {
-        response.writeHead(admission.rejection)
-        response.end(admission.rejection === 401 ? 'unauthorized' : 'forbidden')
+        response.writeHead(admission.rejection, { 'cache-control': 'no-store' })
+        response.end(
+          admission.rejection === 401 ? 'unauthorized'
+            : admission.rejection === 503 ? 'authentication unavailable'
+              : 'forbidden',
+        )
         return
       }
-      if (admission.peer.principal.kind !== 'owner') {
+      if (admission.peer?.principal?.kind !== 'owner') {
         response.writeHead(403)
         response.end('forbidden')
         return

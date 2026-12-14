@@ -5,11 +5,30 @@ import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select, Space } fro
 import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { MetricValue } from '../Metric/index.tsx';
+import { ReferenceInput } from '../ReferenceInput/index.tsx';
 import { previewMetric } from '../../ui/preview.ts';
+import { isReference, wouldCreateCycle } from '../../app/references.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 
 const KIND_VALUES = ['currency', 'percent', 'tokens', 'credits', 'count', 'boolean', 'text', 'link'];
+const KIND_LABELS: Record<string, string> = {
+  currency: 'kindCurrency',
+  percent: 'kindPercent',
+  tokens: 'kindTokens',
+  credits: 'kindCredits',
+  count: 'kindCount',
+  boolean: 'kindBoolean',
+  text: 'kindText',
+  link: 'kindLink'
+};
+const DISPLAY_LABELS: Record<string, string> = {
+  text: 'displayText',
+  bar: 'displayBar',
+  badge: 'displayBadge',
+  switch: 'displaySwitch',
+  link: 'displayLink'
+};
 const DISPLAY_BY_KIND = {
   currency: ['text', 'badge', 'link'],
   percent: ['text', 'bar', 'badge'],
@@ -108,6 +127,7 @@ export function MetaModal({
   t,
   active,
   definitions,
+  state,
   def,
   onClose,
   onSaved,
@@ -257,6 +277,12 @@ export function MetaModal({
   const kind = draft.format.kind;
   const derive = draft.extract?.derive ?? 'value';
   const platforms = definitions.platforms ?? definitions.presets ?? [];
+  const sourceDefs = definitions.defs ?? [];
+  const metricsById: Map<string, Record<string, any>> = new Map((state?.snapshot?.metrics ?? []).map(metric => [metric.id, metric]));
+  const donorGraph = [...sourceDefs.filter(entry => entry.id !== draft.id), draft];
+  const eligibleDonors = sourceDefs.filter(candidate => candidate.id !== draft.id
+    && candidate.format?.kind !== 'link'
+    && !wouldCreateCycle(donorGraph, draft.id, candidate.id));
   const platformOptions = platforms.map(platform => ({
     value: platform.id,
     label: localized(platform.label, active) || platform.id
@@ -296,6 +322,22 @@ export function MetaModal({
       }));
       return <Select size="small" value={value ?? entry.options?.[0]} onChange={next => setField(entry.id, next)} options={options} />;
     }
+    if (entry.type === 'text') {
+      const referenced = isReference(value);
+      const refId = referenced ? value.ref : undefined;
+      const donor = refId === undefined ? undefined : sourceDefs.find(candidate => candidate.id === refId);
+      const donorMetric = refId === undefined ? undefined : metricsById.get(refId);
+      const donorText = donorMetric !== undefined && typeof donorMetric.text === 'string' && donorMetric.text !== '—' && donorMetric.text.trim() !== ''
+        ? donorMetric.text
+        : undefined;
+      return <div className={css.fieldstack}>
+        <ReferenceInput value={value} onChange={next => setField(entry.id, next)} donors={eligibleDonors} allDefs={sourceDefs} platforms={platforms} active={active} t={t} />
+        {referenced && donor === undefined ? <span className={css.fieldnote} data-tone="warn">{t('referenceMissing')}</span> : null}
+        {referenced && donor !== undefined && donorText === undefined ? <span className={css.fieldnote}>{t('referenceUnavailable')}</span> : null}
+        {referenced && donorText !== undefined ? <span className={css.fieldnote}>{`${t('referenceCurrent')}: ${donorText}`}</span> : null}
+        {!referenced ? <span className={css.fieldnote}>{t('referenceHint')}</span> : null}
+      </div>;
+    }
     return <Input size="small" value={typeof value === 'string' ? value : ''} onChange={next => setField(entry.id, next)} />;
   };
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
@@ -319,9 +361,9 @@ export function MetaModal({
           type: DISPLAY_BY_KIND[value][0],
           options: draft.display.options ?? {}
         }
-      })} options={optionsFrom(KIND_VALUES)} /></Field><Field label={t('displayType')} help={t('helpDisplayType')}><Select size="small" value={draft.display.type} onChange={value => setDisplay({
+      })} options={KIND_VALUES.map(value => ({ value, label: t(KIND_LABELS[value]) }))} /></Field><Field label={t('displayType')} help={t('helpDisplayType')}><Select size="small" value={draft.display.type} onChange={value => setDisplay({
         type: value
-      })} options={optionsFrom(DISPLAY_BY_KIND[kind] ?? ['text'])} /></Field>{kind === 'link' ? <Field label={t('linkUrl')} wide help={t('helpLinkUrl')}><Input size="small" value={draft.link?.url ?? ''} onChange={value => set({
+      })} options={(DISPLAY_BY_KIND[kind] ?? ['text']).map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} /></Field>{kind === 'link' ? <Field label={t('linkUrl')} wide help={t('helpLinkUrl')}><Input size="small" value={draft.link?.url ?? ''} onChange={value => set({
         link: {
           url: value
         }

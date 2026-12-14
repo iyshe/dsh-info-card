@@ -52,6 +52,8 @@ const { CardView, CardMenu } = await import('../src/client/components/CardView/i
 const { CardModal } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
 const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
+const { MetadataSelect } = await import('../src/client/components/MetadataSelect/index.tsx')
+const { ReferenceInput } = await import('../src/client/components/ReferenceInput/index.tsx')
 const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
@@ -100,7 +102,7 @@ function collect(tree, predicate) {
 }
 
 /** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
-const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup])
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup, MetadataSelect, ReferenceInput])
 function expandLayout(node, depth = 0) {
   if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
   if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
@@ -377,6 +379,17 @@ test('metadata rows carry status, interface and a keyboard-activatable row butto
   const menu = collect(rows[0], element => element.type === RowMenu)[0]
   assert.deepEqual(menu.props.items.map(item => item.key), ['edit', 'remove'])
   assert.equal(typeof menu.props.items[1].confirm.onOk, 'function', 'remove keeps its confirmation')
+})
+
+test('metadata rows show the reference count and the delete confirmation names it', () => {
+  const withRefs = { ...definitions, references: { m1: 2 } }
+  const page = MetricsPage({
+    ctx, store, definitions: withRefs, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop,
+  })
+  assert.match(texts(page).join(' '), /2 refs/)
+  const menu = collect(page, element => Array.isArray(element.props?.items))[0]
+  const remove = menu.props.items.find(item => item.key === 'remove')
+  assert.match(remove.confirm.content, /Referenced by: 2/)
 })
 
 test('row menus start closed with menu semantics', () => {
@@ -673,9 +686,13 @@ test('the card editor groups metadata by origin', () => {
     ctx, store, definitions: { ...definitions, defs }, state, t, active: 'en',
     card, onClose: noop, onSaved: noop, onError: noop,
   })
-  const labels = collect(tree, element => typeof element.props?.label === 'string').map(element => element.props.label)
+  const expanded = expandLayout(tree)
+  const labels = collect(expanded, element => typeof element.props?.label === 'string').map(element => element.props.label)
   assert.ok(labels.includes('Built-in'), 'built-in options are grouped')
   assert.ok(labels.includes('Mine'), 'user options are grouped')
+  const picker = collect(expanded, element => element.props?.showSearch === true)[0]
+  assert.ok(picker, 'the metadata picker searches')
+  assert.equal(picker.props.notFoundContent, 'No matching metadata')
 })
 
 test('the metadata editor hides the extraction controls for a shaped interface', () => {
@@ -709,6 +726,77 @@ test('the metadata editor hides the extraction controls for a shaped interface',
     onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   assert.match(texts(expandLayout(plainTree)).join(' '), /Value path/)
+})
+
+test('the metadata editor configures and reports a field reference', () => {
+  const wttrPlatform = {
+    id: 'wttr', label: { en: 'wttr.in', zh: 'wttr.in' }, status: 'ready', builtin: true,
+    interfaces: [{
+      id: 'current-temp', label: { en: 'Current temperature', zh: '当前温度' }, capability: 'weather',
+      status: 'ready', shaped: true, fields: [{ id: 'city', label: { en: 'City', zh: '城市' }, type: 'text' }],
+    }],
+  }
+  const systemPlatform = {
+    id: 'system', label: { en: 'System', zh: '系统' }, status: 'ready', builtin: true,
+    interfaces: [{ id: 'location', label: { en: 'Location', zh: '位置' }, capability: 'local', status: 'ready', shaped: true, fields: [] }],
+  }
+  const locationDef = {
+    id: 'sys-location', label: 'Location', locked: true, preset: 'system', interface: 'location',
+    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+  }
+  const weatherDef = {
+    id: 'weather', label: 'Weather', preset: 'wttr', interface: 'current-temp', fields: { city: { ref: 'sys-location' } },
+    format: { kind: 'text' }, display: { type: 'text' }, extract: { value: '$' },
+  }
+  const refDefinitions = {
+    ...definitions,
+    defs: [locationDef, weatherDef],
+    platforms: [systemPlatform, wttrPlatform],
+    presets: [systemPlatform, wttrPlatform],
+  }
+  const refState = {
+    ...state,
+    snapshot: {
+      ...snapshot,
+      metrics: [
+        metric,
+        { id: 'sys-location', label: 'Location', status: 'ok', kind: 'text', text: 'Shanghai', fetchedAt: now },
+      ],
+    },
+  }
+  const tree = MetaModal({
+    ctx, store, t, active: 'en', definitions: refDefinitions, state: refState, def: weatherDef,
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const expanded = expandLayout(tree)
+  const text = texts(expanded).join(' ')
+  assert.match(text, /Current value: Shanghai/)
+  assert.doesNotMatch(text, /Reference another metadata item/)
+  const combo = collect(expanded, element => element.props?.allowClear === true && typeof element.props?.onSelect === 'function')[0]
+  assert.ok(combo, 'the reference field is a combobox')
+  assert.equal(combo.props.value, 'Location', 'the selected reference shows the donor label')
+  assert.match(combo.props.placeholder, /pick metadata/)
+
+  const broken = MetaModal({
+    ctx, store, t, active: 'en', definitions: refDefinitions, state: refState,
+    def: { ...weatherDef, fields: { city: { ref: 'gone' } } },
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.match(texts(expandLayout(broken)).join(' '), /Reference is missing/)
+})
+
+test('data kind and display options use localized labels', () => {
+  const tree = MetaModal({
+    ctx, store, t: makeT('zh'), active: 'zh', definitions, def: definitions.defs[0],
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const selects = collect(tree, element => Array.isArray(element.props?.options))
+  const kind = selects.find(element => element.props.options.some(option => option.value === 'currency'))
+  const display = selects.find(element => element.props.options.some(option => option.value === 'badge'))
+  assert.equal(kind.props.options.find(option => option.value === 'currency').label, '金额')
+  assert.equal(kind.props.options.find(option => option.value === 'text').label, '文本')
+  assert.equal(display.props.options.find(option => option.value === 'text').label, '文本')
+  assert.equal(display.props.options.find(option => option.value === 'badge').label, '徽章')
 })
 
 test('a select field shows localized option labels, not raw field ids', () => {

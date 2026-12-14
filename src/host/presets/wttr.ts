@@ -123,6 +123,9 @@ export const wttr = {
           timeoutMs: env.fetchPolicy?.timeoutMs,
           maxBytes: env.fetchPolicy?.maxResponseBytes,
           allowHttp: env.fetchPolicy?.allowHttp,
+          // wttr.in serves its JSON with `text/plain`; the guard's media-type
+          // check still protects every other platform.
+          allowTextJson: true,
           signal,
           fetchImpl: env.fetchImpl,
           lookupImpl: env.lookupImpl,

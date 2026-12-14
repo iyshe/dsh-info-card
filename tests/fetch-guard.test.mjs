@@ -55,6 +55,22 @@ test('non-JSON responses are refused', async () => {
   }), error => error.code === 'not-json')
 })
 
+test('text/plain JSON is only accepted when the caller opts in', async () => {
+  const fetchImpl = async () => new Response('{"ok":1}', { status: 200, headers: { 'content-type': 'text/plain' } })
+  const body = await safeFetchJson({
+    url: 'https://example.com/api',
+    lookupImpl: publicLookup,
+    allowTextJson: true,
+    fetchImpl,
+  })
+  assert.deepEqual(body, { ok: 1 })
+  await assert.rejects(safeFetchJson({
+    url: 'https://example.com/api',
+    lookupImpl: publicLookup,
+    fetchImpl,
+  }), error => error.code === 'not-json')
+})
+
 test('HTTP failures are refused', async () => {
   await assert.rejects(safeFetchJson({
     url: 'https://example.com/api',

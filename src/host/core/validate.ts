@@ -2,6 +2,7 @@
 import { isReservedId } from '../catalog.ts'
 import { parsePath } from './path.ts'
 import { isRecord } from './path.ts'
+import { isReference } from './references.ts'
 
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -71,6 +72,9 @@ function fieldValueProblem(field, value) {
   if (field.type === 'select') {
     const options = Array.isArray(field.options) ? field.options : []
     return options.includes(value) ? undefined : 'value must be one of the declared options'
+  }
+  if (field.type === 'text') {
+    return typeof value === 'string' || isReference(value) ? undefined : 'value must be a string or a reference object'
   }
   return typeof value === 'string' ? undefined : 'value must be a string'
 }

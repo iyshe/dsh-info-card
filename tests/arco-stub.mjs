@@ -30,6 +30,7 @@ export const Form = Component
 export const Input = Component
 export const InputNumber = Component
 export const Select = Component
+export const AutoComplete = Component
 export const ColorPicker = Component
 export const Checkbox = Component
 export const Switch = Component

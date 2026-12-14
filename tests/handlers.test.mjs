@@ -9,7 +9,7 @@ import { Scheduler } from '../src/host/scheduler.ts'
 import { createPresets } from '../src/host/presets/index.ts'
 import { createHandlers } from '../src/host/channel/handlers.ts'
 
-function harness() {
+function harness(options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'info-card-handlers-'))
   const store = new MetricsStore(dir)
   const layout = new LayoutStore(dir)
@@ -35,10 +35,10 @@ function harness() {
     resolveCredential: async ref => vault.get(ref) ?? 'SECRET',
     accountMetadata: () => ({ version: '0.1.0', locale: 'en', timezoneOffsetSeconds: 0 }),
     fetchPolicy: { timeoutMs: 8000, maxResponseBytes: 262_144, allowHttp: false },
-    fetchImpl: async () => new Response(JSON.stringify({ data: { balance: 12.5 } }), {
+    fetchImpl: options.fetchImpl ?? (async () => new Response(JSON.stringify({ data: { balance: 12.5 } }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
-    }),
+    })),
     lookupImpl: async () => [{ address: '93.184.216.34' }],
   })
   const handler = createHandlers({
@@ -346,4 +346,118 @@ test('a shaped interface saves without an extraction path and fills the default'
   const updated = await handler('update', { id: 'my-dsh', def: { ...payload, label: '改名' } }, undefined)
   assert.equal(updated.ok, true)
   assert.deepEqual(updated.value.def.extract, { value: '$' })
+})
+
+function weatherDef(id, city) {
+  return {
+    id,
+    label: id,
+    preset: 'wttr',
+    interface: 'current-temp',
+    fields: { city },
+    format: { kind: 'text' },
+    display: { type: 'text' },
+  }
+}
+
+test('definitions count references and deleting a donor reports its consumers', async () => {
+  const { handler, store } = harness()
+  const builtinRef = await handler('define', { def: weatherDef('w-ref', { ref: 'sys-location' }) }, undefined)
+  assert.equal(builtinRef.ok, true)
+  const donor = await handler('define', { def: weatherDef('donor', 'Shanghai') }, undefined)
+  assert.equal(donor.ok, true)
+  const consumer = await handler('define', { def: weatherDef('consumer', { ref: 'donor' }) }, undefined)
+  assert.equal(consumer.ok, true)
+
+  const listed = await handler('definitions', {}, undefined)
+  assert.equal(listed.value.references['sys-location'], 1)
+  assert.equal(listed.value.references.donor, 1)
+
+  const removed = await handler('delete', { id: 'donor' }, undefined)
+  assert.equal(removed.ok, true)
+  assert.deepEqual(removed.value.dependents, ['consumer'])
+  assert.equal(store.defs.some(def => def.id === 'donor'), false)
+  assert.equal(store.defs.some(def => def.id === 'consumer'), true)
+})
+
+test('self references and cycles are refused at save time', async () => {
+  const { handler } = harness()
+  const self = await handler('define', { def: weatherDef('loop', { ref: 'loop' }) }, undefined)
+  assert.equal(self.ok, false)
+  assert.equal(self.error.code, 'reference-cycle')
+  assert.equal(self.error.details.field, 'fields.city')
+
+  assert.equal((await handler('define', { def: weatherDef('a', 'Beijing') }, undefined)).ok, true)
+  assert.equal((await handler('define', { def: weatherDef('b', { ref: 'a' }) }, undefined)).ok, true)
+  const cycled = await handler('update', { id: 'a', def: weatherDef('a', { ref: 'b' }) }, undefined)
+  assert.equal(cycled.ok, false)
+  assert.equal(cycled.error.code, 'reference-cycle')
+  assert.equal(cycled.error.details.field, 'fields.city')
+})
+
+test('a reference to a missing target is saveable and leaves the definition intact', async () => {
+  const { handler } = harness()
+  const created = await handler('define', { def: weatherDef('ghost', { ref: 'gone' }) }, undefined)
+  assert.equal(created.ok, true)
+  assert.deepEqual(created.value.def.fields, { city: { ref: 'gone' } })
+})
+
+function weatherPayload() {
+  return {
+    current_condition: [{
+      temp_C: '23',
+      FeelsLikeC: '23',
+      humidity: '50',
+      windspeedKmph: '10',
+      winddir16Point: 'N',
+      weatherDesc: [{ value: 'Clear' }],
+    }],
+    weather: [{ mintempC: '10', maxtempC: '20' }],
+  }
+}
+
+function weatherTestDef() {
+  return {
+    id: 'w-test',
+    label: 'w-test',
+    preset: 'wttr',
+    interface: 'current-temp',
+    fields: { city: { ref: 'sys-location' } },
+    format: { kind: 'text' },
+    display: { type: 'text' },
+  }
+}
+
+test('test resolves a reference from the latest donor value', async () => {
+  const urls = []
+  const { handler, scheduler } = harness({
+    fetchImpl: async url => {
+      urls.push(url)
+      return new Response(JSON.stringify(weatherPayload()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    },
+  })
+  scheduler.latest.set('sys-location', {
+    id: 'sys-location', status: 'ok', kind: 'text', text: 'Shanghai', fetchedAt: Date.now(),
+  })
+  const result = await handler('test', { def: weatherTestDef(), locale: 'en' }, undefined)
+  assert.equal(result.ok, true)
+  assert.equal(result.value.status, 'ok')
+  assert.equal(result.value.values[0].text, '23°C')
+  assert.match(urls[0], /wttr\.in\/Shanghai/)
+})
+
+test('test reports unconfigured when the referenced donor has no value', async () => {
+  const { handler } = harness({
+    fetchImpl: async () => new Response(JSON.stringify({ ip: '203.0.113.9' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  })
+  const result = await handler('test', { def: weatherTestDef(), locale: 'en' }, undefined)
+  assert.equal(result.ok, true)
+  assert.equal(result.value.status, 'unconfigured')
+  assert.equal(result.value.error.code, 'missing-input')
 })

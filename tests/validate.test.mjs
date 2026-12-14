@@ -212,3 +212,34 @@ test('a shaped readout does not require an extraction path', () => {
     format: { kind: 'text' }, display: { type: 'text' },
   }, { presets }).error.code, 'invalid-extract')
 })
+
+test('only declared text fields accept a reference object', () => {
+  const refPresets = [{
+    id: 'wttr',
+    builtin: true,
+    interfaces: [{
+      id: 'current-temp',
+      shaped: true,
+      fields: [
+        { id: 'city', type: 'text' },
+        { id: 'mode', type: 'select', options: ['auto', 'fixed'] },
+        { id: 'on', type: 'boolean' },
+        { id: 'untagged' },
+      ],
+    }],
+  }]
+  const weather = {
+    id: 'w1', label: '温度', preset: 'wttr', interface: 'current-temp', fields: { city: '上海' },
+    format: { kind: 'text' }, display: { type: 'text' },
+  }
+  const check = fields => validateDef({ ...weather, fields }, { presets: refPresets })
+  assert.equal(check({ city: { ref: 'sys-location' } }).ok, true)
+  assert.equal(check({ city: { ref: 'gone' } }).ok, true, 'a missing target is allowed; it resolves at fetch time')
+  assert.equal(check({ city: { ref: 'Bad Id' } }).error.code, 'invalid-field')
+  assert.equal(check({ city: { ref: 'x', extra: 1 } }).error.code, 'invalid-field')
+  assert.equal(check({ city: { ref: 1 } }).error.code, 'invalid-field')
+  assert.equal(check({ mode: { ref: 'x' } }).error.code, 'invalid-field')
+  assert.equal(check({ on: { ref: 'x' } }).error.code, 'invalid-field')
+  assert.equal(check({ untagged: { ref: 'x' } }).error.code, 'invalid-field')
+  assert.equal(check({ nope: { ref: 'x' } }).error.code, 'unknown-field')
+})
