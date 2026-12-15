@@ -18,10 +18,10 @@ function PanelIcon({
   size = 18,
   active = false
 }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{
+  return <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden style={{
     display: 'block',
     opacity: active ? 1 : 0.75
-  }}><defs><mask id="dsh-info-card-nav-mask"><rect x={0} y={0} width={24} height={24} fill="black"></rect><rect x={2} y={3.5} width={20} height={17} rx={5} fill="white"></rect><circle cx={8.25} cy={12} r={3.75} fill="black"></circle><circle cx={8.25} cy={9.9} r={0.8} fill="white"></circle><rect x={7.84} y={11.25} width={0.83} height={3.15} rx={0.41} fill="white"></rect><rect x={13.5} y={8.6} width={5.6} height={1.75} rx={0.87} fill="black"></rect><rect x={13.5} y={11.25} width={4.3} height={1.75} rx={0.87} fill="black"></rect><rect x={13.5} y={13.9} width={3} height={1.75} rx={0.87} fill="black"></rect></mask></defs><rect x={2} y={3.5} width={20} height={17} rx={5} fill="currentColor" mask="url(#dsh-info-card-nav-mask)"></rect></svg>;
+  }}><path d="M24.16 16.7A7 7 0 1 0 24.16 25.7" fill="none" stroke="currentColor" strokeWidth={3.6} strokeLinecap="round"></path><circle cx="18.8" cy="8.1" r="2.1" fill="currentColor"></circle></svg>;
 }
 function apply(ctx) {
   const store = createStore(ctx);
