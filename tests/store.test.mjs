@@ -188,6 +188,45 @@ test('a cell content layout survives a layout save and reload', () => {
   assert.deepEqual(reloaded.cards[0].rows[0].cells, saved.layout.cards[0].rows[0].cells, 'a reload keeps them too')
 })
 
+test('a cell display label survives a layout save and returned response', () => {
+  const dir = tempDir()
+  const store = new LayoutStore(dir)
+  const initial = store.load()
+  const saved = store.save(initial.revision, {
+    version: 2,
+    revision: initial.revision,
+    zones: defaultZones(),
+    cards: [{
+      id: 'c1',
+      zone: 'top-right',
+      rows: [{ cells: [{ metric: 'm1', label: '  5小时  ' }, { metric: 'm2', label: '   ' }] }],
+    }],
+  })
+  assert.equal(saved.ok, true)
+  assert.deepEqual(saved.layout.cards[0].rows[0].cells, [
+    { metric: 'm1', label: '5小时' },
+    { metric: 'm2' },
+  ], 'the save response returns the trimmed cell label and drops blanks')
+  const reloaded = new LayoutStore(dir).load()
+  assert.deepEqual(reloaded.cards[0].rows[0].cells, saved.layout.cards[0].rows[0].cells, 'a reload keeps the cell label too')
+})
+
+test('a platform and its metadata definitions are written in one store operation', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  const platform = { id: 'demo', label: 'Demo', params: [] }
+  const defs = [{
+    id: 'm1', label: 'M', platform: 'demo', value: { kind: 'expression', expression: '1' },
+    format: { kind: 'count' }, display: { type: 'text' }, refresh: { intervalSec: 300 },
+  }]
+  const result = store.definePlatformWithDefs(platform, defs)
+  assert.equal(result.platform, platform)
+  assert.deepEqual(result.defs, defs)
+  const reloaded = new MetricsStore(dir)
+  assert.deepEqual(reloaded.platforms, [platform])
+  assert.deepEqual(reloaded.defs, defs)
+})
+
 test('the client store coalesces overlapping card refreshes into one request each', async () => {
   const original = {
     fetch: globalThis.fetch,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const kit = readFileSync(new URL('../src/client/components/CardKit/kit.module.css', import.meta.url), 'utf8')
+const metricCss = readFileSync(new URL('../src/client/components/Metric/index.module.css', import.meta.url), 'utf8')
 const strip = readFileSync(new URL('../src/client/components/SlotStrip/index.module.css', import.meta.url), 'utf8')
 const tiles = readFileSync(new URL('../src/client/pages/CardsPage/index.module.css', import.meta.url), 'utf8')
 const blockOf = (css, pattern) => css.match(pattern)?.[1]
@@ -111,6 +112,15 @@ test('a stacked cell puts the label above the readout without changing row geome
   assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \.value\{[^}]*text-align:left/)
   assert.match(kit, /\.cell\{[^}]*flex:1 1 0/, 'stacked cells still share the row width')
   assert.doesNotMatch(kit, /\.cell\+\.cell\{border-left/, 'no cell divider is introduced by stacking')
+})
+
+test('a progress bar fills the remaining readout width with a minimum width', () => {
+  assert.match(metricCss, /\.bar\{[^}]*flex:1 1 0/)
+  assert.match(metricCss, /\.bar\{[^}]*min-width:48px/)
+  assert.doesNotMatch(metricCss, /\.bar>i/)
+  assert.match(kit, /\.cell \[data-bar-readout\]\{[^}]*flex:1 1 auto/)
+  assert.match(kit, /\.cell\[data-cell-layout="stacked"\] \[data-bar-readout\]\{[^}]*width:100%/)
+  assert.match(metricCss, /\[data-bar-readout\]>:not\(\.bar\)\{flex-shrink:0\}/)
 })
 
 test('prose readouts use the interface font while numbers keep the code stack', () => {

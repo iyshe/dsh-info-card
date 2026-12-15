@@ -6,7 +6,7 @@ import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { cardAnchor, effectiveAnchor, FLOATING_ZONES } from '../../app/constants.ts';
 import { cardRows } from '../../app/cards.ts';
-import { MAX_CELLS, MAX_CELLS_PER_ROW, MAX_ROWS, addCell, addRow, emptyRow, isComplete, moveRow, removeCell, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../../app/card-editor.ts';
+import { MAX_CELLS, MAX_CELLS_PER_ROW, MAX_ROWS, addCell, addRow, emptyRow, isComplete, moveRow, removeCell, removeRow, setCellLabel, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../../app/card-editor.ts';
 import { PLACEMENT_TOKENS, describePreset, presetFor } from '../../app/placement-presets.ts';
 import { colorValueOrEmpty } from '../style.ts';
 import { CardPreview } from '../CardPreview/index.tsx';
@@ -237,6 +237,7 @@ export function CardModal({
     rows: nextRows
   });
   const setCell = (rowIndex, cellIndex, metric) => setRows(setCellMetric(rows, rowIndex, cellIndex, metric));
+  const setCellLabelValue = (rowIndex, cellIndex, label) => setRows(setCellLabel(rows, rowIndex, cellIndex, label));
   const toggleCellLayout = (rowIndex, cellIndex) => {
     const current = rows[rowIndex]?.cells[cellIndex]?.contentLayout === 'stacked' ? 'stacked' : 'inline';
     setRows(setCellLayout(rows, rowIndex, cellIndex, current === 'stacked' ? 'inline' : 'stacked'));
@@ -258,7 +259,9 @@ export function CardModal({
         const stacked = cell.contentLayout === 'stacked';
         const nextLayout = stacked ? 'inline' : 'stacked';
         const layoutLabel = `${t('contentLayout')}: ${t(stacked ? 'contentLayoutStacked' : 'contentLayoutInline')} → ${t(nextLayout === 'stacked' ? 'contentLayoutStacked' : 'contentLayoutInline')}`;
-        return <span key={cellIndex} className={css.cellchip}><MetadataSelect size="small" value={cell.metric} defs={defs} platforms={definitions.platforms ?? definitions.presets ?? []} active={active} t={t} placeholder={t('chooseMetadata')} onChange={value => setCell(rowIndex, cellIndex, value)} /><IconButton label={layoutLabel} onClick={() => toggleCellLayout(rowIndex, cellIndex)}>{stacked ? LAYOUT_STACKED : LAYOUT_INLINE}</IconButton><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span>;
+        const fallbackLabel = metricsById.get(cell.metric)?.label ?? defsById.get(cell.metric)?.label ?? cell.metric ?? '';
+        const labelPlaceholder = fallbackLabel === '' ? t('cellLabelEmptyPlaceholder') : `${t('cellLabelFallback')}${fallbackLabel}`;
+        return <span key={cellIndex} className={css.cellchip}><span className={css.cellhead}><MetadataSelect size="small" value={cell.metric} defs={defs} platforms={definitions.platforms ?? definitions.presets ?? []} active={active} t={t} placeholder={t('chooseMetadata')} onChange={value => setCell(rowIndex, cellIndex, value)} /><IconButton label={layoutLabel} onClick={() => toggleCellLayout(rowIndex, cellIndex)}>{stacked ? LAYOUT_STACKED : LAYOUT_INLINE}</IconButton><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span><Input size="small" className={css.celllabel} value={cell.label ?? ''} maxLength={40} aria-label={t('cellLabel')} placeholder={labelPlaceholder} onChange={value => setCellLabelValue(rowIndex, cellIndex, value)} /></span>;
       })}<button type="button" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<button type="button" className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
         background: colorValueOrEmpty(value)
       })} /><Button size="small" onClick={() => setColors({

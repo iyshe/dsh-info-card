@@ -290,7 +290,7 @@ const SPECS = {
     ],
     output: record([field('value', NUMBER), field('limit', NUMBER), optional('resetsAt', TIME)]),
     run: (args, ctx) => hostFunctions.arkUsage(ctx, args),
-    cacheKey: () => 'arkUsage',
+    cacheKey: args => `arkUsage:${args.window ?? 'session'}:${args.measure ?? 'used'}`,
   },
 }
 

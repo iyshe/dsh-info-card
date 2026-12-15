@@ -1,0 +1,64 @@
+{
+  "id": "ark",
+  "label": { "zh": "火山方舟", "en": "Volcengine Ark" },
+  "description": { "zh": "火山方舟 Coding Plan 用量", "en": "Volcengine Ark Coding Plan usage" },
+  "platform": {
+    "id": "ark",
+    "label": { "zh": "火山方舟", "en": "Volcengine Ark" },
+    "params": [
+      {
+        "key": "region",
+        "label": { "zh": "区域", "en": "Region" },
+        "type": "select",
+        "options": ["cn-beijing"],
+        "value": "cn-beijing"
+      },
+      {
+        "key": "accessKeyId",
+        "label": { "zh": "AccessKey ID", "en": "AccessKey ID" },
+        "type": "text",
+        "value": ""
+      },
+      {
+        "key": "secretAccessKey",
+        "label": { "zh": "SecretAccessKey", "en": "SecretAccessKey" },
+        "type": "secret"
+      }
+    ]
+  },
+  "defs": [
+    {
+      "id": "ark-session",
+      "label": { "zh": "方舟 5 小时窗口", "en": "Ark 5-hour window" },
+      "value": {
+        "kind": "expression",
+        "expression": "$arkUsage(window: \"session\", measure: \"used\")"
+      },
+      "format": { "kind": "percent" },
+      "display": { "type": "bar", "options": { "showReset": true } },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "ark-weekly",
+      "label": { "zh": "方舟本周窗口", "en": "Ark weekly window" },
+      "value": {
+        "kind": "expression",
+        "expression": "$arkUsage(window: \"weekly\", measure: \"used\")"
+      },
+      "format": { "kind": "percent" },
+      "display": { "type": "bar", "options": { "showReset": true } },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "ark-monthly",
+      "label": { "zh": "方舟本月窗口", "en": "Ark monthly window" },
+      "value": {
+        "kind": "expression",
+        "expression": "$arkUsage(window: \"monthly\", measure: \"used\")"
+      },
+      "format": { "kind": "percent" },
+      "display": { "type": "bar", "options": { "showReset": true } },
+      "refresh": { "intervalSec": 300 }
+    }
+  ]
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5 } from '../src/host/core/migrate.ts'
+import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6 } from '../src/host/core/migrate.ts'
 
 function writeV1(dir) {
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
@@ -333,4 +333,23 @@ test('migration v5 does not preinstall Ark metadata without a card reference', (
   migrateDataV5(dir)
   const metrics = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
   assert.deepEqual(metrics.defs, [])
+})
+
+test('migration v6 leaves existing platform data at version 6 untouched', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'info-card-v6-existing-'))
+  const before = {
+    version: 6,
+    settings: { timeoutMs: 8000, allowHttp: false },
+    platforms: [
+      { id: 'ark', label: 'Volcengine Ark', params: [] },
+      { id: 'wttr', label: 'Weather', params: [{ key: 'city', label: 'City', type: 'text', value: 'Shanghai' }] },
+    ],
+    defs: [],
+    seeded: true,
+    platformSeeded: true,
+  }
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify(before, null, 2))
+  const report = migrateDataV6(dir)
+  assert.equal(report.migrated, false)
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8')), before)
 })

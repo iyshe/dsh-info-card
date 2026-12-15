@@ -3,7 +3,7 @@ import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonFile, writeJsonFile } from './atomic.ts'
 import { cardRows } from './cards.ts'
-import { seedPlatforms, seedWeatherDefs, seedWttrPlatform } from '../seeds.ts'
+import { seedArkDefs, seedPlatforms, seedWeatherDefs, seedWttrPlatform } from '../seeds.ts'
 
 const DEFAULT_ZONES = {
   'top-left': { offsetX: 16, offsetY: 16 },
@@ -426,12 +426,6 @@ function migrateDefV5(def) {
   return next
 }
 
-const ARK_LEGACY_DEFS = [
-  { id: 'ark-session', label: '方舟 5 小时窗口', expression: '$arkUsage(window: "session", measure: "used")' },
-  { id: 'ark-weekly', label: '方舟本周窗口', expression: '$arkUsage(window: "weekly", measure: "used")' },
-  { id: 'ark-monthly', label: '方舟本月窗口', expression: '$arkUsage(window: "monthly", measure: "used")' },
-]
-
 function referencedMetricIds(layoutFile) {
   const read = readJsonFile(layoutFile)
   const ids = new Set()
@@ -471,18 +465,10 @@ export function migrateDataV5(dir) {
 
   const referenced = referencedMetricIds(layoutFile)
   if (nextPlatforms.some(platform => platform.id === 'ark')) {
-    for (const entry of ARK_LEGACY_DEFS) {
+    for (const entry of seedArkDefs('zh')) {
       if (!referenced.has(entry.id)) continue
       if (nextDefs.some(def => def.id === entry.id)) continue
-      nextDefs.push({
-        id: entry.id,
-        label: entry.label,
-        platform: 'ark',
-        value: { kind: 'expression', expression: entry.expression },
-        format: { kind: 'percent' },
-        display: { type: 'bar', options: { showReset: true } },
-        refresh: { intervalSec: 300 },
-      })
+      nextDefs.push(entry)
     }
   }
 

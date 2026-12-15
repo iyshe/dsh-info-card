@@ -408,6 +408,9 @@ export function validateLayout(raw) {
           if (cell.contentLayout !== undefined && cell.contentLayout !== 'inline' && cell.contentLayout !== 'stacked') {
             return fail('invalid-layout', 'cards.rows.cells.contentLayout', 'cell content layout must be inline or stacked')
           }
+          if (cell.label !== undefined && (typeof cell.label !== 'string' || cell.label.length > 40)) {
+            return fail('invalid-layout', 'cards.rows.cells.label', 'cell label must be a string of at most 40 characters')
+          }
         }
         total += row.cells.length
       }

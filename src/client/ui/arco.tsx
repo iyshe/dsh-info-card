@@ -26,6 +26,7 @@ import Popconfirm from '@arco-design/web-react/es/Popconfirm'
 import Alert from '@arco-design/web-react/es/Alert'
 import Space from '@arco-design/web-react/es/Space'
 import Tooltip from '@arco-design/web-react/es/Tooltip'
+import Progress from '@arco-design/web-react/es/Progress'
 import { arcoPortalHost } from '../app/arco-theme.ts'
 
 import '@arco-design/web-react/es/ConfigProvider/style/css.js'
@@ -42,6 +43,7 @@ import '@arco-design/web-react/es/Popconfirm/style/css.js'
 import '@arco-design/web-react/es/Alert/style/css.js'
 import '@arco-design/web-react/es/Space/style/css.js'
 import '@arco-design/web-react/es/Tooltip/style/css.js'
+import '@arco-design/web-react/es/Progress/style/css.js'
 
 export {
   ConfigProvider,
@@ -58,6 +60,7 @@ export {
   Alert,
   Space,
   Tooltip,
+  Progress,
 }
 
 /** Keeps every popup inside the plugin-owned scope so host styles stay untouched. */

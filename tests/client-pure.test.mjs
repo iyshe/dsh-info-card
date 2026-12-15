@@ -6,8 +6,8 @@ import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/c
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
-import { cardRows, cardTitle, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
-import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
+import { cardRows, cardTitle, cellCount, cellDisplayLabel, metricIdsOf } from '../src/client/app/cards.ts'
+import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLabel, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 import {
   buildPlatform,
   defaultParam,
@@ -15,8 +15,10 @@ import {
   newPlatformDraft,
   paramDraftOf,
   platformDraftOf,
+  platformSaveRequest,
   secretRefForParam,
   secretRefForPattern,
+  templateDraftOf,
 } from '../src/client/app/platform.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
@@ -80,6 +82,51 @@ test('a stored platform round-trips through parameter drafts', () => {
   assert.equal(built.params[1].ref, 'IC_OPENROUTER_KEY')
   assert.equal(built.params[2].expression, '$ipToLocation()')
   assert.equal(paramDraftOf(built.params[2]).expression, '$ipToLocation()')
+})
+
+test('a template draft carries its suggested platform and parameter values', () => {
+  const draft = templateDraftOf({
+    id: 'demo-template',
+    label: 'Demo template',
+    platform: {
+      id: 'demo-platform',
+      label: 'Demo platform',
+      params: [
+        { key: 'region', label: 'Region', type: 'select', options: ['cn', 'us'], value: 'cn' },
+        { key: 'apiKey', label: 'Key', type: 'secret' },
+        { key: 'loc', label: 'Location', type: 'expression', expression: '$getIp()' },
+      ],
+    },
+  })
+  assert.equal(draft.id, 'demo-platform')
+  assert.equal(draft.label, 'Demo platform')
+  assert.deepEqual(draft.params.map(param => [param.key, param.type, param.value, param.ref]), [
+    ['region', 'select', 'cn', ''],
+    ['apiKey', 'secret', '', ''],
+    ['loc', 'expression', '', ''],
+  ])
+  assert.equal(draft.params[0].optionsText, 'cn, us')
+  assert.equal(draft.params[2].expression, '$getIp()')
+})
+
+test('platform save requests carry the template and locale only for template creation', () => {
+  const template = { id: 'wttr' }
+  const body = { id: 'wttr2', label: 'Weather', params: [] }
+  assert.deepEqual(platformSaveRequest(null, body, template, 'zh-CN'), {
+    endpoint: 'platform/define',
+    payload: { platform: body, templateId: 'wttr', locale: 'zh-CN' },
+    reloadSnapshot: true,
+  })
+  assert.deepEqual(platformSaveRequest(null, body, null, 'en'), {
+    endpoint: 'platform/define',
+    payload: { platform: body },
+    reloadSnapshot: false,
+  })
+  assert.deepEqual(platformSaveRequest({ id: 'wttr', label: 'Weather' }, body, template, 'en'), {
+    endpoint: 'platform/update',
+    payload: { id: 'wttr', platform: body },
+    reloadSnapshot: false,
+  })
 })
 
 test('the source label names the platform and the value kind', () => {
@@ -265,6 +312,51 @@ test('cells keep their content layout only when it is a known value', () => {
     cardRows({ rows: [{ cells: [{ metric: 'a', contentLayout: 'diagonal' }] }] }),
     [{ cells: [{ metric: 'a' }] }],
     'an unknown layout falls back to the left/right default',
+  )
+})
+
+test('a cell display label is optional, trimmed and ignores blank or non-string values', () => {
+  assert.equal(cellDisplayLabel({ label: '  温度  ' }), '温度')
+  assert.equal(cellDisplayLabel({ label: '   ' }), undefined)
+  assert.equal(cellDisplayLabel({ label: 42 }), undefined)
+  assert.equal(cellDisplayLabel({}), undefined)
+  assert.deepEqual(
+    cardRows({
+      rows: [{
+        cells: [
+          { metric: 'a', label: '  温度  ' },
+          { metric: 'b', label: '   ' },
+          { metric: 'c', label: 42 },
+          { metric: 'd' },
+        ],
+      }],
+    }),
+    [{
+      cells: [
+        { metric: 'a', label: '温度' },
+        { metric: 'b' },
+        { metric: 'c' },
+        { metric: 'd' },
+      ],
+    }],
+  )
+})
+
+test('the cell editor stores a label while typing and trims it only on save', () => {
+  const typed = setCellLabel([{ cells: [{ metric: 'a' }] }], 0, 0, '  温度  ')
+  assert.equal(typed[0].cells[0].label, '  温度  ', 'the input keeps the raw value')
+  assert.deepEqual(trimmedRows(typed), [{ cells: [{ metric: 'a', label: '温度' }] }])
+  const stacked = setCellLayout(typed, 0, 0, 'stacked')
+  assert.deepEqual(
+    trimmedRows(setCellLabel(stacked, 0, 0, '   ')),
+    [{ cells: [{ metric: 'a', contentLayout: 'stacked' }] }],
+    'a blank label clears the field but keeps the layout',
+  )
+  assert.deepEqual(trimmedRows(setCellLabel(typed, 0, 0, '')), [{ cells: [{ metric: 'a' }] }])
+  assert.deepEqual(
+    trimmedRows(setCellMetric(typed, 0, 0, 'b')),
+    [{ cells: [{ metric: 'b', label: '温度' }] }],
+    'changing metadata keeps an entered display label',
   )
 })
 

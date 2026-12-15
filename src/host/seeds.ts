@@ -1,52 +1,19 @@
-/** First-run user definitions, the seeded platforms and the default card. */
+/** First-run user metadata, legacy migration helpers and the default card. */
+import { materializeTemplateDefs, templatePlatform } from './templates/index.ts'
 
-/** The seeded weather platform: one city parameter, empty means "locate by IP". */
-export function seedWttrPlatform() {
-  return {
-    id: 'wttr',
-    label: 'wttr',
-    params: [
-      { key: 'city', label: '城市（留空按 IP 定位）', type: 'text', value: '' },
-    ],
-  }
+/** Legacy weather platform, derived from the built-in weather template. */
+export function seedWttrPlatform(locale = 'zh') {
+  return templatePlatform('wttr', locale)
 }
 
-const WTTR_REQUEST = {
-  kind: 'request',
-  method: 'GET',
-  url: 'https://wttr.in/{param:city}?format=j1',
-  // wttr.in serves the j1 JSON body with `content-type: text/plain`.
-  acceptTextJson: true,
+/** Legacy seven weather items, derived from the built-in weather template. */
+export function seedWeatherDefs(locale = 'zh') {
+  return materializeTemplateDefs('wttr', 'wttr', locale)
 }
 
-/** @param {string} id @param {string} label @param {Record<string, string>} extract @param {string} [template] */
-function weatherDef(id, label, extract, template = undefined) {
-  return {
-    id,
-    label,
-    platform: 'wttr',
-    value: { ...WTTR_REQUEST },
-    extract,
-    format: template === undefined ? { kind: 'text' } : { kind: 'text', template },
-    display: { type: 'text', options: {} },
-    refresh: { intervalSec: 300 },
-  }
-}
-
-/**
- * The seven preset weather items. Their ids are the retired built-in catalog
- * ids, so cards and `layout.json` keep referencing them without a rewrite.
- */
-export function seedWeatherDefs() {
-  return [
-    weatherDef('weather-current-temp', '当前温度', { value: '$.current_condition[0].temp_C' }, '{value}°C'),
-    weatherDef('weather-feels-like', '体感温度', { value: '$.current_condition[0].FeelsLikeC' }, '{value}°C'),
-    weatherDef('weather-humidity', '湿度', { value: '$.current_condition[0].humidity' }, '{value}%'),
-    weatherDef('weather-wind', '风', { value: '$.current_condition[0].windspeedKmph', limit: '$.current_condition[0].winddir16Point' }, '{value} km/h {limit}'),
-    weatherDef('weather-condition', '天气状况', { value: '$.current_condition[0].weatherDesc[0].value' }),
-    weatherDef('weather-today-range', '今日高低温', { value: '$.weather[0].maxtempC', limit: '$.weather[0].mintempC' }, '{limit}–{value}°C'),
-    weatherDef('weather-tomorrow-range', '明日高低温', { value: '$.weather[1].maxtempC', limit: '$.weather[1].mintempC' }, '{limit}–{value}°C'),
-  ]
+/** Ark usage items used by legacy migration helpers. */
+export function seedArkDefs(locale = 'zh') {
+  return materializeTemplateDefs('ark', 'ark', locale)
 }
 
 export function seedDefs() {
@@ -59,23 +26,22 @@ export function seedDefs() {
       format: { kind: 'currency' },
       display: { type: 'text', options: {} },
     },
-    ...seedWeatherDefs(),
   ]
 }
 
-/** A user platform so the built-in Ark items have somewhere to read from. */
-export function seedPlatforms() {
+/**
+ * Platform seeds used only by legacy migrations. The Ark credential reference
+ * stays `IC_ARK` so older installations keep their configured secret, while
+ * user-created template instances get their own per-platform references.
+ */
+export function seedPlatforms(locale = 'zh') {
+  const ark = templatePlatform('ark', locale)
   return [
     {
-      id: 'ark',
-      label: '火山方舟',
-      params: [
-        { key: 'region', label: '区域', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
-        { key: 'accessKeyId', label: 'AccessKey ID', type: 'text', value: '' },
-        { key: 'secretAccessKey', label: 'SecretAccessKey', type: 'secret', ref: 'IC_ARK' },
-      ],
+      ...ark,
+      params: ark.params.map(param => param.type === 'secret' ? { ...param, ref: 'IC_ARK' } : param),
     },
-    seedWttrPlatform(),
+    templatePlatform('wttr', locale),
   ]
 }
 

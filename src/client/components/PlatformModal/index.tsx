@@ -14,7 +14,9 @@ import {
   newPlatformDraft,
   paramDraftOf,
   platformDraftOf,
+  platformSaveRequest,
   secretRefForParam,
+  templateDraftOf,
 } from '../../app/platform.ts';
 import css from './index.module.css';
 
@@ -33,12 +35,32 @@ const TYPE_LABELS = {
   expression: 'typeExpression',
 };
 
+const NO_TEMPLATE = '__none__';
+
 function readOnlyValue(t, param) {
   if (param.type === 'expression') return param.expression ?? '—';
   if (param.type === 'env') return param.env ?? '—';
   if (param.type === 'secret') return param.key ? t('configured') : t('notConfigured');
   if (param.type === 'boolean') return param.value === true ? 'true' : 'false';
   return String(param.value ?? '—');
+}
+
+/** Preview of the metadata a template will create alongside the platform. */
+export function TemplateSummary({ template, t }) {
+  if (template === undefined || template === null) return null;
+  return <div className={css.template} data-template-summary="">
+    <span className={css.templateNote}>{t('templateLocked')}</span>
+    <span className={css.templateList}>{`${t('templateWillCreate')}${(template.defs ?? []).map(def => def.label ?? def.id).join(' · ')}`}</span>
+  </div>;
+}
+
+/** Save a platform and refresh the state that can be affected by a template. */
+export async function savePlatform(store, platform, payload, template, active) {
+  const request = platformSaveRequest(platform, payload, template, active);
+  await store.call(request.endpoint, request.payload);
+  await store.loadDefinitions();
+  if (request.reloadSnapshot) await store.loadSnapshot('snapshot');
+  return request;
 }
 
 export function PlatformModal({
@@ -56,7 +78,22 @@ export function PlatformModal({
   const editing = platform !== null && platform !== undefined;
   const [draft, setDraft] = useState(() => platformDraftOf(platform, active));
   const [error, setError] = useState(null);
+  const [templateId, setTemplateId] = useState(NO_TEMPLATE);
+  const templates = editing ? [] : (definitions?.templates ?? []);
+  const selectedTemplate = templates.find(entry => entry.id === templateId);
+  const templateSelected = selectedTemplate !== undefined;
   const set = patch => setDraft({ ...draft, ...patch });
+  const selectTemplate = id => {
+    if (id === NO_TEMPLATE) {
+      setTemplateId(NO_TEMPLATE);
+      setDraft(newPlatformDraft());
+      return;
+    }
+    const template = templates.find(entry => entry.id === id);
+    if (template === undefined) return;
+    setTemplateId(id);
+    setDraft(templateDraftOf(template));
+  };
   const setParam = (index, patch) => set({
     params: draft.params.map((param, position) => position === index ? { ...param, ...patch } : param),
   });
@@ -97,8 +134,7 @@ export function PlatformModal({
     }
     try {
       const payload = buildPlatform(draft);
-      await store.call(editing ? 'platform/update' : 'platform/define', editing ? { id: platform.id, platform: payload } : { platform: payload });
-      await store.loadDefinitions();
+      await savePlatform(store, platform, payload, templateSelected ? selectedTemplate : null, active);
       onSaved?.(payload);
     } catch (failure) {
       setError(failure);
@@ -156,6 +192,17 @@ export function PlatformModal({
   return <Modal visible title={title} className={DIALOG_CLASS} onCancel={onClose} maskClosable={false} alignCenter style={{
     width: 'min(760px, calc(100vw - 48px))',
   }} footer={<DialogFooter actions={footer} />} {...popupProps()}><div className={css.dialog}>
+    {templates.length === 0 ? null : <DialogSection title={t('platformTemplate')} hint={selectedTemplate?.description}>
+      <FieldGrid columns={1}>
+        <Field label={t('selectTemplate')} help={t('helpPlatformTemplate')}>
+          <Select size="small" value={templateId} onChange={selectTemplate} options={[
+            { value: NO_TEMPLATE, label: t('blankPlatform') },
+            ...templates.map(template => ({ value: template.id, label: template.label ?? template.id })),
+          ]} />
+        </Field>
+      </FieldGrid>
+      <TemplateSummary template={selectedTemplate} t={t} />
+    </DialogSection>}
     <DialogSection title={t('sectionBasic')}><FieldGrid>
       <Field label={t('label')} help={t('helpPlatformName')}><Input size="small" value={draft.label} onChange={value => set({ label: value })} /></Field>
       <Field label={t('platformId')} help={t('helpPlatformId')}><Input size="small" value={draft.id} disabled={editing} onChange={value => set({ id: value })} /></Field>
@@ -165,10 +212,10 @@ export function PlatformModal({
         const options = String(param.optionsText ?? '').split(',').map(entry => entry.trim()).filter(entry => entry !== '');
         return <div key={index} className={css.interface}>
           <div className={css.paramrow}>
-            <Input size="small" value={param.key} onChange={value => setParam(index, { key: value })} placeholder={t('paramKey')} />
+            <Input size="small" value={param.key} disabled={templateSelected} onChange={value => setParam(index, { key: value })} placeholder={t('paramKey')} />
             <Input size="small" value={param.label} onChange={value => setParam(index, { label: value })} placeholder={t('paramLabel')} />
-            <Select size="small" value={param.type} onChange={value => setParam(index, { type: value })} options={typeOptions} />
-            <RemoveButton label={t('remove')} onClick={() => removeParam(index)} />
+            <Select size="small" value={param.type} disabled={templateSelected} onChange={value => setParam(index, { type: value })} options={typeOptions} />
+            {templateSelected ? null : <RemoveButton label={t('remove')} onClick={() => removeParam(index)} />}
           </div>
           <div className={css.paramvalue}>
             {param.type === 'text' && <Input size="small" value={param.value} onChange={value => setParam(index, { value })} placeholder={t('paramValue')} />}
@@ -182,7 +229,7 @@ export function PlatformModal({
           {param.type === 'expression' ? <div className={css.meta}>{t('helpParamFnArgs')}</div> : null}
         </div>;
       })}
-      <button type="button" className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</button></div>
+      {templateSelected ? null : <button type="button" className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</button>}</div>
       <div className={css.meta}>{t('helpParamType')}</div>
     </DialogSection>
     {error === null ? null : <Alert type="error" content={`${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim()} />}

@@ -1,7 +1,9 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
 import { countdown, directionColor, remainingText, toneFor } from '../../app/format.ts';
+import { cellDisplayLabel } from '../../app/cards.ts';
 import { errorLabel, reasonLabel } from '../../app/i18n.ts';
+import { Progress } from '../../ui/arco.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function MetricValue({
@@ -51,11 +53,9 @@ export function MetricValue({
   }
   if (display.type === 'bar') {
     const percent = typeof metric.percent === 'number' ? metric.percent : 0;
+    const clamped = Math.max(0, Math.min(100, percent));
     const tone = toneFor(percent, options, t);
-    return <span className={kit.inline}><span className={css.bar} data-inline={inline ? 'true' : 'false'} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} aria-valuetext={metric.text ?? `${Math.round(percent)}%`} title={metric.text ?? ''}><i style={{
-          width: `${Math.max(0, Math.min(100, percent))}%`,
-          background: tone
-        }}></i></span><span className={kit.value}>{metric.text ?? ''}</span>{options.showRemaining === true && remainingText(metric, t) !== undefined ? <span className={css.muted}>{`· ${remainingText(metric, t)}`}</span> : null}{options.showReset === true && countdown(metric.resetsAt, now, t) !== undefined ? <span className={css.muted}>{`· ${countdown(metric.resetsAt, now, t)}`}</span> : null}{staleDot}</span>;
+    return <span className={kit.inline} data-bar-readout=""><Progress className={css.bar} percent={clamped} showText={false} strokeWidth={4} color={tone} trailColor="var(--dsw-alias-border-l2)" /><span className={kit.value}>{metric.text ?? ''}</span>{options.showRemaining === true && remainingText(metric, t) !== undefined ? <span className={css.muted}>{`· ${remainingText(metric, t)}`}</span> : null}{options.showReset === true && countdown(metric.resetsAt, now, t) !== undefined ? <span className={css.muted}>{`· ${countdown(metric.resetsAt, now, t)}`}</span> : null}{staleDot}</span>;
   }
   if (display.type === 'badge') {
     const tone = typeof metric.percent === 'number' ? toneFor(metric.percent, options, t) : 'var(--dsw-alias-label-primary)';
@@ -103,7 +103,7 @@ export function CellRow({
 }: any) {
   return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
     const metric = metrics[index];
-    const prefix = metric?.label ?? cell.metric;
+    const prefix = cellDisplayLabel(cell) ?? metric?.label ?? cell.metric;
     return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
   })}</span>;
 }

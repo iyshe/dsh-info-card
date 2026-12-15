@@ -6,6 +6,7 @@ import { isCredentialRef } from '../core/credential.ts'
 import { createParamResolver } from '../core/resolver.ts'
 import { createPlatformRuntime } from '../presets/runtime.ts'
 import { functionCatalog, presetCatalog, signerCatalog } from '../presets/index.ts'
+import { getTemplate, materializeTemplateDefs, prepareTemplatePlatform, templateCatalog } from '../templates/index.ts'
 
 function ok(value) {
   return { ok: true, value }
@@ -127,6 +128,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             platforms,
             functions,
             signers,
+            templates: templateCatalog(locale),
             defs,
             settings: store.settings,
             secretRefs: store.load().secretRefs,
@@ -164,15 +166,52 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
 
         case 'platform/define': {
           if (!isRecord(payload) || !isRecord(payload.platform)) return failure('bad-request', 'platform', 'platform is required')
-          const checked: any = validatePlatform(payload.platform, {
+          const hasTemplate = payload.templateId !== undefined
+          if (hasTemplate && (typeof payload.templateId !== 'string' || payload.templateId === '')) {
+            return failure('bad-request', 'templateId', 'templateId must be a non-empty string')
+          }
+          const template = hasTemplate ? getTemplate(payload.templateId) : undefined
+          if (hasTemplate && template === undefined) return failure('unknown-template', 'templateId', 'template does not exist')
+          let platformInput = payload.platform
+          if (template !== undefined) {
+            const prepared: any = prepareTemplatePlatform(template, payload.platform, locale)
+            if (!prepared.ok) return validationFailure(prepared.error)
+            platformInput = prepared.platform
+          }
+          const checked: any = validatePlatform(platformInput, {
             existing: store.platforms,
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
             platforms: catalog,
           })
           if (!checked.ok) return validationFailure(checked.error)
-          store.definePlatform(payload.platform)
-          return ok({ platform: payload.platform })
+          if (template === undefined) {
+            store.definePlatform(checked.platform)
+            return ok({ platform: checked.platform })
+          }
+          const runtime = createPlatformRuntime({
+            id: String(checked.platform.id),
+            label: typeof checked.platform.label === 'string' ? checked.platform.label : String(checked.platform.id),
+            builtin: false,
+            params: Array.isArray(checked.platform.params) ? checked.platform.params : [],
+          })
+          const platformsForDefs = presetCatalog([...current, runtime], locale)
+          const usedIds = new Set(store.defs.map(def => def.id))
+          const requestedDefs = materializeTemplateDefs(template.id, checked.platform.id, locale, usedIds)
+          const existingDefs = [...store.defs]
+          for (const def of requestedDefs) {
+            const checkedDef: any = validateDef(def, {
+              platforms: platformsForDefs,
+              existing: existingDefs,
+              isCreate: true,
+              allowHttp: store.settings.allowHttp,
+            })
+            if (!checkedDef.ok) return validationFailure(checkedDef.error)
+            existingDefs.push(def)
+          }
+          const storedDefs = requestedDefs.map(normalizeDef)
+          store.definePlatformWithDefs(checked.platform, storedDefs)
+          return ok({ platform: checked.platform, defs: storedDefs })
         }
 
         case 'platform/update': {

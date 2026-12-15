@@ -1,0 +1,126 @@
+{
+  "id": "wttr",
+  "label": { "zh": "天气", "en": "Weather" },
+  "description": { "zh": "wttr.in 天气", "en": "wttr.in weather" },
+  "platform": {
+    "id": "wttr",
+    "label": { "zh": "天气（wttr.in）", "en": "Weather (wttr.in)" },
+    "params": [
+      {
+        "key": "city",
+        "label": { "zh": "城市（留空按 IP 定位）", "en": "City (blank locates by IP)" },
+        "type": "text",
+        "value": ""
+      }
+    ]
+  },
+  "defs": [
+    {
+      "id": "weather-current-temp",
+      "label": { "zh": "当前温度", "en": "Current temperature" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": { "value": "$.current_condition[0].temp_C" },
+      "format": { "kind": "text", "template": "{value}°C" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-feels-like",
+      "label": { "zh": "体感温度", "en": "Feels like" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": { "value": "$.current_condition[0].FeelsLikeC" },
+      "format": { "kind": "text", "template": "{value}°C" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-humidity",
+      "label": { "zh": "湿度", "en": "Humidity" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": { "value": "$.current_condition[0].humidity" },
+      "format": { "kind": "text", "template": "{value}%" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-wind",
+      "label": { "zh": "风", "en": "Wind" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": {
+        "value": "$.current_condition[0].windspeedKmph",
+        "limit": "$.current_condition[0].winddir16Point"
+      },
+      "format": { "kind": "text", "template": "{value} km/h {limit}" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-condition",
+      "label": { "zh": "天气状况", "en": "Condition" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": { "value": "$.current_condition[0].weatherDesc[0].value" },
+      "format": { "kind": "text" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-today-range",
+      "label": { "zh": "今日高低温", "en": "Today high/low" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": {
+        "value": "$.weather[0].maxtempC",
+        "limit": "$.weather[0].mintempC"
+      },
+      "format": { "kind": "text", "template": "{limit}–{value}°C" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    },
+    {
+      "id": "weather-tomorrow-range",
+      "label": { "zh": "明日高低温", "en": "Tomorrow high/low" },
+      "value": {
+        "kind": "request",
+        "method": "GET",
+        "url": "https://wttr.in/{param:city}?format=j1",
+        "acceptTextJson": true
+      },
+      "extract": {
+        "value": "$.weather[1].maxtempC",
+        "limit": "$.weather[1].mintempC"
+      },
+      "format": { "kind": "text", "template": "{limit}–{value}°C" },
+      "display": { "type": "text", "options": {} },
+      "refresh": { "intervalSec": 300 }
+    }
+  ]
+}

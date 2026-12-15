@@ -92,6 +92,20 @@ export function platformDraftOf(platform, active) {
   }
 }
 
+/** Build an editable platform draft from a built-in template catalog entry. */
+export function templateDraftOf(template) {
+  const platform = template?.platform ?? {}
+  const id = typeof platform.id === 'string' && platform.id !== '' ? platform.id : String(template?.id ?? '')
+  const label = typeof platform.label === 'string' && platform.label !== ''
+    ? platform.label
+    : typeof template?.label === 'string' ? template.label : ''
+  return {
+    id,
+    label,
+    params: Array.isArray(platform.params) ? platform.params.map(paramDraftOf) : [],
+  }
+}
+
 /** @param {Record<string, any>} draft @param {string} platformId */
 export function paramPayloadOf(draft, platformId) {
   const key = String(draft.key ?? '').trim()
@@ -121,5 +135,28 @@ export function buildPlatform(draft) {
     params: (draft.params ?? [])
       .map(param => paramPayloadOf(param, String(draft.id ?? '').trim()))
       .filter(param => param !== undefined),
+  }
+}
+
+/** The host request and reload policy for a platform save. */
+export function platformSaveRequest(platform, payload, template, active) {
+  if (platform !== null && platform !== undefined) {
+    return {
+      endpoint: 'platform/update',
+      payload: { id: platform.id, platform: payload },
+      reloadSnapshot: false,
+    }
+  }
+  if (template !== null && template !== undefined) {
+    return {
+      endpoint: 'platform/define',
+      payload: { platform: payload, templateId: template.id, locale: active },
+      reloadSnapshot: true,
+    }
+  }
+  return {
+    endpoint: 'platform/define',
+    payload: { platform: payload },
+    reloadSnapshot: false,
   }
 }

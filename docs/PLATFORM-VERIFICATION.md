@@ -1,19 +1,19 @@
 # Platform verification
 
-Status: **no unverified endpoints remain.** The project ships two built-in platforms — System and DeepSeek Harness — and seeds two user platforms: Volcengine Ark and wttr. Neither weather nor Ark is built in as a platform type; users edit them like any other platform. Baidu Qianfan and the stock quote adapter were removed.
+Status: **no unverified endpoints remain.** The project ships two built-in platforms — System and DeepSeek Harness — and built-in templates for Volcengine Ark and wttr that create user platforms and their metadata on demand. Neither weather nor Ark is built in as a platform type; users edit the created platforms like any other user platform. Baidu Qianfan and the stock quote adapter were removed.
 
 ## Verified endpoints
 
-### wttr.in weather (seeded user platform)
+### wttr.in weather (built-in platform template)
 
 Probed from the plugin host on 2026-12-11:
 
 - `https://wttr.in/北京?format=j1` → HTTP 200, JSON, `request[0].query = "Lat 39.91 and Lon 116.39"`: **Chinese city names resolve**.
 - `https://wttr.in/Shanghai?format=j1` → HTTP 200, JSON, resolves to Shanghai.
 - One response carries `current_condition[0]` plus three days under `weather[]` (roughly 15–20 KB), so today and tomorrow high/low come from the same request.
-- The seeded requests send the city percent-encoded, require HTTPS, and map a 503, a non-JSON body or a missing field to `unavailable` with a reason.
+- The requests created by the template send the city percent-encoded, require HTTPS, and map a 503, a non-JSON body or a missing field to `unavailable` with a reason.
 - Grouping: items whose requests are identical share one fetch; with the default empty `city` the URL is `https://wttr.in/?format=j1`, and changing the platform's `city` parameter changes the URL for every weather item at once. Temperatures are reported in Celsius.
-- Re-probed on 2026-12-14: the same endpoint answered HTTP 200 with **`content-type: text/plain`** and a valid JSON body. The seeded requests declare `acceptTextJson` so the request guard still decodes it; every other request keeps the JSON media-type requirement.
+- Re-probed on 2026-12-14: the same endpoint answered HTTP 200 with **`content-type: text/plain`** and a valid JSON body. The template requests declare `acceptTextJson` so the request guard still decodes it; every other request keeps the JSON media-type requirement.
 
 ### Public IP providers
 
@@ -36,7 +36,7 @@ Probed from the plugin host on 2026-12-14:
 
 ## Removed built-in platforms
 
-- **Weather**: retired in version 6. It is now the seeded `wttr` user platform described above; the retired `$weather` function stays registered for stored expressions but is hidden from the editor catalog.
+- **Weather**: retired in version 6. It is now the `wttr` user platform created from the built-in Weather template described above; the retired `$weather` function stays registered for stored expressions but is hidden from the editor catalog.
 - **Baidu Qianfan Token Plan**: its official quota endpoint was never verified, and its console-only page is not usable as an API. The link-only adapter was removed.
 - **Stock quotes**: relied on the unofficial Eastmoney JSON endpoint (`push2.eastmoney.com`), which can throttle or rename fields. Removed from the built-in catalog; it is no longer maintained here.
 

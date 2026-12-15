@@ -1,11 +1,12 @@
 /** Pure row/cell editing helpers for the card editor (no React, no DOM). */
+import { cellDisplayLabel } from './cards.ts'
 
 export const MAX_ROWS = 4
 export const MAX_CELLS_PER_ROW = 4
 export const MAX_CELLS = 8
 
 export type CellLayout = 'inline' | 'stacked'
-export type Cell = { metric?: string, contentLayout?: CellLayout }
+export type Cell = { metric?: string, label?: string, contentLayout?: CellLayout }
 export type Row = { cells: Cell[] }
 
 export function emptyRow(): Row {
@@ -54,6 +55,22 @@ export function setCellMetric(rows: Row[], rowIndex: number, cellIndex: number, 
     : row)
 }
 
+/** Store the raw input while editing; blank values are dropped on save. */
+export function setCellLabel(rows: Row[], rowIndex: number, cellIndex: number, label: string): Row[] {
+  return rows.map((row, index) => index === rowIndex
+    ? {
+        cells: row.cells.map((cell, position) => {
+          if (position !== cellIndex) return cell
+          if (label === '') {
+            const { label: _cleared, ...rest } = cell
+            return rest
+          }
+          return { ...cell, label }
+        }),
+      }
+    : row)
+}
+
 /**
  * Set one cell's content layout. `inline` is the default, so it clears the
  * field instead of writing a value that means "nothing special".
@@ -85,6 +102,10 @@ export function trimmedRows(rows: Row[]): Row[] {
   return rows.map(row => ({
     cells: row.cells.map(cell => {
       const next: Cell = { metric: cell.metric }
+      const label = cellDisplayLabel(cell)
+      if (label !== undefined) {
+        next.label = label
+      }
       if (cell.contentLayout === 'inline' || cell.contentLayout === 'stacked') {
         next.contentLayout = cell.contentLayout
       }

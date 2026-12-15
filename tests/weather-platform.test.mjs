@@ -39,7 +39,7 @@ function makeStore(seed = true) {
   const dir = mkdtempSync(join(tmpdir(), 'ic-wttr-'))
   const store = new MetricsStore(dir)
   if (seed) {
-    store.seed(seedDefs())
+    store.seed([...seedDefs(), ...seedWeatherDefs()])
     store.seedPlatforms(seedPlatforms())
   }
   return { dir, store }
@@ -89,22 +89,11 @@ test('weather- is not reserved while sys- and dsh- are', () => {
   assert.equal(isReservedId('ark-session'), false)
 })
 
-test('a fresh store seeds the wttr platform and seven weather items at version 6', () => {
-  const { dir, store } = makeStore()
-  const state = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
-  assert.equal(state.version, 6)
-  assert.deepEqual(state.platforms.map(platform => platform.id), ['ark', 'wttr'])
-  const seeded = state.defs.filter(def => def.id.startsWith('weather-'))
-  assert.equal(seeded.length, 7)
-  for (const def of seeded) {
-    assert.equal(def.platform, 'wttr')
-    assert.equal(def.value.kind, 'request')
-    assert.equal(def.value.acceptTextJson, true)
-    assert.equal(def.value.url, 'https://wttr.in/{param:city}?format=j1')
-    assert.ok(def.extract.value.startsWith('$.'))
-    assert.equal(def.refresh.intervalSec, 300)
-  }
-  assert.equal(wttrRuntime(store).params[0].key, 'city')
+test('a fresh install has no wttr platform or weather metadata', () => {
+  const { store } = makeStore(false)
+  store.seed(seedDefs())
+  assert.equal(wttrRuntime(store), undefined)
+  assert.deepEqual(store.defs.map(def => def.id), ['ds-balance'])
 })
 
 test('the seven seeded definitions pass save-time validation', () => {

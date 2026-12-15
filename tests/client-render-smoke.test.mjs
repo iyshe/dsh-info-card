@@ -51,7 +51,7 @@ const { MetricValue, MetricCell, CellRow } = await import('../src/client/compone
 const { CardView, CardMenu, CardRefreshButton } = await import('../src/client/components/CardView/index.tsx')
 const { CardModal, IconButton } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
-const { PlatformModal } = await import('../src/client/components/PlatformModal/index.tsx')
+const { PlatformModal, TemplateSummary, savePlatform } = await import('../src/client/components/PlatformModal/index.tsx')
 const { ExpressionInput } = await import('../src/client/components/ExpressionInput/index.tsx')
 const { MetadataSelect } = await import('../src/client/components/MetadataSelect/index.tsx')
 const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
@@ -152,6 +152,23 @@ const definitions = {
   secretRefs: [],
   dataDir: { path: '/tmp/info-card', source: 'test' },
   corrupt: { metrics: null, layout: null },
+  templates: [{
+    id: 'demo-template',
+    label: 'Demo template',
+    description: 'Creates a demo platform',
+    platform: {
+      id: 'demo-platform',
+      label: 'Demo platform',
+      params: [
+        { key: 'region', label: 'Region', type: 'select', options: ['cn'], value: 'cn' },
+        { key: 'apiKey', label: 'Key', type: 'secret' },
+      ],
+    },
+    defs: [
+      { id: 'demo-a', label: 'First item' },
+      { id: 'demo-b', label: 'Second item' },
+    ],
+  }],
 }
 const layout = { version: 1, revision: 1, zones: { 'top-right': { offsetX: 16, offsetY: 16 } }, cards: [card] }
 const snapshot = { metrics: [metric], sources: [], revision: 1, generatedAt: now }
@@ -228,6 +245,48 @@ test('metric renderers cover every status and display form', () => {
   for (const variant of variants) {
     assert.equal(typeof MetricValue({ metric: variant, inline: false, t, now, card }), 'object')
   }
+})
+
+test('bar display uses Arco Progress with the semantic color and no built-in text', () => {
+  const bar = MetricValue({
+    metric: {
+      ...metric,
+      display: { type: 'bar', options: { thresholds: [50, 80] } },
+      percent: 90,
+      value: 90,
+      limit: 100,
+      text: '90%',
+    },
+    inline: false, t, now, card,
+  })
+  const progress = collect(bar, element => element.props?.showText === false && element.props?.percent !== undefined)[0]
+  assert.ok(progress, 'the bar is rendered by a Progress component')
+  assert.equal(progress.props.percent, 90)
+  assert.equal(progress.props.strokeWidth, 4)
+  assert.equal(progress.props.color, 'var(--dsw-alias-state-error-primary)')
+  assert.equal(progress.props.trailColor, 'var(--dsw-alias-border-l2)')
+  assert.equal(progress.props.className, 'bar')
+  assert.equal(texts(bar).join(''), '90%', 'the readout text is not duplicated by the component')
+  assert.equal(collect(bar, element => element.props?.role === 'progressbar').length, 0, 'the hand-written progressbar span is gone')
+
+  const clamped = MetricValue({
+    metric: { ...metric, display: { type: 'bar', options: {} }, percent: 150, text: '150%' },
+    inline: false, t, now, card,
+  })
+  const clampedProgress = collect(clamped, element => element.props?.showText === false && element.props?.percent !== undefined)[0]
+  assert.equal(clampedProgress.props.percent, 100)
+})
+
+test('a bar readout lets the progress bar take the remaining cell width', () => {
+  const bar = MetricValue({
+    metric: { ...metric, display: { type: 'bar', options: {} }, percent: 62, text: '62%' },
+    inline: false, t, now, card,
+  })
+  const readout = collect(bar, element => element.props?.['data-bar-readout'] !== undefined)[0]
+  assert.ok(readout, 'the bar readout carries the flex-layout marker')
+  const progress = collect(bar, element => element.props?.showText === false && element.props?.percent !== undefined)[0]
+  assert.equal(progress.props.className, 'bar')
+  assert.equal(texts(bar).join(''), '62%')
 })
 
 test('prose values expose their data semantics for the interface font', () => {
@@ -337,6 +396,82 @@ test('the platform editor shows a namespace name and its parameters', () => {
   assert.match(builtinText, /Built-in platforms are read-only/)
   assert.match(builtinText, /Metric/, 'the detail lists the metadata that reference this platform')
   assert.match(builtinText, /DeepSeek Harness · Expression/, 'each item shows its source label')
+})
+
+test('the new platform dialog offers templates and hides the picker while editing', () => {
+  const created = PlatformModal({
+    ctx, store, t, active: 'en', definitions, platform: null, readOnly: false, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const field = collect(created, element => element.type === Field && element.props?.label === 'Choose template')[0]
+  assert.ok(field, 'the create dialog has a template field')
+  const select = collect(field, element => Array.isArray(element.props?.options))[0]
+  assert.deepEqual(select.props.options.map(option => option.value), ['__none__', 'demo-template'])
+  assert.ok(select.props.options.some(option => option.label === 'Blank platform'))
+  assert.ok(select.props.options.some(option => option.label === 'Demo template'))
+
+  const editing = PlatformModal({
+    ctx, store, t, active: 'en', definitions, platform: definitions.platforms[0], readOnly: false,
+    onClose: noop, onSaved: noop, onError: noop,
+  })
+  assert.equal(
+    collect(editing, element => element.type === Field && element.props?.label === 'Choose template').length,
+    0,
+    'editing an existing platform hides the template picker',
+  )
+})
+
+test('a template summary previews its metadata list and the locked-parameter hint', () => {
+  const template = definitions.templates[0]
+  const summary = TemplateSummary({ template, t })
+  assert.ok(summary)
+  assert.equal(summary.props['data-template-summary'], '')
+  const text = texts(summary).join(' ')
+  assert.match(text, /Template parameter keys and types are locked/)
+  assert.match(text, /First item/)
+  assert.match(text, /Second item/)
+  assert.equal(TemplateSummary({ template: undefined, t }), null)
+})
+
+test('template creation sends the template and refreshes definitions and snapshot', async () => {
+  const calls = []
+  const store = {
+    async call(endpoint, payload) { calls.push(['call', endpoint, payload]) },
+    async loadDefinitions() { calls.push(['definitions']) },
+    async loadSnapshot(endpoint) { calls.push(['snapshot', endpoint]) },
+  }
+  const payload = { id: 'wttr2', label: 'Weather', params: [] }
+  await savePlatform(store, null, payload, { id: 'wttr' }, 'zh-CN')
+  assert.deepEqual(calls, [
+    ['call', 'platform/define', { platform: payload, templateId: 'wttr', locale: 'zh-CN' }],
+    ['definitions'],
+    ['snapshot', 'snapshot'],
+  ])
+
+  const failedCalls = []
+  const failingStore = {
+    async call(endpoint, payload) {
+      failedCalls.push(['call', endpoint, payload])
+      throw new Error('template mismatch')
+    },
+    async loadDefinitions() { failedCalls.push(['definitions']) },
+    async loadSnapshot(endpoint) { failedCalls.push(['snapshot', endpoint]) },
+  }
+  await assert.rejects(
+    savePlatform(failingStore, null, payload, { id: 'wttr' }, 'en'),
+    /template mismatch/,
+  )
+  assert.deepEqual(failedCalls, [['call', 'platform/define', {
+    platform: payload, templateId: 'wttr', locale: 'en',
+  }]], 'a failed save does not refresh definitions or the snapshot')
+
+  const manualCalls = []
+  const manualStore = {
+    async call() { manualCalls.push(['call']) },
+    async loadDefinitions() { manualCalls.push(['definitions']) },
+    async loadSnapshot() { manualCalls.push(['snapshot']) },
+  }
+  await savePlatform(manualStore, null, payload, null, 'en')
+  assert.deepEqual(manualCalls, [['call'], ['definitions']], 'a manual save needs no snapshot reload')
 })
 
 test('the platform detail lists items without exposing an interface manager', () => {
@@ -602,6 +737,45 @@ test('single-cell cards keep the metadata label and accessible titles use the no
   assert.equal(dot('   ').props['aria-label'], 'Details', 'a blank title falls back in the rail dot label')
 })
 
+test('a cell display label overrides the metadata label and falls back when cleared', () => {
+  const viewOf = (cell, metrics = [metric]) => {
+    const labeled = { ...card, rows: [{ cells: [cell] }] }
+    return CardView({
+      card: labeled, metrics, box: resolveCardBox(labeled, PLACEMENT_PRESETS['top-right']),
+      store, t, now, index: 0, count: 1, onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+    })
+  }
+  const previewOf = (cell, metrics = [metric]) => CardPreview({
+    card: { ...card, rows: [{ cells: [cell] }] }, metrics, emptyHint: 'Empty',
+    preset: PLACEMENT_PRESETS.preview, referenceWidth: 360, t, now,
+  })
+  for (const tree of [viewOf({ metric: 'm1', label: 'Short' }), previewOf({ metric: 'm1', label: 'Short' })]) {
+    const labels = collect(expandLayout(tree), element => element.props?.className === 'label')
+    assert.equal(texts(labels[0]).join(''), 'Short', 'both the live card and the shared preview use the cell label')
+  }
+  for (const label of [undefined, '', '   ']) {
+    const tree = viewOf({ metric: 'm1', label })
+    const labels = collect(expandLayout(tree), element => element.props?.className === 'label')
+    assert.equal(texts(labels[0]).join(''), 'Metric', `label ${JSON.stringify(label)} falls back to the metadata label`)
+  }
+  const renamed = { ...metric, label: 'Renamed' }
+  assert.equal(
+    texts(collect(expandLayout(viewOf({ metric: 'm1' }, [renamed])), element => element.props?.className === 'label')[0]).join(''),
+    'Renamed',
+    'a cell without an override follows a metadata rename',
+  )
+  assert.equal(
+    texts(collect(expandLayout(viewOf({ metric: 'm1', label: 'Short' }, [renamed])), element => element.props?.className === 'label')[0]).join(''),
+    'Short',
+    'a cell with an override keeps its label after a metadata rename',
+  )
+  assert.equal(
+    texts(collect(expandLayout(viewOf({ metric: 'missing', label: 'Kept' }, [undefined])), element => element.props?.className === 'label')[0]).join(''),
+    'Kept',
+    'a missing metadata item still keeps an explicit cell label',
+  )
+})
+
 test('the card editor offers rows, cells and the incomplete hint', () => {
   const filled = CardModal({
     ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
@@ -648,6 +822,37 @@ test('the card editor labels the title field, previews a blank title and saves i
   save.props.onClick()
   assert.equal(saved.length, 1)
   assert.equal(saved[0].cards[0].label, null)
+})
+
+test('the card editor exposes a cell display label input and keeps blank labels out of the saved layout', () => {
+  const labeledCard = { ...card, rows: [{ cells: [{ metric: 'm1', label: 'Short' }] }] }
+  const labeled = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card: labeledCard, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const input = collect(labeled, element => element.props?.['aria-label'] === 'Display label')[0]
+  assert.ok(input, 'each cell has a display label input')
+  assert.equal(input.props.value, 'Short')
+  assert.equal(input.props.maxLength, 40)
+  assert.equal(input.props.placeholder, 'Leave blank to use: Metric')
+  const previewElement = collect(labeled, element => element.type === CardPreview)[0]
+  const previewLabels = collect(expandLayout(CardPreview(previewElement.props)), element => element.props?.className === 'label')
+  assert.equal(texts(previewLabels[0]).join(''), 'Short', 'the editor preview uses the cell label')
+
+  const saved = []
+  const captureStore = { ...store, mutateLayout: update => saved.push(update(state.layout)) }
+  const blankCard = { ...card, rows: [{ cells: [{ metric: 'm1', label: '   ' }] }] }
+  const blank = CardModal({
+    ctx, store: captureStore, definitions, state, t, active: 'en', card: blankCard,
+    onClose: noop, onSaved: noop, onError: noop,
+  })
+  const blankInput = collect(blank, element => element.props?.['aria-label'] === 'Display label')[0]
+  assert.equal(blankInput.props.value, '', 'a whitespace-only stored label is treated as unset')
+  const modal = collect(blank, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+  const save = collect(expandLayout(modal.props.footer), element => element.props?.children === 'Save' && typeof element.props?.onClick === 'function')[0]
+  assert.ok(save)
+  save.props.onClick()
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].cards[0].rows[0].cells[0].label, undefined, 'blank labels are omitted from the saved cell')
 })
 
 test('the card editor offers one layout toggle per cell', () => {

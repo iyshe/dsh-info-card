@@ -1,7 +1,20 @@
 /** Card document normalization for the Host: one shape in memory (rows) and a lossless legacy mapping. */
 
 export type CellContentLayout = 'inline' | 'stacked'
-export type Cell = { metric?: string, contentLayout?: CellContentLayout }
+export type Cell = { metric?: string, label?: string, contentLayout?: CellContentLayout }
+
+/**
+ * A cell's optional display label; blank, whitespace-only and non-string
+ * values mean no override.
+ * @param {any} cell
+ * @returns {string | undefined}
+ */
+export function cellDisplayLabel(cell) {
+  const label = cell?.label
+  if (typeof label !== 'string') return undefined
+  const trimmed = label.trim()
+  return trimmed === '' ? undefined : trimmed
+}
 
 /** @param {any} card @returns {Array<{cells: Array<Cell>}>} */
 export function cardRows(card) {
@@ -11,6 +24,10 @@ export function cardRows(card) {
         // The layout save round-trips through this function; dropping the cell
         // layout here would silently revert every stacked cell to inline.
         const next: Cell = { metric: cell?.metric }
+        const label = cellDisplayLabel(cell)
+        if (label !== undefined) {
+          next.label = label
+        }
         if (cell?.contentLayout === 'inline' || cell?.contentLayout === 'stacked') {
           next.contentLayout = cell.contentLayout
         }

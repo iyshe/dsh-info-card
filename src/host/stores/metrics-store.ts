@@ -232,6 +232,20 @@ export class MetricsStore {
     return platform
   }
 
+  /**
+   * Add a platform and its template metadata definitions in one state write.
+   * Callers validate both before this runs, so validation failures leave no
+   * partial platform behind.
+   * @param {Record<string, any>} platform @param {Array<Record<string, any>>} defs
+   */
+  definePlatformWithDefs(platform, defs) {
+    const state = this.load()
+    state.platforms.push(platform)
+    state.defs.push(...defs)
+    this.persist()
+    return { platform, defs }
+  }
+
   /** @param {string} id @param {Record<string, any>} platform */
   updatePlatform(id, platform) {
     const state = this.load()

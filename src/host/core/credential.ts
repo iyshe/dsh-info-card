@@ -17,3 +17,13 @@ export function secretRefFor(id) {
   const cleaned = String(id ?? '').replace(/[^A-Za-z0-9_]/g, '_')
   return `IC_${cleaned}`.slice(0, 64)
 }
+
+/**
+ * A stable reference for one secret parameter of a platform instance.
+ * @param {string} platformId @param {string} key
+ */
+export function secretRefForParam(platformId, key) {
+  const base = String(platformId ?? '').replace(/[^A-Za-z0-9_]/g, '_')
+  const suffix = String(key ?? '').replace(/[^A-Za-z0-9_]/g, '_').toUpperCase()
+  return `IC_${base}_${suffix}`.slice(0, 64)
+}

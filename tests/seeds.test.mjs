@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { seedCard, seedDefs, seedPlatforms } from '../src/host/seeds.ts'
@@ -8,6 +8,7 @@ import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 import { LayoutStore } from '../src/host/stores/layout-store.ts'
 import { createPresets, presetCatalog } from '../src/host/presets/index.ts'
 import { validateDef, validateLayout } from '../src/host/core/validate.ts'
+import { apply } from '../src/index.ts'
 
 test('seed definitions pass save-time validation', () => {
   const catalog = presetCatalog(createPresets(seedPlatforms()))
@@ -30,6 +31,17 @@ test('seed platforms are valid namespaces', () => {
 test('seed card is a valid layout', () => {
   const checked = validateLayout({ version: 2, revision: 1, zones: {}, cards: [seedCard()] })
   assert.equal(checked.ok, true)
+})
+
+test('a fresh startup creates no user platforms or weather metadata', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'info-card-fresh-'))
+  apply({ get: () => undefined, inject: () => {} }, { dataDir: dir })
+  const state = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
+  assert.equal(state.version, 6)
+  assert.deepEqual(state.platforms, [])
+  assert.deepEqual(state.defs.map(def => def.id), ['ds-balance'])
+  const layoutState = JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))
+  assert.equal(layoutState.cards.length, 1)
 })
 
 test('metrics and platforms seed only once and survive a reload', () => {

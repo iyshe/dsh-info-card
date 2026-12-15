@@ -31,7 +31,7 @@ function walk(dir, found = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) walk(path, found)
-    else if (/\.(js|ts|tsx|css)$/.test(entry.name)) found.push(path)
+    else if (/\.(js|ts|tsx|css|json)$/.test(entry.name)) found.push(path)
   }
   return found
 }

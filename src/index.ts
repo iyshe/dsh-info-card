@@ -9,7 +9,7 @@ import { isCredentialRef } from './host/core/credential.ts'
 import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6, mergeDeepseekPlatform } from './host/core/migrate.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createPresets } from './host/presets/index.ts'
-import { seedCard, seedDefs, seedPlatforms } from './host/seeds.ts'
+import { seedCard, seedDefs } from './host/seeds.ts'
 import { Scheduler } from './host/scheduler.ts'
 import { LayoutStore } from './host/stores/layout-store.ts'
 import { MetricsStore } from './host/stores/metrics-store.ts'
@@ -45,7 +45,6 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
   // The DeepSeek platform merged into DSH: stored references follow it.
   mergeDeepseekPlatform(store)
   store.seed(seedDefs())
-  store.seedPlatforms(seedPlatforms())
   layout.seed(seedCard())
   const presets = () => createPresets(store.platforms)
   const scheduler = new Scheduler()

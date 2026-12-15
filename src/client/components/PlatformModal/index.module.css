@@ -46,3 +46,8 @@
 .paramvalue{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-width:0}
 .paramvalue>*{min-width:0}
 
+.template{display:flex;flex-direction:column;gap:4px;margin-top:8px;padding:8px 10px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-1);min-width:0}
+
+.templateNote{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-tertiary);white-space:normal}
+
+.templateList{font-size:12px;line-height:18px;color:var(--dsw-alias-label-primary);white-space:normal;overflow-wrap:anywhere}

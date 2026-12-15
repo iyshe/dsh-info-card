@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows and quotas. Platforms are namespaces for parameters and metadata; values come from expressions ($functions, $platform.parameters) or per-item requests, with request-level signers. A seeded wttr platform ships editable weather metadata.",
+  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows and quotas. Platforms are namespaces for parameters and metadata; values come from expressions ($functions, $platform.parameters) or per-item requests, with request-level signers. Built-in platform templates create a platform's parameters and related metadata on demand; a fresh install creates no user platforms.",
   "main": "lib/index.js",
   "scripts": {
     "build": "node scripts/build.mjs",

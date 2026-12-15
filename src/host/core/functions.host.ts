@@ -404,53 +404,63 @@ async function weather(ctx, fields: any = {}) {
 async function arkUsageResult(ctx) {
   const cache = cacheOf(ctx)
   const cacheKey = `arkUsage:${ctx.platform?.id ?? 'ark'}`
-  if (cache.has(cacheKey)) return cache.get(cacheKey)
-  const values = ctx.values ?? {}
-  const accessKeyId = typeof values.accessKeyId === 'string' ? values.accessKeyId : ''
-  const secretAccessKey = typeof values.secretAccessKey === 'string' ? values.secretAccessKey : ''
-  const region = typeof values.region === 'string' && values.region !== '' ? values.region : DEFAULT_ARK_REGION
-  if (accessKeyId === '' || secretAccessKey === '') fail('missing-credentials', 'AccessKey ID and SecretAccessKey are required', true)
-  const query = { Action: ARK_ACTION, Version: ARK_VERSION }
-  const body = '{}'
-  let headers: any
+  if (cache.has(cacheKey)) return await cache.get(cacheKey)
+  const pending = (async () => {
+    const values = ctx.values ?? {}
+    const accessKeyId = typeof values.accessKeyId === 'string' ? values.accessKeyId : ''
+    const secretAccessKey = typeof values.secretAccessKey === 'string' ? values.secretAccessKey : ''
+    const region = typeof values.region === 'string' && values.region !== '' ? values.region : DEFAULT_ARK_REGION
+    if (accessKeyId === '' || secretAccessKey === '') fail('missing-credentials', 'AccessKey ID and SecretAccessKey are required', true)
+    const query = { Action: ARK_ACTION, Version: ARK_VERSION }
+    const body = '{}'
+    let headers: any
+    try {
+      headers = signVolcRequest({
+        ak: accessKeyId,
+        sk: secretAccessKey,
+        region,
+        service: ARK_SERVICE,
+        method: 'POST',
+        path: '/',
+        query,
+        body,
+        now: new Date(),
+      })
+    } catch (error) {
+      fail('ark-signature', error.message ?? 'signing failed')
+    }
+    let response: any
+    try {
+      response = await safeFetchJsonWithStatus({
+        url: `${ARK_BASE_URL}/?${canonicalQuery(query)}`,
+        method: 'POST',
+        headers: { ...headers, accept: 'application/json' },
+        body,
+        timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
+        maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
+        allowHttp: ctx.env.fetchPolicy?.allowHttp,
+        signal: ctx.signal,
+        fetchImpl: ctx.env.fetchImpl,
+        lookupImpl: ctx.env.lookupImpl,
+      })
+    } catch (error) {
+      fail(error.code ?? 'ark-request-failed', error.message ?? 'request failed')
+    }
+    const parsed = parseArkUsage(response.json)
+    if (parsed.error !== undefined) fail(parsed.error.code ?? 'ark-error', parsed.error.message ?? 'control plane error')
+    if (response.status >= 300) fail(`ark-http-${response.status}`, `control plane returned HTTP ${response.status}`)
+    if (parsed.windows.length === 0) fail('no-plan', 'this account has no Coding Plan', true)
+    return parsed.windows
+  })()
+  cache.set(cacheKey, pending)
   try {
-    headers = signVolcRequest({
-      ak: accessKeyId,
-      sk: secretAccessKey,
-      region,
-      service: ARK_SERVICE,
-      method: 'POST',
-      path: '/',
-      query,
-      body,
-      now: new Date(),
-    })
+    const windows = await pending
+    cache.set(cacheKey, windows)
+    return windows
   } catch (error) {
-    fail('ark-signature', error.message ?? 'signing failed')
+    if (cache.get(cacheKey) === pending) cache.delete(cacheKey)
+    throw error
   }
-  let response: any
-  try {
-    response = await safeFetchJsonWithStatus({
-      url: `${ARK_BASE_URL}/?${canonicalQuery(query)}`,
-      method: 'POST',
-      headers: { ...headers, accept: 'application/json' },
-      body,
-      timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
-      maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
-      allowHttp: ctx.env.fetchPolicy?.allowHttp,
-      signal: ctx.signal,
-      fetchImpl: ctx.env.fetchImpl,
-      lookupImpl: ctx.env.lookupImpl,
-    })
-  } catch (error) {
-    fail(error.code ?? 'ark-request-failed', error.message ?? 'request failed')
-  }
-  const parsed = parseArkUsage(response.json)
-  if (parsed.error !== undefined) fail(parsed.error.code ?? 'ark-error', parsed.error.message ?? 'control plane error')
-  if (response.status >= 300) fail(`ark-http-${response.status}`, `control plane returned HTTP ${response.status}`)
-  if (parsed.windows.length === 0) fail('no-plan', 'this account has no Coding Plan', true)
-  cache.set(cacheKey, parsed.windows)
-  return parsed.windows
 }
 
 /** @param {Record<string, any>} ctx @param {Record<string, any>} fields */

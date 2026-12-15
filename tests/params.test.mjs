@@ -81,6 +81,46 @@ test('a cross-platform parameter cycle is reported', async () => {
   await assert.rejects(() => resolver.resolve('a', 'p'), error => error.code === 'param-cycle')
 })
 
+test('concurrent resolutions of one parameter share the work instead of reporting a cycle', async () => {
+  let reads = 0
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  const runtimes = new Map([['demo', {
+    id: 'demo', label: 'demo', builtin: false,
+    params: [{ key: 'key', label: 'Key', type: 'secret', ref: 'IC_DEMO' }],
+  }]])
+  const resolver = createParamResolver(runtimes, {
+    processEnv: {},
+    resolveCredential: async () => {
+      reads += 1
+      await gate
+      return 's3cret'
+    },
+  })
+  const first = resolver.resolve('demo', 'key')
+  const second = resolver.resolve('demo', 'key')
+  assert.equal(reads, 1, 'both callers share the credential lookup')
+  release()
+  assert.deepEqual(await Promise.all([first, second]), ['s3cret', 's3cret'])
+  assert.equal(reads, 1)
+})
+
+test('a cycle started from two top-level reads is still reported', async () => {
+  const runtimes = new Map([
+    ['a', { id: 'a', label: 'a', builtin: false, params: [{ key: 'p', label: 'P', type: 'expression', expression: '$b.q' }] }],
+    ['b', { id: 'b', label: 'b', builtin: false, params: [{ key: 'q', label: 'Q', type: 'expression', expression: '$a.p' }] }],
+  ])
+  const resolver = createParamResolver(runtimes, { processEnv: {} })
+  const results = await Promise.allSettled([
+    resolver.resolve('a', 'p'),
+    resolver.resolve('b', 'q'),
+  ])
+  for (const result of results) {
+    assert.equal(result.status, 'rejected')
+    assert.equal(result.reason.code, 'param-cycle')
+  }
+})
+
 test('unknown parameters and platforms are stable errors', async () => {
   const { resolver } = resolverFor([{ id: 'demo', params: [] }])
   await assert.rejects(() => resolver.resolve('demo', 'nope'), error => error.code === 'unknown-param')

@@ -165,3 +165,19 @@ test('the layout validator still accepts a rows card', () => {
   })
   assert.equal(checked.ok, true)
 })
+
+test('cell display labels are optional strings of at most 40 characters', () => {
+  const card = label => ({
+    id: 'c1',
+    zone: 'top-right',
+    rows: [{ cells: [{ metric: 'm1', label }] }],
+  })
+  const check = label => validateLayout({ version: 2, revision: 1, zones: {}, cards: [card(label)] })
+  assert.equal(check(undefined).ok, true)
+  assert.equal(check('温度').ok, true)
+  assert.equal(check('   ').ok, true)
+  assert.equal(check('').ok, true)
+  assert.equal(check('x'.repeat(40)).ok, true)
+  assert.equal(check(42).ok, false)
+  assert.equal(check('x'.repeat(41)).ok, false)
+})

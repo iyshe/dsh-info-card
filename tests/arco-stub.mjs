@@ -43,5 +43,6 @@ export const Alert = Component
 export const Space = Component
 export const Tooltip = Component
 export const Typography = Component
+export const Progress = Component
 
 export default Component

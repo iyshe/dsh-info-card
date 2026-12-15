@@ -59,6 +59,18 @@ test('function catalog exposes typed inputs and outputs', () => {
   assert.equal(functions.find(entry => entry.id === 'md5').kind, 'pure')
 })
 
+test('the Ark function cache key distinguishes its window and measure', () => {
+  const spec = functionSpec('arkUsage')
+  assert.notEqual(
+    spec.cacheKey({ window: 'session', measure: 'used' }),
+    spec.cacheKey({ window: 'weekly', measure: 'used' }),
+  )
+  assert.notEqual(
+    spec.cacheKey({ window: 'session', measure: 'used' }),
+    spec.cacheKey({ window: 'session', measure: 'remaining' }),
+  )
+})
+
 test('signer catalog lists the available schemes', () => {
   const signers = signerCatalog('en')
   assert.deepEqual(signers.map(entry => entry.id), ['volc-v4', 'aws-v4', 'hmac-auth', 'basic'])

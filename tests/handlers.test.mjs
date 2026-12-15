@@ -9,6 +9,7 @@ import { Scheduler } from '../src/host/scheduler.ts'
 import { createPresets } from '../src/host/presets/index.ts'
 import { createHandlers } from '../src/host/channel/handlers.ts'
 import { seedPlatforms } from '../src/host/seeds.ts'
+import { getTemplate, templateCatalog } from '../src/host/templates/index.ts'
 
 function harness(options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'info-card-handlers-'))
@@ -59,6 +60,15 @@ const demoPlatform = {
     { key: 'apiKey', label: 'Key', type: 'secret', ref: 'IC_DEMO' },
   ],
 }
+
+function templatePlatformPayload(templateId, platformId, locale = 'en') {
+  const template = templateCatalog(locale).find(entry => entry.id === templateId)
+  return {
+    id: platformId,
+    label: template.platform.label,
+    params: template.platform.params.map(param => ({ ...param })),
+  }
+}
 const linkDef = {
   id: 'usage-link',
   label: '使用页',
@@ -82,9 +92,173 @@ test('definitions expose platforms, functions and signers', async () => {
   assert.ok(result.value.platforms.some(platform => platform.id === 'ark'))
   assert.ok(Array.isArray(result.value.functions) && result.value.functions.length > 0)
   assert.ok(Array.isArray(result.value.signers) && result.value.signers.length > 0)
+  assert.ok(Array.isArray(result.value.templates) && result.value.templates.length === 2)
   assert.equal(result.value.platformTypes, undefined)
   assert.equal(result.value.settings.timeoutMs, 8000)
   assert.equal(result.value.dataDir.source, 'plugin')
+})
+
+test('the definitions payload carries the template catalog in the active locale', async () => {
+  const { handler } = harness()
+  const en = await handler('definitions', { locale: 'en' }, undefined)
+  const zh = await handler('definitions', { locale: 'zh-CN' }, undefined)
+  assert.deepEqual(en.value.templates.map(template => template.id), ['wttr', 'ark'])
+  assert.equal(en.value.templates.find(template => template.id === 'wttr').label, 'Weather')
+  assert.equal(zh.value.templates.find(template => template.id === 'wttr').label, '天气')
+  assert.equal(en.value.templates.find(template => template.id === 'wttr').defs.length, 7)
+  assert.equal(en.value.templates.find(template => template.id === 'ark').defs.length, 3)
+})
+
+test('three Ark usage windows share one fetch and stay available', async () => {
+  let calls = 0
+  const { handler, vault } = harness({
+    fetchImpl: async () => {
+      calls += 1
+      await new Promise(resolve => setTimeout(resolve, 20))
+      return new Response(JSON.stringify({
+        ResponseMetadata: { RequestId: 'r' },
+        Result: { QuotaUsage: [
+          { Level: 'session', Percent: 10 },
+          { Level: 'weekly', Percent: 20 },
+          { Level: 'monthly', Percent: 30 },
+        ] },
+      }), { status: 200, headers: { 'content-type': 'application/json' } })
+    },
+  })
+  vault.set('IC_TEST', 'secret')
+  const platform = await handler('platform/define', {
+    platform: {
+      id: 'arktest', label: 'Ark Test',
+      params: [
+        { key: 'region', label: 'Region', type: 'select', options: ['cn-beijing'], value: 'cn-beijing' },
+        { key: 'accessKeyId', label: 'AK', type: 'text', value: 'AKLTexample' },
+        { key: 'secretAccessKey', label: 'SK', type: 'secret', ref: 'IC_TEST' },
+      ],
+    },
+  }, undefined)
+  assert.equal(platform.ok, true)
+  for (const window of ['session', 'weekly', 'monthly']) {
+    const defined = await handler('define', {
+      def: {
+        id: `ark-${window}`, label: `Ark ${window}`, platform: 'arktest',
+        value: { kind: 'expression', expression: `$arkUsage(window: "${window}", measure: "used")` },
+        format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } },
+        refresh: { intervalSec: 300 },
+      },
+    }, undefined)
+    assert.equal(defined.ok, true, window)
+  }
+  const result = await handler('refresh', {
+    force: true,
+    metrics: ['ark-session', 'ark-weekly', 'ark-monthly'],
+  }, undefined)
+  assert.equal(result.ok, true)
+  const metrics = new Map(result.value.metrics.map(metric => [metric.id, metric]))
+  assert.equal(calls, 1, 'the three windows share one GetCodingPlanUsage request')
+  for (const [window, percent] of [['session', 10], ['weekly', 20], ['monthly', 30]]) {
+    const metric = metrics.get(`ark-${window}`)
+    assert.equal(metric.status, 'ok', window)
+    assert.equal(metric.percent, percent, window)
+  }
+})
+
+test('a platform template creates the platform and its localized metadata in one save', async () => {
+  const { handler, store } = harness()
+  const created = await handler('platform/define', {
+    platform: templatePlatformPayload('wttr', 'weather2', 'en'),
+    templateId: 'wttr',
+    locale: 'en',
+  }, undefined)
+  assert.equal(created.ok, true)
+  assert.equal(created.value.platform.id, 'weather2')
+  assert.equal('templateId' in created.value.platform, false)
+  assert.equal(created.value.defs.length, 7)
+  assert.ok(created.value.defs.every(def => def.platform === 'weather2'))
+  assert.equal(created.value.defs[0].label, 'Current temperature')
+  assert.equal(store.platforms.some(platform => platform.id === 'weather2'), true)
+  assert.equal(store.defs.length, 7)
+
+  const second = await handler('platform/define', {
+    platform: templatePlatformPayload('wttr', 'weather3', 'zh-CN'),
+    templateId: 'wttr',
+    locale: 'zh-CN',
+  }, undefined)
+  assert.equal(second.ok, true)
+  assert.equal(second.value.defs[0].label, '当前温度')
+  assert.equal(second.value.defs[0].id, 'weather-current-temp-2')
+  assert.equal(store.defs.length, 14)
+})
+
+test('template instances regenerate credential refs and unique metadata ids', async () => {
+  const { handler, store } = harness()
+  const first = await handler('platform/define', {
+    platform: templatePlatformPayload('ark', 'ark2', 'en'),
+    templateId: 'ark',
+    locale: 'en',
+  }, undefined)
+  assert.equal(first.ok, true)
+  const second = await handler('platform/define', {
+    platform: templatePlatformPayload('ark', 'ark3', 'en'),
+    templateId: 'ark',
+    locale: 'en',
+  }, undefined)
+  assert.equal(second.ok, true)
+  const refOf = id => store.platforms.find(platform => platform.id === id).params.find(param => param.key === 'secretAccessKey').ref
+  assert.equal(refOf('ark2'), 'IC_ark2_SECRETACCESSKEY')
+  assert.notEqual(refOf('ark2'), refOf('ark3'))
+  assert.deepEqual(second.value.defs.map(def => def.id), ['ark-session-2', 'ark-weekly-2', 'ark-monthly-2'])
+})
+
+test('template validation failures leave no platform or metadata behind', async () => {
+  const { handler, store } = harness()
+  const platform = await handler('platform/define', { platform: demoPlatform }, undefined)
+  assert.equal(platform.ok, true)
+  const platformsBefore = store.platforms.length
+  const defsBefore = store.defs.length
+
+  const wrongKey = templatePlatformPayload('wttr', 'weather-fail')
+  wrongKey.params[0].key = 'town'
+  const mismatch = await handler('platform/define', { platform: wrongKey, templateId: 'wttr' }, undefined)
+  assert.equal(mismatch.ok, false)
+  assert.equal(mismatch.error.code, 'template-mismatch')
+
+  const duplicate = await handler('platform/define', {
+    platform: templatePlatformPayload('wttr', 'demo'),
+    templateId: 'wttr',
+  }, undefined)
+  assert.equal(duplicate.ok, false)
+  assert.equal(duplicate.error.code, 'duplicate-id')
+
+  const unknown = await handler('platform/define', {
+    platform: templatePlatformPayload('wttr', 'weather-unknown'),
+    templateId: 'missing-template',
+  }, undefined)
+  assert.equal(unknown.ok, false)
+  assert.equal(unknown.error.code, 'unknown-template')
+  assert.equal(store.platforms.length, platformsBefore)
+  assert.equal(store.defs.length, defsBefore)
+})
+
+test('a metadata validation failure does not leave the template platform behind', async () => {
+  const { handler, store } = harness()
+  const template = getTemplate('wttr')
+  const defs = template.defs
+  template.defs = [{
+    ...defs[0],
+    value: { kind: 'expression', expression: '$notARealFunction()' },
+  }]
+  try {
+    const result = await handler('platform/define', {
+      platform: templatePlatformPayload('wttr', 'weather-broken'),
+      templateId: 'wttr',
+      locale: 'en',
+    }, undefined)
+    assert.equal(result.ok, false)
+    assert.equal(store.platforms.some(platform => platform.id === 'weather-broken'), false)
+    assert.equal(store.defs.length, 0)
+  } finally {
+    template.defs = defs
+  }
 })
 
 test('platform CRUD reports affected metadata and never returns secrets', async () => {
