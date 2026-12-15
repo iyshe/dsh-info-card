@@ -99,12 +99,11 @@ export function CellRow({
   card,
   t,
   now,
-  rowIndex = 0,
-  prefixOf
+  rowIndex = 0
 }: any) {
   return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
     const metric = metrics[index];
-    const prefix = prefixOf?.(cell, index) ?? metric?.label ?? cell.metric;
+    const prefix = metric?.label ?? cell.metric;
     return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
   })}</span>;
 }

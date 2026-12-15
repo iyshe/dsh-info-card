@@ -5,7 +5,7 @@ import { cardAnchor, effectiveAnchor, sortSlotCards } from '../../app/constants.
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
-import { metricIdsOf } from '../../app/cards.ts';
+import { cardTitle, metricIdsOf } from '../../app/cards.ts';
 import { CardView } from '../CardView/index.tsx';
 import { CardPopover } from '../CardPopover/index.tsx';
 import { useFlip } from '../Flip/index.tsx';
@@ -141,7 +141,7 @@ export function SlotEntry({
   };
   const popoverNode = popover !== null && popoverCard !== undefined ? <CardPopover card={popoverCard} metrics={metricIdsOf(popoverCard).map(id => state.snapshot?.metrics?.find(metric => metric.id === id))} anchor={popover.rect} store={store} t={t} now={now} onClose={close} onEdit={() => store.openBuilder?.()} /> : null;
   if (preset.fallback === 'dot') {
-    return <>{probeSpan(slot)}<div className={css.footerstrip} data-wide="false">{cards.map(card => <button key={card.id} type="button" className={css.dotbutton} aria-label={card.label ?? t('details')} onClick={event => open({
+    return <>{probeSpan(slot)}<div className={css.footerstrip} data-wide="false">{cards.map(card => <button key={card.id} type="button" className={css.dotbutton} aria-label={cardTitle(card) ?? t('details')} onClick={event => open({
         cardId: card.id,
         rect: event.currentTarget.getBoundingClientRect(),
         trigger: event.currentTarget

@@ -59,6 +59,7 @@ const { CardPreview } = await import('../src/client/components/CardPreview/index
 const { Stack } = await import('../src/client/components/Stack/index.tsx')
 const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStrip/index.tsx')
 const { CardPopover } = await import('../src/client/components/CardPopover/index.tsx')
+const { CardTitle } = await import('../src/client/components/CardTitle/index.tsx')
 const { InfoPanel, CardEditorHost } = await import('../src/client/components/InfoPanel/index.tsx')
 const { DockEntry } = await import('../src/client/components/DockEntry/index.tsx')
 const { MetricsPage, BuiltinGroup } = await import('../src/client/pages/MetricsPage/index.tsx')
@@ -102,7 +103,7 @@ function collect(tree, predicate) {
 }
 
 /** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
-const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, BuiltinGroup, MetadataSelect])
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, CardTitle, BuiltinGroup, MetadataSelect])
 function expandLayout(node, depth = 0) {
   if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
   if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
@@ -538,6 +539,69 @@ test('cells carry their stacked content layout', () => {
   assert.equal(cells[1].props['data-cell-layout'], undefined, 'the default left/right cell stays unmarked')
 })
 
+test('cards render the label as a title above the rows, and blank labels render no title node', () => {
+  const viewProps = { card, metrics: [metric], store, t, now, index: 0, count: 1, onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop }
+  const view = CardView({ ...viewProps, box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']) })
+  const previewProps = { card, metrics: [metric], emptyHint: 'Empty', preset: PLACEMENT_PRESETS.preview, referenceWidth: 360, t, now }
+  const preview = CardPreview(previewProps)
+  for (const tree of [view, preview]) {
+    const titles = collect(expandLayout(tree), element => element.props?.className === 'title')
+    assert.equal(titles.length, 1)
+    assert.equal(texts(titles[0]).join(''), 'Card')
+    assert.equal(titles[0].props['data-card-title'], '')
+  }
+  const order = collect(expandLayout(view), element => ['title', 'body', 'rows'].includes(element.props?.className))
+    .map(element => element.props.className)
+  assert.deepEqual(order, ['title', 'body', 'rows'], 'the title sits on the shell, outside the clipped body')
+
+  for (const label of [null, '', '   ', undefined]) {
+    const blankCard = { ...card, label }
+    const blankView = CardView({ ...viewProps, card: blankCard, box: resolveCardBox(blankCard, PLACEMENT_PRESETS['top-right']) })
+    const blankPreview = CardPreview({ ...previewProps, card: blankCard })
+    for (const tree of [blankView, blankPreview]) {
+      const expanded = expandLayout(tree)
+      assert.equal(collect(expanded, element => element.props?.className === 'title').length, 0, `label ${JSON.stringify(label)} renders no title node`)
+      assert.equal(collect(expanded, element => element.props?.className === 'rows').length, 1)
+    }
+  }
+
+  const emptyPreview = CardPreview({ ...previewProps, card: { ...card, rows: [] }, metrics: [] })
+  assert.equal(collect(expandLayout(emptyPreview), element => element.props?.className === 'title').length, 1)
+  assert.equal(collect(expandLayout(emptyPreview), element => element.props?.className === 'hint').length, 1)
+})
+
+test('single-cell cards keep the metadata label and accessible titles use the normalized label', () => {
+  const expanded = expandLayout(CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']),
+    store, t, now, index: 0, count: 1, onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  }))
+  const labels = collect(expanded, element => element.props?.className === 'label')
+  assert.equal(texts(labels[0]).join(''), 'Metric', 'the cell keeps its metadata label under the card title')
+
+  const popover = label => CardPopover({
+    card: { ...card, label }, metrics: [metric], anchor: { left: 0, top: 0, right: 100, bottom: 50 },
+    store, t, now, onClose: noop, onEdit: noop,
+  })
+  const heading = tree => texts(collect(expandLayout(tree), element => element.type === 'h4')[0]).join('')
+  assert.equal(heading(popover('Card')), 'Card')
+  assert.equal(heading(popover('   ')), 'Metric', 'a blank title falls back to the metadata label')
+
+  const slotStore = label => ({
+    ...store,
+    getSnapshot: () => ({
+      ...state,
+      layout: {
+        ...layout,
+        cards: [{ ...card, label, anchor: { kind: 'slot', slot: 'sidebar.footer.action', order: 0, fallback: 'hide' } }],
+      },
+    }),
+  })
+  const dot = label => collect(expandLayout(SlotEntry({ ctx, store: slotStore(label), slot: 'sidebar.footer.action', wide: false })),
+    element => element.type === 'button' && element.props?.['aria-label'] !== undefined)[0]
+  assert.equal(dot('Card').props['aria-label'], 'Card')
+  assert.equal(dot('   ').props['aria-label'], 'Details', 'a blank title falls back in the rail dot label')
+})
+
 test('the card editor offers rows, cells and the incomplete hint', () => {
   const filled = CardModal({
     ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
@@ -554,6 +618,36 @@ test('the card editor offers rows, cells and the incomplete hint', () => {
   const footer = expandLayout(modal.props.footer)
   const save = collect(footer, element => element.props?.disabled === true && texts(element).join('') === 'Save')
   assert.equal(save.length, 1, 'saving an incomplete card is disabled')
+})
+
+test('the card editor labels the title field, previews a blank title and saves it as null', () => {
+  const filled = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const field = collect(filled, element => element.type === Field && element.props?.label === 'Title')[0]
+  assert.ok(field, 'the title field uses the card title label')
+  assert.match(field.props.help, /top of the card/)
+  const input = collect(field, element => element.props?.maxLength === 40)[0]
+  assert.equal(input.props.value, 'Card', 'the title field is prefilled')
+
+  const saved = []
+  const captureStore = { ...store, mutateLayout: update => saved.push(update(state.layout)) }
+  const blank = CardModal({
+    ctx, store: captureStore, definitions, state, t, active: 'en', card: { ...card, label: '   ' },
+    onClose: noop, onSaved: noop, onError: noop,
+  })
+  const preview = collect(blank, element => element.type === CardPreview)[0]
+  assert.ok(preview)
+  const previewTree = expandLayout(CardPreview(preview.props))
+  assert.equal(collect(previewTree, element => element.props?.className === 'title').length, 0, 'a blank draft renders no title in the preview')
+
+  const modal = collect(blank, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+  const footer = expandLayout(modal.props.footer)
+  const save = collect(footer, element => element.props?.children === 'Save' && typeof element.props?.onClick === 'function')[0]
+  assert.ok(save)
+  save.props.onClick()
+  assert.equal(saved.length, 1)
+  assert.equal(saved[0].cards[0].label, null)
 })
 
 test('the card editor offers one layout toggle per cell', () => {

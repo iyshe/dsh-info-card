@@ -34,6 +34,19 @@ export function cellCount(card) {
 }
 
 /**
+ * The card's visible title: `label` trimmed, or `null` when it is absent,
+ * not a string, empty or whitespace-only.
+ * @param {any} card
+ * @returns {string | null}
+ */
+export function cardTitle(card) {
+  const label = card?.label
+  if (typeof label !== 'string') return null
+  const title = label.trim()
+  return title === '' ? null : title
+}
+
+/**
  * Copy a card into the single supported shape. Unknown fields survive; `metrics`
  * and `layout` are dropped once the rows are derived.
  * @param {any} card

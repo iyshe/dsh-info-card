@@ -2,6 +2,8 @@
 
 .slotstrip{display:flex;gap:8px;width:100%;min-width:0;box-sizing:border-box;pointer-events:auto}
 
+.slotstrip:has([data-card-title]){padding-top:7px}
+
 .slotstrip[data-axis="column"]{flex-direction:column;align-items:flex-start}
 
 .slotstrip[data-axis="row"]{flex-direction:row;align-items:flex-start}
@@ -29,4 +31,3 @@
 .dotbutton:hover{background:var(--dsw-alias-interactive-bg-hover)}
 
 .dotbutton:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
-

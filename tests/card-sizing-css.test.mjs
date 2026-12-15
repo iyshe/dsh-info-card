@@ -4,16 +4,23 @@ import { readFileSync } from 'node:fs'
 
 const kit = readFileSync(new URL('../src/client/components/CardKit/kit.module.css', import.meta.url), 'utf8')
 const strip = readFileSync(new URL('../src/client/components/SlotStrip/index.module.css', import.meta.url), 'utf8')
+const tiles = readFileSync(new URL('../src/client/pages/CardsPage/index.module.css', import.meta.url), 'utf8')
 const blockOf = (css, pattern) => css.match(pattern)?.[1]
 
-test('the card is one box: column flow, padding and a single radius', () => {
+test('the card shell keeps one box while the body carries padding and clipping', () => {
   const card = blockOf(kit, /\.card\{([^}]*)\}/)
   assert.ok(card)
   assert.match(card, /flex-direction:column/)
-  assert.match(card, /padding:12px 16px/)
-  assert.match(card, /gap:8px/)
+  assert.doesNotMatch(card, /padding:/, 'the shell leaves layout padding to the body')
+  assert.doesNotMatch(card, /overflow:hidden/, 'the shell lets the border title overhang')
+  assert.match(kit, /\.rows\{[^}]*gap:8px/, 'rows keep their 8px vertical spacing')
   assert.match(card, /border-radius:var\(--dsw-radius-md, 12px\)/)
-  assert.match(card, /overflow:hidden/, 'content never leaves the card box')
+  const body = blockOf(kit, /\.body\{([^}]*)\}/)
+  assert.ok(body)
+  assert.match(body, /padding:12px 16px/)
+  assert.match(body, /flex:1 1 auto/)
+  assert.match(body, /min-height:0/)
+  assert.match(body, /overflow:hidden/, 'content never leaves the card box')
   assert.doesNotMatch(card, /box-shadow/)
   assert.doesNotMatch(kit, /\[data-ds-dark-theme\] \.card\{box-shadow/)
   assert.doesNotMatch(card, /transition:box-shadow/)
@@ -28,6 +35,29 @@ test('the label stays quiet while the value carries the readout', () => {
   assert.match(value, /line-height:18px/)
   assert.match(value, /font-weight:600/, 'the readout is heavier than the label')
   assert.match(value, /font-variant-numeric:tabular-nums/)
+})
+
+test('the card title is a quiet single line that clears the action buttons', () => {
+  const title = blockOf(kit, /\.title\{([^}]*)\}/)
+  assert.ok(title)
+  assert.match(title, /position:absolute/)
+  assert.match(title, /top:0/)
+  assert.match(title, /left:12px/)
+  assert.match(title, /transform:translateY\(-50%\)/)
+  assert.match(title, /background:var\(--dsh-ip-surface\)/)
+  assert.match(title, /padding:0 4px/)
+  assert.match(title, /max-width:calc\(100% - 54px\)/)
+  assert.match(title, /font-size:10px/)
+  assert.match(title, /line-height:14px/)
+  assert.match(title, /font-weight:500/)
+  assert.match(title, /letter-spacing:\.02em/)
+  assert.match(title, /color:var\(--dsw-alias-label-secondary\)/)
+  assert.match(title, /white-space:nowrap/)
+  assert.match(title, /text-overflow:ellipsis/)
+  assert.doesNotMatch(title, /margin/)
+  assert.match(kit, /\.stack:not\(\[data-zone="composer-dock"\]\):has\(\[data-card-title\]\)\{padding-top:7px\}/, 'a stack reserves room for the overhanging title')
+  assert.match(strip, /\.slotstrip:has\(\[data-card-title\]\)\{padding-top:7px\}/, 'a slot strip reserves room for the overhanging title')
+  assert.match(tiles, /\.tilebox:has\(\[data-card-title\]\)\{padding-top:7px\}/, 'a preview tile reserves room for the overhanging title')
 })
 
 test('the hover drag handle is gone and no other drag chrome remains', () => {
@@ -67,9 +97,10 @@ test('cards never shrink and auto widths are intrinsic', () => {
   assert.doesNotMatch(card, /max-width:300px/)
 })
 
-test('explicit axes override the default caps', () => {
+test('explicit width keeps its cap while height clipping lives on the body', () => {
   assert.match(kit, /\.card\[data-explicit-width\]\{max-width:none\}/)
-  assert.match(kit, /\.card\[data-explicit-height\]\{overflow:hidden\}/)
+  assert.match(kit, /\.body\{[^}]*overflow:hidden/)
+  assert.doesNotMatch(kit, /\.card\[data-explicit-height\]\{overflow:hidden\}/)
 })
 
 test('a stacked cell puts the label above the readout without changing row geometry', () => {

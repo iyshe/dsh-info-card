@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useEffect, useRef } from 'react';
 import { countdown, relative } from '../../app/format.ts';
 import { errorLabel, reasonLabel } from '../../app/i18n.ts';
+import { cardTitle } from '../../app/cards.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function placement(anchor, width, maxHeight) {
@@ -49,7 +50,7 @@ export function CardPopover({
       document.removeEventListener('pointerdown', onDown, true);
     };
   }, [onClose]);
-  const title = card.label ?? metrics[0]?.label ?? t('details');
+  const title = cardTitle(card) ?? metrics[0]?.label ?? t('details');
   const nav = store.navigation;
   return <div ref={ref} className={css.pop} role="dialog" aria-label={title} style={style} onPointerDown={event => event.stopPropagation()}><h4>{title}</h4>{metrics.map((metric, index) => <div className={css.prow} key={metric?.id ?? index}><span className={kit.label}>{metric?.label ?? t('invalidMetric')}</span><span style={{
         textAlign: 'right'

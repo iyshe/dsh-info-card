@@ -6,7 +6,7 @@ import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/c
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale } from '../src/client/components/scale.ts'
 import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
-import { cardRows, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
+import { cardRows, cardTitle, cellCount, metricIdsOf } from '../src/client/app/cards.ts'
 import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 import {
   buildPlatform,
@@ -266,6 +266,17 @@ test('cells keep their content layout only when it is a known value', () => {
     [{ cells: [{ metric: 'a' }] }],
     'an unknown layout falls back to the left/right default',
   )
+})
+
+test('a card title is the trimmed label, empty when missing or blank', () => {
+  assert.equal(cardTitle({ label: '余额' }), '余额')
+  assert.equal(cardTitle({ label: '  余额  ' }), '余额')
+  assert.equal(cardTitle({ label: '' }), null)
+  assert.equal(cardTitle({ label: '   ' }), null)
+  assert.equal(cardTitle({ label: null }), null)
+  assert.equal(cardTitle({}), null)
+  assert.equal(cardTitle(null), null)
+  assert.equal(cardTitle({ label: 42 }), null)
 })
 
 test('the row editor knows its limits and completeness', () => {

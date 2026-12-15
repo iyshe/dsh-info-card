@@ -6,6 +6,8 @@
 
 .tilebox{position:relative;overflow:hidden;display:flex;align-items:flex-start;justify-content:flex-start;min-height:40px}
 
+.tilebox:has([data-card-title]){padding-top:7px}
+
 .tilepreview{transform-origin:top left;width:max-content}
 
 .tileactions{display:flex;align-items:center;gap:8px}

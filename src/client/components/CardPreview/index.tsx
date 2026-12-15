@@ -3,6 +3,7 @@ import * as React from 'react';
 import { PLACEMENT_TOKENS, presetFor, resolveCardBox } from '../../app/placement-presets.ts';
 import { cardRows } from '../../app/cards.ts';
 import { CellRow } from '../Metric/index.tsx';
+import { CardTitle } from '../CardTitle/index.tsx';
 import { cardCustomStyle } from '../style.ts';
 import kit from '../CardKit/kit.module.css';
 
@@ -43,8 +44,8 @@ export function CardPreview({
       height: resolved.height
     }),
     ...cardCustomStyle(card)
-  }}>{total === 0 ? <span className={kit.hint}>{emptyHint}</span> : <span className={kit.rows}>{rows.map((row, rowIndex) => {
+  }}><CardTitle card={card} /><div className={kit.body}>{total === 0 ? <span className={kit.hint}>{emptyHint}</span> : <span className={kit.rows}>{rows.map((row, rowIndex) => {
       const rowMetrics = row.cells.map(cell => byId.get(cell.metric) ?? placeholder(cell.metric));
-      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} prefixOf={total === 1 && card.label ? () => card.label : undefined} />;
-    })}</span>}</div>;
+      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} />;
+    })}</span>}</div></div>;
 }

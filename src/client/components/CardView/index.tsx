@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CellRow } from '../Metric/index.tsx';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
-import { cardRows } from '../../app/cards.ts';
+import { cardRows, cardTitle } from '../../app/cards.ts';
 import { arcoPortalHost } from '../../app/arco-theme.ts';
 import { Popconfirm, popupProps } from '../../ui/arco.tsx';
 import { cardCustomStyle } from '../style.ts';
+import { CardTitle } from '../CardTitle/index.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 const MENU_WIDTH = 148;
@@ -100,7 +101,7 @@ export function CardView({
   const refreshable = metrics.some((metric: any) => metric !== undefined && metric.status !== 'link' && metric.format?.live === undefined);
   const single = cellList.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
-  const label = card.label ?? single?.label ?? t('details');
+  const label = cardTitle(card) ?? single?.label ?? t('details');
   const resolved = box ?? resolveCardBox(card, presetFor(undefined));
   const rootStyle: any = {};
   if (resolved.width !== undefined) {
@@ -194,9 +195,9 @@ export function CardView({
     }} onDelete={() => {
       closeMenu(false);
       onDelete(card.id);
-    }} />, arcoPortalHost()) : null}<span className={kit.rows}>{rows.map((row, rowIndex) => {
+    }} />, arcoPortalHost()) : null}<CardTitle card={card} /><div className={kit.body}><span className={kit.rows}>{rows.map((row, rowIndex) => {
       const rowMetrics = row.cells.map((_cell, cellIndex) => metrics[offset + cellIndex]);
       offset += row.cells.length;
-      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} prefixOf={cellList.length === 1 && card.label ? () => card.label : undefined} />;
-    })}</span></div>;
+      return <CellRow key={rowIndex} rowIndex={rowIndex} cells={row.cells} metrics={rowMetrics} card={card} t={t} now={now} />;
+    })}</span></div></div>;
 }
