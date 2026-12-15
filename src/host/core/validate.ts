@@ -6,6 +6,7 @@ import { functionSpec, isKnownFunction, isKnownSigner } from './functions.ts'
 
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+export const EDGE_SIDES = ['left', 'right', 'top', 'bottom']
 export const SLOT_ZONES = ['shell.bottom', 'conversation.input.dock', 'conversation.composer.dock', 'sidebar.footer.action']
 export const SLOT_FALLBACKS = ['hide', 'float', 'bottom']
 export const KINDS = ['currency', 'percent', 'tokens', 'credits', 'count', 'boolean', 'text', 'link']
@@ -468,8 +469,17 @@ export function validateLayout(raw) {
             return fail('invalid-layout', `cards.anchor.${axis}`, 'free position needs finite coordinates')
           }
         }
+      } else if (card.anchor.kind === 'edge') {
+        if (!EDGE_SIDES.includes(card.anchor.edge)) {
+          return fail('invalid-layout', 'cards.anchor.edge', 'edge docking needs left, right, top or bottom')
+        }
+        const axis = card.anchor.edge === 'left' || card.anchor.edge === 'right' ? 'y' : 'x'
+        const value = card.anchor[axis]
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < -20000 || value > 20000) {
+          return fail('invalid-layout', `cards.anchor.${axis}`, 'edge docking needs a finite free-axis coordinate')
+        }
       } else {
-        return fail('invalid-layout', 'cards.anchor.kind', 'anchor kind must be floating, slot or free')
+        return fail('invalid-layout', 'cards.anchor.kind', 'anchor kind must be floating, slot, free or edge')
       }
     }
   }

@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Empty, Popconfirm, Skeleton, popupProps } from '../../ui/arco.tsx';
-import { effectiveAnchor } from '../../app/constants.ts';
+import { effectiveAnchor, sanitizeCards } from '../../app/constants.ts';
 import { PLACEMENT_TOKENS, presetFor } from '../../app/placement-presets.ts';
 import { metricIdsOf } from '../../app/cards.ts';
 import { CardPreview } from '../../components/CardPreview/index.tsx';
@@ -53,6 +53,7 @@ export function CardsPage({
   if (layout === null) {
     return <section className={chrome.pane}><Skeleton animation /><Skeleton animation /></section>;
   }
+  const cards = sanitizeCards(layout.cards);
   const metricsFor = card => metricIdsOf(card).map(id => {
     const metric = metricsById.get(id);
     return metric === undefined ? {
@@ -66,7 +67,7 @@ export function CardsPage({
       format: {}
     } : metric;
   });
-  return <section className={chrome.pane}>{layout.cards.length === 0 ? <div className={chrome.empty}><Empty description={t('noCards')} /><Button size="small" type="primary" onClick={openCreate}>{`+ ${t('newCard')}`}</Button></div> : <div className={css.tiles}>{layout.cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} slotLive={state.slotLive} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
+  return <section className={chrome.pane}>{cards.length === 0 ? <div className={chrome.empty}><Empty description={t('noCards')} /><Button size="small" type="primary" onClick={openCreate}>{`+ ${t('newCard')}`}</Button></div> : <div className={css.tiles}>{cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} slotLive={state.slotLive} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
 }
 
 /** The preview ticks like the live card so clock values keep moving. */

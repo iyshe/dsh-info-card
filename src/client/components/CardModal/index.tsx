@@ -40,6 +40,7 @@ function draftOf(card) {
       hidden: false,
       anchor: {
         kind: 'floating',
+        edge: undefined,
         zone: 'top-right',
         slot: 'shell.bottom',
         fallback: 'hide',
@@ -75,12 +76,13 @@ function draftOf(card) {
     hidden: card.hidden === true,
     anchor: {
       kind: anchor.kind,
+      edge: anchor.kind === 'edge' ? anchor.edge : undefined,
       zone: anchor.kind === 'floating' ? anchor.zone : FLOATING_ZONES.includes(card.zone) ? card.zone : 'top-right',
       slot: anchor.kind === 'slot' ? anchor.slot : 'shell.bottom',
       fallback: anchor.kind === 'slot' ? anchor.fallback ?? 'hide' : 'hide',
       order: anchor.kind === 'slot' ? anchor.order ?? 0 : 0,
-      x: anchor.kind === 'free' ? anchor.x : 120,
-      y: anchor.kind === 'free' ? anchor.y : 96
+      x: anchor.kind === 'free' || anchor.kind === 'edge' ? anchor.x : 120,
+      y: anchor.kind === 'free' || anchor.kind === 'edge' ? anchor.y : 96
     }
   };
 }
@@ -199,7 +201,11 @@ export function CardModal({
       kind: 'free',
       x: Number(draft.anchor.x) || 0,
       y: Number(draft.anchor.y) || 0
-    } : {
+    } : draft.anchor.kind === 'edge' ? (
+      draft.anchor.edge === 'left' || draft.anchor.edge === 'right'
+        ? { kind: 'edge', edge: draft.anchor.edge, y: Number(draft.anchor.y) || 0 }
+        : { kind: 'edge', edge: draft.anchor.edge, x: Number(draft.anchor.x) || 0 }
+    ) : {
       kind: 'floating',
       zone: draft.anchor.zone
     };
@@ -227,10 +233,14 @@ export function CardModal({
       hidden: draft.hidden === true,
       anchor
     };
-    store.mutateLayout(current => ({
-      ...current,
-      cards: draft.id === undefined ? [...current.cards, next] : current.cards.map(entry => entry.id === draft.id ? next : entry)
-    }));
+    store.mutateLayout(current => {
+      const cards = draft.id === undefined
+        ? current.cards.some(entry => entry.id === next.id)
+          ? current.cards.map(entry => entry.id === next.id ? next : entry)
+          : [...current.cards, next]
+        : current.cards.map(entry => entry.id === draft.id ? next : entry);
+      return { ...current, cards };
+    });
     onSaved();
   };
   const setRows = nextRows => set({

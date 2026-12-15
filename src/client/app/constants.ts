@@ -4,6 +4,7 @@ export const PACKAGE = '@local/dsh-info-card'
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const CORNERS = ZONES.filter(zone => zone !== 'composer-dock')
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
+export const EDGE_SIDES = ['left', 'right', 'top', 'bottom']
 export const SLOT_META = {
   'shell.bottom': { label: 'slotBottom', scope: 'root' },
   'conversation.input.dock': { label: 'slotInputDock', scope: 'session' },
@@ -13,7 +14,7 @@ export const SLOT_META = {
 export const SLOT_KEYS = Object.keys(SLOT_META)
 
 export function cardAnchor(card) {
-  if (card?.anchor !== undefined && ['floating', 'slot', 'free'].includes(card.anchor.kind)) return card.anchor
+  if (card?.anchor !== undefined && ['floating', 'slot', 'free', 'edge'].includes(card.anchor.kind)) return card.anchor
   if (card?.zone === 'composer-dock') {
     return { kind: 'slot', slot: 'conversation.composer.dock', order: 0, fallback: 'hide' }
   }
@@ -39,6 +40,46 @@ export function slotOrder(card) {
 
 export function sortSlotCards(cards) {
   return [...cards].sort((left, right) => (slotOrder(left) - slotOrder(right)) || 0)
+}
+
+/** Drop missing or duplicate card documents before they reach render, drag or save code. */
+export function sanitizeCards(cards) {
+  if (!Array.isArray(cards)) return []
+  const seen = new Set()
+  const cleaned = []
+  let changed = false
+  for (const card of cards) {
+    if (card === null || card === undefined || typeof card !== 'object' || typeof card.id !== 'string' || seen.has(card.id)) {
+      changed = true
+      continue
+    }
+    seen.add(card.id)
+    cleaned.push(card)
+  }
+  return changed ? cleaned : cards
+}
+
+/** Return the same layout unless its card list needs the safety net above. */
+export function sanitizeLayout(layout) {
+  if (layout === null || layout === undefined || typeof layout !== 'object') return layout
+  const cards = sanitizeCards(layout.cards)
+  if (cards === layout.cards) return layout
+  return { ...layout, cards }
+}
+
+/**
+ * Reorder one zone's cards among the positions they already occupy. A missing
+ * dragged card leaves the list alone instead of replacing a zone slot with
+ * `undefined` when a pending mutation is replayed after a revision conflict.
+ */
+export function reorderZoneCards(cards, zone, zoneOf, cardId, index) {
+  const zoneCards = cards.filter(card => zoneOf(card) === zone)
+  if (!zoneCards.some(card => card.id === cardId)) return cards
+  const ordered = zoneCards.filter(card => card.id !== cardId)
+  const moving = zoneCards.filter(card => card.id === cardId)
+  ordered.splice(Math.max(0, Math.min(ordered.length, index)), 0, ...moving)
+  let cursor = 0
+  return cards.map(card => zoneOf(card) === zone ? ordered[cursor++] : card)
 }
 
 /** How far the pointer may leave the source container and still count as sorting. */

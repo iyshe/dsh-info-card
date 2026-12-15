@@ -5,7 +5,10 @@ import { attentionDefs, compact, countdown, isRowActivation, nextRefreshDelay, r
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale } from '../src/client/components/scale.ts'
-import { cardAnchor, effectiveAnchor, insertionIndex, SORT_BUFFER, sortSlotCards } from '../src/client/app/constants.ts'
+import {
+  cardAnchor, effectiveAnchor, insertionIndex, reorderZoneCards, SORT_BUFFER,
+  sanitizeCards, sanitizeLayout, sortSlotCards,
+} from '../src/client/app/constants.ts'
 import { cardRows, cardTitle, cellCount, cellDisplayLabel, metricIdsOf } from '../src/client/app/cards.ts'
 import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLabel, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 import {
@@ -210,6 +213,8 @@ test('anchor helpers migrate legacy zones and fall back when a slot is unavailab
   assert.deepEqual(cardAnchor({ zone: 'top-left' }), { kind: 'floating', zone: 'top-left' })
   assert.deepEqual(cardAnchor({ zone: 'composer-dock' }), { kind: 'slot', slot: 'conversation.composer.dock', order: 0, fallback: 'hide' })
   assert.deepEqual(cardAnchor({ anchor: { kind: 'slot', slot: 'shell.bottom', order: 2 } }), { kind: 'slot', slot: 'shell.bottom', order: 2 })
+  assert.deepEqual(cardAnchor({ anchor: { kind: 'edge', edge: 'right', y: 120 }, zone: 'top-right' }), { kind: 'edge', edge: 'right', y: 120 })
+  assert.deepEqual(effectiveAnchor({ anchor: { kind: 'edge', edge: 'bottom', x: 80 } }, {}), { kind: 'edge', edge: 'bottom', x: 80 })
   assert.deepEqual(effectiveAnchor({ anchor: { kind: 'slot', slot: 'shell.bottom', fallback: 'float' }, zone: 'top-left' }, {}), { kind: 'floating', zone: 'top-left' })
   assert.equal(effectiveAnchor({ anchor: { kind: 'slot', slot: 'shell.bottom', fallback: 'hide' } }, {}), undefined)
   assert.deepEqual(effectiveAnchor({ anchor: { kind: 'slot', slot: 'shell.bottom', fallback: 'bottom' } }, {}), { kind: 'slot', slot: 'shell.bottom', order: 0, fallback: 'hide' })
@@ -218,6 +223,33 @@ test('anchor helpers migrate legacy zones and fall back when a slot is unavailab
     { id: 'a', anchor: { kind: 'slot', slot: 'shell.bottom', order: 1 } },
   ])
   assert.deepEqual(sorted.map(card => card.id), ['a', 'b'])
+})
+
+test('layout sanitization drops missing and duplicate cards', () => {
+  const first = { id: 'a' }
+  const second = { id: 'b' }
+  const layout = { version: 2, revision: 1, zones: {}, cards: [first, null, undefined, second, { ...first }] }
+  const sanitized = sanitizeLayout(layout)
+  assert.deepEqual(sanitized.cards.map(card => card.id), ['a', 'b'])
+  assert.notEqual(sanitized, layout)
+  assert.notEqual(sanitized.cards, layout.cards)
+  assert.deepEqual(sanitizeCards(undefined), [])
+  const valid = { ...layout, cards: [first, second] }
+  assert.equal(sanitizeLayout(valid), valid)
+})
+
+test('zone reordering leaves the list untouched when the dragged card is missing', () => {
+  const cards = [
+    { id: 'a', anchor: { kind: 'floating', zone: 'top-left' } },
+    { id: 'b', anchor: { kind: 'floating', zone: 'top-left' } },
+    { id: 'c', anchor: { kind: 'floating', zone: 'top-right' } },
+  ]
+  const zoneOf = card => card.anchor?.zone
+  const reordered = reorderZoneCards(cards, 'top-left', zoneOf, 'b', 0)
+  assert.deepEqual(reordered.map(card => card.id), ['b', 'a', 'c'])
+  const missing = reorderZoneCards(cards, 'top-left', zoneOf, 'missing', 0)
+  assert.equal(missing, cards)
+  assert.ok(missing.every(Boolean))
 })
 
 test('status labels translate every state in both languages', () => {

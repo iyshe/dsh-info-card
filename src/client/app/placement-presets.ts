@@ -13,6 +13,7 @@ export type PlacementId =
   | 'bottom-left'
   | 'bottom-right'
   | 'free'
+  | 'window-edge'
   | 'shell.bottom'
   | 'conversation.input.dock'
   | 'conversation.composer.dock'
@@ -66,6 +67,7 @@ export const PLACEMENT_IDS: PlacementId[] = [
   'bottom-left',
   'bottom-right',
   'free',
+  'window-edge',
   'shell.bottom',
   'conversation.input.dock',
   'conversation.composer.dock',
@@ -121,6 +123,18 @@ export const PLACEMENT_PRESETS: Record<PlacementId, PlacementPreset> = {
     maxHeight: null,
     overflowX: 'hidden',
     overflowY: 'hidden',
+    fallback: null,
+  },
+  'window-edge': {
+    id: 'window-edge',
+    axis: 'none',
+    autoWidth: 'content',
+    autoHeight: 'content',
+    alignX: 'flex-start',
+    alignY: 'flex-start',
+    maxHeight: PLACEMENT_TOKENS.stackMaxHeight,
+    overflowX: 'hidden',
+    overflowY: 'auto',
     fallback: null,
   },
   'shell.bottom': {
@@ -208,6 +222,7 @@ export function presetFor(anchor: any, options: { wide?: boolean } = {}): Placem
     return PLACEMENT_PRESETS[anchor.zone] ?? PLACEMENT_PRESETS.preview
   }
   if (anchor.kind === 'free') return PLACEMENT_PRESETS.free
+  if (anchor.kind === 'edge') return PLACEMENT_PRESETS['window-edge']
   if (anchor.kind === 'slot') {
     if (anchor.slot === 'sidebar.footer.action' && options.wide === false) {
       return PLACEMENT_PRESETS['sidebar.footer.action#rail']
@@ -310,6 +325,7 @@ const PLACEMENT_LABEL_KEYS: Record<PlacementId, string> = {
   'bottom-left': 'zoneBottomLeft',
   'bottom-right': 'zoneBottomRight',
   free: 'freePosition',
+  'window-edge': 'windowEdge',
   'shell.bottom': 'slotBottom',
   'conversation.input.dock': 'slotInputDock',
   'conversation.composer.dock': 'slotComposerDock',

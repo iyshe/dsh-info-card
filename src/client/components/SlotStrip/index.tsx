@@ -1,7 +1,7 @@
 /** Slot strip, slot occupancy entry and its probe span. */
 import * as React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { cardAnchor, effectiveAnchor, sortSlotCards } from '../../app/constants.ts';
+import { cardAnchor, effectiveAnchor, sanitizeLayout, sortSlotCards } from '../../app/constants.ts';
 import { makeT } from '../../app/i18n.ts';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
@@ -111,7 +111,8 @@ export function SlotEntry({
   }, []);
   const layout = state.layout;
   if (layout === null) return probeSpan(slot);
-  const cards = layout.cards.filter(card => {
+  const safeLayout = sanitizeLayout(layout);
+  const cards = safeLayout.cards.filter(card => {
     if (card.hidden === true) return false;
     const anchor = effectiveAnchor(card, state.slotLive);
     return anchor?.kind === 'slot' && anchor.slot === slot;
@@ -147,7 +148,7 @@ export function SlotEntry({
         trigger: event.currentTarget
       })}><span className={kit.dot}></span></button>)}</div>{popoverNode}</>;
   }
-  const strip = <SlotStrip slot={slot} cards={cards} layout={layout} store={store} t={t} now={now} wide={wide} onOpen={open} />;
+  const strip = <SlotStrip slot={slot} cards={cards} layout={safeLayout} store={store} t={t} now={now} wide={wide} onOpen={open} />;
   const chrome = slot === 'shell.bottom' ? <div className={css.bottom}>{strip}</div> : slot === 'conversation.input.dock' ? <div className={css.dockabove}>{strip}</div> : slot === 'conversation.composer.dock' ? <div className={css.dockbelow}>{strip}</div> : <div className={css.footerstrip} data-wide="true">{strip}</div>;
   return <>{probeSpan(slot)}{chrome}{popoverNode}</>;
 }

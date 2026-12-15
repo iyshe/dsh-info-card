@@ -164,6 +164,35 @@ test('the client store defaults to the platforms tab and keeps a selection', () 
   assert.equal(store.getSnapshot().tab, 'cards')
 })
 
+test('the client store drops missing and duplicate cards from a loaded layout', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = async () => ({
+    status: 200,
+    ok: true,
+    async json() {
+      return {
+        ok: true,
+        value: {
+          layout: {
+            version: 2,
+            revision: 1,
+            zones: {},
+            cards: [{ id: 'a' }, null, undefined, { id: 'a' }, { id: 'b' }],
+          },
+          revision: 1,
+        },
+      }
+    },
+  })
+  try {
+    const store = createStore({ locale: { getSnapshot: () => ({ active: 'en' }) } })
+    await store.loadLayout()
+    assert.deepEqual(store.getSnapshot().layout.cards.map(card => card.id), ['a', 'b'])
+  } finally {
+    globalThis.fetch = original
+  }
+})
+
 test('a cell content layout survives a layout save and reload', () => {
   const dir = tempDir()
   const store = new LayoutStore(dir)

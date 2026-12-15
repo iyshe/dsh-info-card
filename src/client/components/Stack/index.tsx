@@ -60,7 +60,9 @@ export function Stack({
     store.announce(`${t('sortedTo')} ${to + 1}`);
   };
   const metricsOf = card => metricIdsOf(card).map(id => store.getSnapshot().snapshot?.metrics?.find(metric => metric.id === id));
-  const boxOf = card => resolveCardBox(card, preset, {
+  // The corner owns the horizontal/vertical seat, so a stored card-level
+  // alignment must not pull a right-corner card to the left of the stack.
+  const boxOf = card => resolveCardBox({ ...card, align: undefined }, preset, {
     single: ordered.length === 1
   });
   const beginDrag = (event, cardItem) => store.beginDrag(cardItem, event, {

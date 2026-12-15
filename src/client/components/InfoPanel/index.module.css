@@ -2,7 +2,7 @@
 
 .layer{position:absolute;inset:0;z-index:20;pointer-events:none}
 
-.free{position:absolute;pointer-events:auto;z-index:2}
+.free,.edge{position:absolute;pointer-events:auto;z-index:2}
 
 .slotOutline{position:fixed;z-index:54;pointer-events:none;border:1px dashed var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);opacity:.72}
 
@@ -16,3 +16,14 @@
 
 .draghint{position:fixed;left:50%;top:calc(var(--dsh-frame-top-clearance, 0px) + 12px);transform:translateX(-50%);z-index:57;pointer-events:none;padding:4px 12px;border-radius:999px;background:var(--dsw-alias-bg-overlay);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:12px;white-space:nowrap}
 
+.dockZone{position:fixed;z-index:53;pointer-events:none;border-radius:2px;background:var(--dsw-alias-brand-primary);opacity:.18;transition:opacity 120ms ease}
+
+.dockZone[data-active="true"]{opacity:.5;box-shadow:0 0 0 1px var(--dsw-alias-brand-primary)}
+
+.dockZone[data-dock-zone="left"]{left:0;top:var(--dsh-frame-top-clearance, 0px);bottom:0}
+
+.dockZone[data-dock-zone="right"]{right:0;top:var(--dsh-frame-top-clearance, 0px);bottom:0}
+
+.dockZone[data-dock-zone="top"]{top:var(--dsh-frame-top-clearance, 0px);left:0;right:0}
+
+.dockZone[data-dock-zone="bottom"]{bottom:0;left:0;right:0}

@@ -166,6 +166,24 @@ test('the layout validator still accepts a rows card', () => {
   assert.equal(checked.ok, true)
 })
 
+test('the layout validator accepts single-edge anchors with their free-axis coordinate', () => {
+  const card = anchor => ({
+    id: 'c1',
+    zone: 'top-right',
+    rows: [{ cells: [{ metric: 'm1' }] }],
+    anchor,
+  })
+  const check = anchor => validateLayout({ version: 2, revision: 1, zones: {}, cards: [card(anchor)] })
+  assert.equal(check({ kind: 'edge', edge: 'left', y: 120 }).ok, true)
+  assert.equal(check({ kind: 'edge', edge: 'right', y: 120 }).ok, true)
+  assert.equal(check({ kind: 'edge', edge: 'top', x: 80 }).ok, true)
+  assert.equal(check({ kind: 'edge', edge: 'bottom', x: 80 }).ok, true)
+  assert.equal(check({ kind: 'edge', edge: 'right' }).ok, false, 'a horizontal edge needs y')
+  assert.equal(check({ kind: 'edge', edge: 'bottom' }).ok, false, 'a vertical edge needs x')
+  assert.equal(check({ kind: 'edge', edge: 'center', y: 120 }).ok, false, 'the edge must be left, right, top or bottom')
+  assert.equal(check({ kind: 'edge', edge: 'top', x: '80' }).ok, false, 'the free-axis coordinate must be numeric')
+})
+
 test('cell display labels are optional strings of at most 40 characters', () => {
   const card = label => ({
     id: 'c1',

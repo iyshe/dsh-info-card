@@ -26,7 +26,7 @@ const bottom = PLACEMENT_PRESETS['shell.bottom']
 const inputDock = PLACEMENT_PRESETS['conversation.input.dock']
 
 test('every placement has exactly one preset', () => {
-  assert.equal(PLACEMENT_IDS.length, 11)
+  assert.equal(PLACEMENT_IDS.length, 12)
   assert.equal(new Set(PLACEMENT_IDS).size, PLACEMENT_IDS.length)
   assert.deepEqual(Object.keys(PLACEMENT_PRESETS).sort(), [...PLACEMENT_IDS].sort())
   for (const id of PLACEMENT_IDS) {
@@ -35,6 +35,7 @@ test('every placement has exactly one preset', () => {
   for (const zone of FLOATING_ZONES) assert.ok(PLACEMENT_PRESETS[zone], zone)
   for (const slot of SLOT_KEYS) assert.ok(PLACEMENT_PRESETS[slot], slot)
   assert.ok(PLACEMENT_PRESETS['sidebar.footer.action#rail'])
+  assert.ok(PLACEMENT_PRESETS['window-edge'])
   assert.ok(PLACEMENT_PRESETS.preview)
 })
 
@@ -42,6 +43,7 @@ test('presetFor maps anchors, the rail variant and the preview fallback', () => 
   assert.equal(presetFor({ kind: 'floating', zone: 'top-right' }).id, 'top-right')
   assert.equal(presetFor({ kind: 'floating', zone: 'composer-dock' }).id, 'conversation.composer.dock')
   assert.equal(presetFor({ kind: 'free', x: 1, y: 2 }).id, 'free')
+  assert.equal(presetFor({ kind: 'edge', edge: 'right', y: 120 }).id, 'window-edge')
   assert.equal(presetFor({ kind: 'slot', slot: 'shell.bottom' }).id, 'shell.bottom')
   assert.equal(presetFor({ kind: 'slot', slot: 'sidebar.footer.action' }).id, 'sidebar.footer.action')
   assert.equal(
@@ -123,6 +125,10 @@ test('describePreset names the placement and both auto axes', () => {
   assert.equal(
     describePreset(sidebar, t, { width: false, height: true }),
     'autoPreset — slotSidebarFooter: autoContentHeight',
+  )
+  assert.equal(
+    describePreset(PLACEMENT_PRESETS['window-edge'], t),
+    'autoPreset — windowEdge: autoContentWidth × autoContentHeight',
   )
   assert.match(describePreset(PLACEMENT_PRESETS['sidebar.footer.action#rail'], t), /presetSidebarRail/)
   assert.equal(PLACEMENT_TOKENS.previewWidth, 360)

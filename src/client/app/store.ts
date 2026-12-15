@@ -1,7 +1,32 @@
 /** Shared snapshot/layout store (polling, layout revisions, drag state). */
-import { SLOT_KEYS, SORT_BUFFER, cardAnchor, effectiveAnchor, insertionIndex, sortSlotCards } from './constants.ts'
+import {
+  SLOT_KEYS, SORT_BUFFER, cardAnchor, effectiveAnchor, insertionIndex,
+  reorderZoneCards, sanitizeLayout, sortSlotCards,
+} from './constants.ts'
+import {
+  EDGE_ARM, clampFreeCoordinate, dockStateOf, edgeDistance, resolveDock, sidesInDockRange,
+} from './docking.ts'
 import { makeT } from './i18n.ts'
 import { nextRefreshDelay } from './format.ts'
+
+/**
+ * Snapshot a DOMRect as a plain rectangle. DOMRect exposes left/top/width/height
+ * only as prototype getters, so `{ ...domRect }` drops every field except the
+ * few properties explicitly copied afterwards.
+ */
+function rectOf(rect) {
+  if (rect === null || rect === undefined) return undefined
+  const left = rect.left
+  const top = rect.top
+  const width = rect.width ?? rect.right - rect.left
+  const height = rect.height ?? rect.bottom - rect.top
+  if (![left, top, width, height].every(value => Number.isFinite(value))) return undefined
+  return {
+    left, top, width, height,
+    right: rect.right ?? left + width,
+    bottom: rect.bottom ?? top + height,
+  }
+}
 
 /** Rect snapshot of the source strip, keyed by card id, used for stable insertion tests. */
 function sortRects(container, ids) {
@@ -14,11 +39,37 @@ function sortRects(container, ids) {
   return (ids ?? []).map(id => ({ id, rect: rects.get(id) })).filter(entry => entry.rect !== undefined)
 }
 
+/** Visual footprint of the cards in a stack, excluding its full-width positioning box. */
+function cardArea(container) {
+  if (container === null || container === undefined) return undefined
+  const elements = container.querySelectorAll?.('[data-info-card]') ?? []
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  for (const element of elements) {
+    const rect = element.getBoundingClientRect()
+    left = Math.min(left, rect.left)
+    top = Math.min(top, rect.top)
+    right = Math.max(right, rect.right)
+    bottom = Math.max(bottom, rect.bottom)
+  }
+  if (!Number.isFinite(left) || right <= left || bottom <= top) return undefined
+  return { left, top, right, bottom, width: right - left, height: bottom - top }
+}
+
 function expandedRect(rect, buffer) {
   return {
     left: rect.left - buffer, top: rect.top - buffer,
     right: rect.right + buffer, bottom: rect.bottom + buffer,
   }
+}
+
+function topClearanceOf(overlay) {
+  if (overlay === null || overlay === undefined || typeof getComputedStyle !== 'function') return 0
+  const raw = getComputedStyle(overlay).getPropertyValue('--dsh-frame-top-clearance')
+  const value = Number.parseFloat(raw)
+  return Number.isFinite(value) ? value : 0
 }
 
 /** Preview order for a sort drag: the dragged card removed and re-inserted at the target slot. */
@@ -70,7 +121,7 @@ export function createStore(ctx: any): any {
 
   const loadLayout = async () => {
     const value = await call('layout')
-    set({ layout: value.layout, revision: value.revision })
+    set({ layout: sanitizeLayout(value.layout), revision: value.revision })
   }
 
   const loadSnapshot = async (endpoint: string, payload?: any) => {
@@ -90,15 +141,17 @@ export function createStore(ctx: any): any {
   }
 
   const flush = async () => {
-    const layout = state.layout
+    const layout = sanitizeLayout(state.layout)
     if (layout === null) return
+    if (layout !== state.layout) set({ layout })
     try {
       const value = await call('layout/save', { revision: state.revision, layout })
       if (value.conflict === true) {
-        set({ layout: value.layout, revision: value.revision })
+        const current = sanitizeLayout(value.layout)
+        set({ layout: current, revision: value.revision })
         if (pendingMutation !== null && retries < 1) {
           retries += 1
-          const replayed = pendingMutation(value.layout)
+          const replayed = sanitizeLayout(pendingMutation(current))
           set({ layout: replayed })
           saveTimer = setTimeout(flush, 50)
           return
@@ -107,7 +160,7 @@ export function createStore(ctx: any): any {
         retries = 0
         return
       }
-      set({ layout: value.layout, revision: value.revision })
+      set({ layout: sanitizeLayout(value.layout), revision: value.revision })
       pendingMutation = null
       retries = 0
     } catch (error) {
@@ -117,7 +170,8 @@ export function createStore(ctx: any): any {
 
   const mutateLayout = mutator => {
     if (state.layout === null) return
-    const next = mutator(state.layout)
+    const current = sanitizeLayout(state.layout)
+    const next = sanitizeLayout(mutator(current))
     set({ layout: next })
     pendingMutation = mutator
     if (saveTimer !== null) clearTimeout(saveTimer)
@@ -234,11 +288,71 @@ export function createStore(ctx: any): any {
         const anchor = effectiveAnchor(card, live)
         return anchor?.kind === 'floating' ? anchor.zone : undefined
       }
-      const ids = current.cards.filter(card => zoneOf(card) === zone).map(card => card.id).filter(id => id !== cardId)
-      ids.splice(Math.max(0, Math.min(ids.length, index)), 0, cardId)
-      let cursor = 0
-      return { ...current, cards: current.cards.map(card => zoneOf(card) === zone ? current.cards.find(entry => entry.id === ids[cursor++]) : card) }
+      return {
+        ...current,
+        cards: reorderZoneCards(current.cards, zone, zoneOf, cardId, index),
+      }
     })
+  }
+
+  const insertCardIntoZone = (cardId, zone, atStart) => {
+    const live = state.slotLive
+    mutateLayout(current => {
+      const dragged = current.cards.find(entry => entry.id === cardId)
+      if (dragged === undefined) return current
+      const zoneOf = card => {
+        const anchor = effectiveAnchor(card, live)
+        return anchor?.kind === 'floating' ? anchor.zone : undefined
+      }
+      const rest = current.cards.filter(entry => entry.id !== cardId)
+      const indexes = []
+      for (let index = 0; index < rest.length; index += 1) {
+        if (zoneOf(rest[index]) === zone) indexes.push(index)
+      }
+      const insertAt = indexes.length === 0
+        ? rest.length
+        : atStart
+          ? indexes[0]
+          : indexes[indexes.length - 1] + 1
+      const moved = { ...dragged, zone, anchor: { kind: 'floating', zone } }
+      return { ...current, cards: [...rest.slice(0, insertAt), moved, ...rest.slice(insertAt)] }
+    })
+  }
+
+  const applyDock = (card, snap, overlayRect, topClearance) => {
+    if (snap.horizontal !== null && snap.vertical !== null) {
+      insertCardIntoZone(card.id, `${snap.vertical}-${snap.horizontal}`, snap.vertical === 'top')
+      return
+    }
+    const anchor = snap.horizontal !== null
+      ? {
+          kind: 'edge',
+          edge: snap.horizontal,
+          y: clampFreeCoordinate({
+            edge: snap.horizontal,
+            frame: overlayRect,
+            cardWidth: snap.width,
+            cardHeight: snap.height,
+            topClearance,
+            value: snap.top,
+          }) - overlayRect.top,
+        }
+      : {
+          kind: 'edge',
+          edge: snap.vertical,
+          x: clampFreeCoordinate({
+            edge: snap.vertical,
+            frame: overlayRect,
+            cardWidth: snap.width,
+            cardHeight: snap.height,
+            topClearance,
+            value: snap.left,
+          }) - overlayRect.left,
+        }
+    mutateLayout(current => ({
+      ...current,
+      cards: current.cards.map(entry => entry.id === card.id ? { ...entry, anchor } : entry),
+    }))
   }
 
   const applyDrop = (card, pointer, targetSlot, source, grab, overlayRect) => {
@@ -269,7 +383,7 @@ export function createStore(ctx: any): any {
     }
     if (source.kind === 'floating') {
       const stack = source.container ?? document.querySelector(`[data-stack][data-zone="${source.zone}"]`)
-      const rect = stack?.getBoundingClientRect()
+      const rect = cardArea(stack)
       if (rect !== undefined && rect !== null && insideRect(pointer.x, pointer.y, rect)) {
         const ids = [...stack.querySelectorAll('[data-info-card]')].map(element => element.getAttribute('data-info-card')).filter(id => id !== null)
         reorderZoneTo(card.id, source.zone, insertionIndex(sortRects(stack, ids), pointer, axis, card.id))
@@ -289,15 +403,32 @@ export function createStore(ctx: any): any {
     event.preventDefault()
     event.stopPropagation()
     const cardElement = event.currentTarget?.closest?.('[data-info-card]') ?? undefined
-    const cardRect = cardElement?.getBoundingClientRect()
+    const cardRect = rectOf(cardElement?.getBoundingClientRect())
     const overlay = document.querySelector('[data-shell-overlay]')
-    const overlayRect = overlay?.getBoundingClientRect() ?? { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+    const overlayRect = rectOf(overlay?.getBoundingClientRect()) ?? {
+      left: 0, top: 0, width: window.innerWidth, height: window.innerHeight,
+      right: window.innerWidth, bottom: window.innerHeight,
+    }
+    const topClearance = topClearanceOf(overlay)
     const grab = cardRect ? { x: event.clientX - cardRect.left, y: event.clientY - cardRect.top } : { x: 0, y: 0 }
+    // Sides already touched at drag start are armed again once the border leaves
+    // the zone or travels EDGE_ARM further toward that edge. The second path is
+    // what lets a card sitting on a container's 8px inset dock to that side.
+    const blockedSides = new Map<string, number>()
+    if (cardRect) {
+      const input = { frame: overlayRect, card: cardRect, topClearance }
+      for (const side of sidesInDockRange(input)) {
+        blockedSides.set(side, edgeDistance(side, input))
+      }
+    }
     const start = { x: event.clientX, y: event.clientY }
     const label = card.label ?? card.id
     const axis = source?.axis === 'row' || source?.axis === 'column' ? source.axis : 'column'
     const sourceIds = Array.isArray(source?.ids) ? source.ids : []
     const entries = sortRects(source?.container, sourceIds)
+    const cardWidth = cardRect?.width ?? (cardRect?.right - cardRect?.left)
+    const cardHeight = cardRect?.height ?? (cardRect?.bottom - cardRect?.top)
+    let dockState = dockStateOf(effectiveAnchor(card, state.slotLive))
     let active = false
     let ghost
     const ensureGhost = () => {
@@ -315,20 +446,23 @@ export function createStore(ctx: any): any {
       ghost = clone
       cardElement.setAttribute('data-drag-source', '')
     }
-    const moveGhost = (x, y) => {
+    const placeGhost = (left, top) => {
       if (ghost === undefined) return
-      ghost.style.left = `${x - grab.x}px`
-      ghost.style.top = `${y - grab.y}px`
+      ghost.style.left = `${left}px`
+      ghost.style.top = `${top}px`
     }
+    const moveGhost = (x, y) => placeGhost(x - grab.x, y - grab.y)
     const releaseGhost = () => {
       if (ghost !== undefined) { ghost.remove(); ghost = undefined }
       cardElement?.removeAttribute('data-drag-source')
     }
-    /** Sort preview while the pointer stays on the source strip; pin semantics once it leaves. */
+    /** Sort preview while the pointer stays on the source strip; dock, pin or free semantics once it leaves. */
     const resolve = (x, y) => {
       const rects = slotRects()
       const target = hitSlot(x, y, rects)
-      const containerRect = source?.container?.getBoundingClientRect?.()
+      const containerRect = source?.kind === 'floating'
+        ? cardArea(source?.container)
+        : source?.container?.getBoundingClientRect?.()
       const valid = source?.kind !== 'free'
         && containerRect !== undefined && containerRect !== null
         && containerRect.width > 0 && containerRect.height > 0
@@ -336,12 +470,59 @@ export function createStore(ctx: any): any {
       const otherSlot = target !== undefined && !ownSlot
       const inside = valid && insideRect(x, y, containerRect)
       const withinBuffer = valid && insideRect(x, y, expandedRect(containerRect, SORT_BUFFER))
-      const mode = valid && withinBuffer && (!otherSlot || inside) ? 'sort' : 'pin'
+      let snap = null
+      if (cardRect !== undefined && cardRect !== null) {
+        const left = x - grab.x
+        const top = y - grab.y
+        const proposed = {
+          left, top, width: cardWidth, height: cardHeight,
+          right: left + cardWidth, bottom: top + cardHeight,
+        }
+        if (blockedSides.size > 0) {
+          const input = { frame: overlayRect, card: proposed, topClearance }
+          const inZone = sidesInDockRange(input)
+          for (const [side, initial] of [...blockedSides]) {
+            if (!inZone.some(zone => zone === side)
+              || edgeDistance(side as any, input) <= initial - EDGE_ARM) {
+              blockedSides.delete(side)
+            }
+          }
+        }
+        const result = resolveDock({
+          frame: overlayRect,
+          card: proposed,
+          topClearance,
+          state: dockState,
+          blocked: [...blockedSides.keys()],
+        })
+        dockState = { horizontal: result.horizontal, vertical: result.vertical }
+        if (result.snapped) snap = result
+      }
+      const edgeWins = snap !== null && (
+        source?.kind === 'floating'
+        || (axis === 'row' ? snap.vertical !== null : snap.horizontal !== null)
+      )
+      // A slot target under the pointer wins over edge docking: the ghost keeps
+      // following the pointer and the release pins to the slot instead of the edge.
+      const pinSnap = otherSlot ? null : snap
+      if (edgeWins) {
+        return { rects, target, mode: 'pin', snap: pinSnap, sort: null }
+      }
+      if (valid && withinBuffer && (!otherSlot || inside)) {
+        return {
+          rects,
+          target,
+          mode: 'sort',
+          snap: null,
+          sort: previewOrder(card.id, sourceIds, entries, { x, y }, axis),
+        }
+      }
       return {
         rects,
         target,
-        mode,
-        sort: mode === 'sort' ? previewOrder(card.id, sourceIds, entries, { x, y }, axis) : null,
+        mode: 'pin',
+        snap: pinSnap,
+        sort: null,
       }
     }
     const onMoveEvent = moveEvent => {
@@ -350,14 +531,16 @@ export function createStore(ctx: any): any {
         active = true
         ensureGhost()
       }
-      moveGhost(moveEvent.clientX, moveEvent.clientY)
       const next = resolve(moveEvent.clientX, moveEvent.clientY)
+      if (next.snap !== null) placeGhost(next.snap.left, next.snap.top)
+      else moveGhost(moveEvent.clientX, moveEvent.clientY)
       set({
         drag: {
           cardId: card.id, label, x: moveEvent.clientX, y: moveEvent.clientY, active: true,
           source, axis, mode: next.mode, rects: next.rects,
           target: next.mode === 'pin' ? next.target : undefined,
           sort: next.sort,
+          snap: next.snap,
         },
       })
     }
@@ -379,6 +562,10 @@ export function createStore(ctx: any): any {
         if (source.kind === 'slot') reorderSlotTo(card.id, source.slot, commit.target)
         else if (source.kind === 'floating') reorderZoneTo(card.id, source.zone, commit.target)
         announce(`${makeT(locale())('sortedTo')} ${commit.target + 1}`)
+        return
+      }
+      if (next.snap !== null) {
+        applyDock(card, next.snap, overlayRect, topClearance)
         return
       }
       applyDrop(card, point, next.target, source, grab, overlayRect)
@@ -456,7 +643,7 @@ export function createStore(ctx: any): any {
       try {
         const [layout, snapshot] = await Promise.all([call('layout'), call('refresh', { locale: locale() })])
         if (disposed) return
-        set({ layout: layout.layout, revision: layout.revision, snapshot, ready: true, banner: null })
+        set({ layout: sanitizeLayout(layout.layout), revision: layout.revision, snapshot, ready: true, banner: null })
       } catch (error: any) {
         if (!disposed) set({ banner: error.message, ready: true })
       }

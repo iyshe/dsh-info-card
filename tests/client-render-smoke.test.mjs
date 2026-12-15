@@ -77,7 +77,7 @@ const { Stack } = await import('../src/client/components/Stack/index.tsx')
 const { SlotStrip, SlotEntry } = await import('../src/client/components/SlotStrip/index.tsx')
 const { CardPopover } = await import('../src/client/components/CardPopover/index.tsx')
 const { CardTitle } = await import('../src/client/components/CardTitle/index.tsx')
-const { InfoPanel, CardEditorHost } = await import('../src/client/components/InfoPanel/index.tsx')
+const { InfoPanel, CardEditorHost, EdgeDockCard } = await import('../src/client/components/InfoPanel/index.tsx')
 const { DockEntry } = await import('../src/client/components/DockEntry/index.tsx')
 const { MetricsPage, BuiltinGroup } = await import('../src/client/pages/MetricsPage/index.tsx')
 const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
@@ -88,6 +88,7 @@ const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
 const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
 const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
+const { DOCK_INSET, EDGE_ZONE } = await import('../src/client/app/docking.ts')
 const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
 
 /** Walk the stub element tree: element types, their children and their prop children. */
@@ -127,7 +128,7 @@ function collect(tree, predicate) {
 }
 
 /** Expand the plain dialog-layout helpers so their labels and hints become inspectable nodes. */
-const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, CardTitle, BuiltinGroup, MetadataSelect])
+const LAYOUT = new Set([DialogSection, FieldGrid, Field, DialogFooter, CellRow, MetricCell, CardTitle, BuiltinGroup, MetadataSelect, EdgeDockCard])
 function expandLayout(node, depth = 0) {
   if (node === null || node === undefined || typeof node === 'string' || typeof node === 'number') return node
   if (Array.isArray(node)) return node.map(child => expandLayout(child, depth))
@@ -963,6 +964,129 @@ test('the overlay hosts the in-place card editor', () => {
   assert.equal(modals[0].props.card.id, 'c1')
 })
 
+test('a docking preview shows all four edge zones and highlights the matched ones while preserving slot outlines', () => {
+  const drag = {
+    cardId: 'c1',
+    label: 'Card',
+    x: 0,
+    y: 0,
+    active: true,
+    source: { kind: 'free' },
+    axis: 'column',
+    mode: 'pin',
+    rects: { 'shell.bottom': { left: 0, top: 700, width: 1000, height: 100 } },
+    target: undefined,
+    sort: null,
+    snap: {
+      horizontal: 'right',
+      vertical: 'bottom',
+      snapped: true,
+      left: 884,
+      top: 734,
+      width: 100,
+      height: 50,
+    },
+  }
+  const dragState = { ...state, drag }
+  const tree = InfoPanel({ ctx, store: { ...store, getSnapshot: () => dragState } })
+  const zones = collect(tree, element => element.props?.['data-dock-zone'] !== undefined)
+    .map(element => ({
+      edge: element.props['data-dock-zone'],
+      active: element.props['data-active'],
+      width: element.props.style?.width,
+      height: element.props.style?.height,
+      left: element.props.style?.left,
+      right: element.props.style?.right,
+      top: element.props.style?.top,
+      bottom: element.props.style?.bottom,
+    }))
+  const bandInset = DOCK_INSET - EDGE_ZONE
+  assert.deepEqual(zones, [
+    { edge: 'left', active: 'false', width: EDGE_ZONE, height: undefined, left: bandInset, right: undefined, top: undefined, bottom: undefined },
+    { edge: 'right', active: 'true', width: EDGE_ZONE, height: undefined, left: undefined, right: bandInset, top: undefined, bottom: undefined },
+    { edge: 'top', active: 'false', width: undefined, height: EDGE_ZONE, left: undefined, right: undefined, top: `calc(var(--dsh-frame-top-clearance, 0px) + ${bandInset}px)`, bottom: undefined },
+    { edge: 'bottom', active: 'true', width: undefined, height: EDGE_ZONE, left: undefined, right: undefined, top: undefined, bottom: bandInset },
+  ])
+  assert.equal(collect(tree, element => element.props?.className === 'dragmask').length, 1)
+  assert.equal(collect(tree, element => element.props?.className === 'slotOutline').length, 1)
+})
+
+test('card surfaces tolerate missing card documents in a layout', () => {
+  const dirtyState = { ...state, layout: { ...layout, cards: [card, null, undefined] } }
+  const dirtyStore = { ...store, getSnapshot: () => dirtyState }
+  assert.doesNotThrow(() => InfoPanel({ ctx, store: dirtyStore }))
+  assert.doesNotThrow(() => SlotEntry({ ctx, store: dirtyStore, slot: 'shell.bottom', wide: true }))
+  assert.doesNotThrow(() => CardsPage({
+    store: dirtyStore, definitions, state: dirtyState, t, intent: null,
+    onIntentHandled: noop, onNavigate: noop,
+  }))
+})
+
+test('edge anchors render independent cards with their 16px docking offsets', () => {
+  const edgeCard = (id, anchor) => ({ ...card, id, label: null, anchor })
+  const cards = [
+    edgeCard('right-card', { kind: 'edge', edge: 'right', y: 120 }),
+    edgeCard('left-card', { kind: 'edge', edge: 'left', y: 220 }),
+    edgeCard('top-card', { kind: 'edge', edge: 'top', x: 320 }),
+    edgeCard('bottom-card', { kind: 'edge', edge: 'bottom', x: 420 }),
+  ]
+  const edgeState = { ...state, layout: { ...layout, cards } }
+  const tree = expandLayout(InfoPanel({ ctx, store: { ...store, getSnapshot: () => edgeState } }))
+  const wrappers = collect(tree, element => element.props?.className === 'edge')
+  assert.equal(wrappers.length, 4)
+  const styles = wrappers.map(wrapper => wrapper.props.style)
+  assert.equal(styles[0].right, 16)
+  assert.equal(styles[0].top, 120)
+  assert.equal(styles[0].left, undefined)
+  assert.equal(styles[1].left, 16)
+  assert.equal(styles[1].top, 220)
+  assert.equal(styles[1].right, undefined)
+  assert.match(styles[2].top, /--dsh-frame-top-clearance/)
+  assert.equal(styles[2].left, 320)
+  assert.equal(styles[3].bottom, 16)
+  assert.equal(styles[3].left, 420)
+  assert.deepEqual(
+    collect(tree, element => element.type === CardView).map(element => element.props.card.id),
+    cards.map(card => card.id),
+  )
+})
+
+test('saving an edge-docked card preserves its edge anchor and previews the window-edge preset', () => {
+  for (const anchor of [
+    { kind: 'edge', edge: 'bottom', x: 120 },
+    { kind: 'edge', edge: 'right', y: 150 },
+  ]) {
+    const dockedCard = {
+      ...card,
+      id: 'docked',
+      label: 'Docked',
+      width: { unit: 'px', value: 320 },
+      height: { unit: 'px', value: 110 },
+      anchor,
+    }
+    const dockedLayout = { ...layout, cards: [dockedCard] }
+    const dockedState = { ...state, layout: dockedLayout }
+    const saved = []
+    const captureStore = {
+      ...store,
+      getSnapshot: () => dockedState,
+      mutateLayout: update => saved.push(update(dockedLayout)),
+    }
+    const tree = CardModal({
+      ctx, store: captureStore, definitions, state: dockedState, t, active: 'en', card: dockedCard,
+      onClose: noop, onSaved: noop, onError: noop,
+    })
+    const preview = collect(tree, element => element.type === CardPreview)[0]
+    assert.equal(preview.props.preset.id, 'window-edge')
+    const modal = collect(tree, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+    const footer = expandLayout(modal.props.footer)
+    const save = collect(footer, element => element.props?.children === 'Save' && typeof element.props?.onClick === 'function')[0]
+    assert.ok(save)
+    save.props.onClick()
+    assert.deepEqual(saved[0].cards[0].anchor, anchor)
+  }
+})
+
 test('the card menu offers edit and remove with menu semantics', () => {
   const menu = CardMenu({ t, style: { left: 0, top: 0 }, onEdit: noop, onDelete: noop })
   const surfaces = collect(menu, element => element.props?.role === 'menu')
@@ -1068,6 +1192,19 @@ test('a corner stack renders the live sort preview too', () => {
   assert.deepEqual(views.map(view => view.props.card.id), ['c2', 'c1'])
   const first = views[0].type(views[0].props)
   assert.equal(first.props['data-sort-placeholder'], 'true')
+})
+
+test('a corner stack keeps a card with stored left alignment at its corner', () => {
+  const aligned = { ...card, align: { horizontal: 'left', vertical: 'top' } }
+  for (const zone of ['top-left', 'top-right', 'bottom-left', 'bottom-right']) {
+    const tree = Stack({ zone, cards: [aligned], layout, store, t, now, onOpen: noop })
+    const view = collect(tree, element => element.type === CardView)[0]
+    assert.equal(
+      view.props.box.align.alignSelf,
+      zone.endsWith('left') ? 'flex-start' : 'flex-end',
+      `the ${zone} stack owns the horizontal seat`,
+    )
+  }
 })
 
 test('a direction tints the readout with the host semantic tokens', () => {

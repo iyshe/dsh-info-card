@@ -8,6 +8,7 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const IMPORT_PATTERN = /^import\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]/gm
 const PURE = new Set([
   'src/client/app/constants.ts',
+  'src/client/app/docking.ts',
   'src/client/app/i18n.ts',
   'src/client/app/format.ts',
   'src/client/app/placement-presets.ts',
