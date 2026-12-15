@@ -10,33 +10,31 @@
 
 .cells{display:flex;align-items:center;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
 
-.cellchip{display:flex;flex-direction:column;align-items:stretch;gap:4px;flex:1 1 180px;max-width:280px;min-width:0;padding:4px 4px 6px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base)}
+.cellchip{display:flex;flex-direction:column;align-items:stretch;gap:3px;flex:1 1 180px;max-width:280px;min-width:0;padding:3px 4px 4px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-base)}
 
 .cellhead{display:flex;align-items:center;gap:2px;min-width:0}
 
 .cellhead>:first-child{flex:1;min-width:0}
 
+.cellfield{display:flex;align-items:center;gap:4px;min-width:0;flex:1}
+
+.cellfield>:last-child{flex:1;min-width:0}
+
+.cellfieldlabel{flex:none;font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
+
 .celllabel{width:100%}
 
 .rowtools{display:flex;align-items:center;gap:2px;flex:none}
 
-.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
+button.iconbtn{width:24px;height:24px;padding:0;color:var(--dsw-alias-label-secondary)}
 
-.iconbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+button.iconbtn:disabled{opacity:.35}
 
-.iconbtn:disabled{opacity:.35;cursor:default}
-
-.iconbtn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:1px}
-
-.addchip{flex:none;height:24px;padding:0 8px;border:0.5px dashed var(--dsw-alias-border-l3);border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
-
-.addchip:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
+.addchip{flex:none}
 
 .addchip:disabled{opacity:.35;cursor:default}
 
-.addrow{height:30px;border:0.5px dashed var(--dsw-alias-border-l3);border-radius:10px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
-
-.addrow:hover:not(:disabled){border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary)}
+button.addrow{height:30px;width:100%}
 
 .addrow:disabled{opacity:.35;cursor:default}
 

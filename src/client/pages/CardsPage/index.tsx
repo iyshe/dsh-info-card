@@ -1,7 +1,7 @@
 /** Cards page: the preview grid and the editor dialog. */
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Popconfirm, popupProps } from '../../ui/arco.tsx';
+import { Button, Empty, Popconfirm, Skeleton, popupProps } from '../../ui/arco.tsx';
 import { effectiveAnchor } from '../../app/constants.ts';
 import { PLACEMENT_TOKENS, presetFor } from '../../app/placement-presets.ts';
 import { metricIdsOf } from '../../app/cards.ts';
@@ -51,7 +51,7 @@ export function CardsPage({
     }
   }, [intent]);
   if (layout === null) {
-    return <section className={chrome.pane}><div className={chrome.skeleton} /><div className={chrome.skeleton} /></section>;
+    return <section className={chrome.pane}><Skeleton animation /><Skeleton animation /></section>;
   }
   const metricsFor = card => metricIdsOf(card).map(id => {
     const metric = metricsById.get(id);
@@ -66,7 +66,7 @@ export function CardsPage({
       format: {}
     } : metric;
   });
-  return <section className={chrome.pane}>{layout.cards.length === 0 ? <div className={chrome.empty}><p className={chrome.emptytext}>{t('noCards')}</p><button type="button" className={chrome.action} data-variant="primary" onClick={openCreate}>{`+ ${t('newCard')}`}</button></div> : <div className={css.tiles}>{layout.cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} slotLive={state.slotLive} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
+  return <section className={chrome.pane}>{layout.cards.length === 0 ? <div className={chrome.empty}><Empty description={t('noCards')} /><Button size="small" type="primary" onClick={openCreate}>{`+ ${t('newCard')}`}</Button></div> : <div className={css.tiles}>{layout.cards.map(card => <CardTile key={card.id} card={card} metrics={metricsFor(card)} slotLive={state.slotLive} t={t} onEdit={() => openEdit(card)} onDelete={() => deleteCard(card.id)} />)}</div>}{modal !== null ? <CardModal ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} card={modal.card} onClose={closeModal} onSaved={closeModal} onError={onError} /> : null}</section>;
 }
 
 /** The preview ticks like the live card so clock values keep moving. */
@@ -120,5 +120,5 @@ export function CardTile({
       height: reserved
     }}><div className={css.tilepreview} ref={previewRef} style={{
       transform: `scale(${scale})`
-    }}><LivePreview card={card} metrics={metrics} preset={preset} t={t} /></div></div><div className={css.tileactions}><button type="button" className={chrome.action} data-variant="ghost" onClick={onEdit}>{t('modeEdit')}</button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={onDelete} {...popupProps()}><button type="button" className={chrome.action} data-variant="ghost" data-danger="true">{t('remove')}</button></Popconfirm></div></div>;
+    }}><LivePreview card={card} metrics={metrics} preset={preset} t={t} /></div></div><div className={css.tileactions}><Button size="small" type="secondary" onClick={onEdit}>{t('modeEdit')}</Button><Popconfirm title={t('deleteCardConfirm')} okText={t('remove')} cancelText={t('cancel')} onOk={onDelete} {...popupProps()}><Button size="small" type="secondary" status="danger">{t('remove')}</Button></Popconfirm></div></div>;
 }

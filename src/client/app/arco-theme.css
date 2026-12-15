@@ -4,8 +4,8 @@
   font-family: inherit;
   --color-text-1: var(--dsw-alias-label-primary);
   --color-text-2: var(--dsw-alias-label-secondary);
-  --color-text-3: var(--dsw-alias-label-secondary);
-  --color-text-4: var(--dsw-alias-label-secondary);
+  --color-text-3: var(--dsw-alias-label-tertiary);
+  --color-text-4: var(--dsw-alias-label-caption);
   --color-bg-1: var(--dsw-alias-bg-base);
   --color-bg-2: var(--dsw-alias-bg-layer-1);
   --color-bg-3: var(--dsw-alias-bg-layer-1);
@@ -13,23 +13,108 @@
   --color-bg-5: var(--dsw-alias-bg-overlay);
   --color-bg-white: var(--dsw-alias-bg-layer-1);
   --color-bg-popup: var(--dsw-alias-bg-overlay);
+  --color-border: var(--dsw-alias-border-l1);
   --color-border-1: var(--dsw-alias-border-l1);
   --color-border-2: var(--dsw-alias-border-l2);
   --color-border-3: var(--dsw-alias-border-l2);
   --color-border-4: var(--dsw-alias-border-l2);
-  --color-fill-1: var(--dsw-alias-bg-layer-1);
-  --color-fill-2: var(--dsw-alias-bg-layer-2);
-  --color-fill-3: var(--dsw-alias-bg-layer-2);
-  --color-fill-4: var(--dsw-alias-bg-layer-2);
+  --color-fill-1: var(--dsw-alias-bg-base);
+  --color-fill-2: var(--dsw-alias-interactive-bg-hover);
+  --color-fill-3: var(--dsw-alias-interactive-bg-active);
+  --color-fill-4: var(--dsw-alias-interactive-bg-hover-accent);
+  --color-secondary: var(--dsw-alias-interactive-bg-hover);
+  --color-secondary-hover: var(--dsw-alias-interactive-bg-active);
+  --color-secondary-active: var(--dsw-alias-interactive-bg-hover-accent);
+  --color-secondary-disabled: var(--dsw-alias-bg-layer-1);
+  --color-menu-light-bg: var(--dsw-alias-bg-overlay);
+  --color-menu-dark-bg: var(--dsw-alias-bg-overlay);
+  --color-menu-dark-hover: var(--dsw-alias-interactive-bg-hover);
+  --color-tooltip-bg: var(--dsw-alias-tooltip-bg);
+  --color-spin-layer-bg: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent);
   --color-neutral-1: var(--dsw-alias-bg-base);
   --color-neutral-2: var(--dsw-alias-border-l1);
   --color-neutral-3: var(--dsw-alias-border-l2);
+  --color-neutral-5: var(--dsw-alias-border-l2);
+  --color-neutral-6: var(--dsw-alias-label-tertiary);
+  --color-neutral-7: var(--dsw-alias-label-secondary);
   --color-neutral-8: var(--dsw-alias-label-secondary);
+  --color-neutral-9: var(--dsw-alias-label-primary);
   --color-neutral-10: var(--dsw-alias-label-primary);
   --border-radius-small: 6px;
   --border-radius-medium: 8px;
   --border-radius-large: 12px;
 }
+
+/* Components that draw their own focus state follow the host focus ring; the
+   Arco palette never leaks a default blue ring into the host window. */
+.dsh-ip-arco .arco-tabs-header-title:focus-visible,
+.dsh-ip-arco .arco-menu-item:focus-visible,
+.dsh-ip-arco .arco-dropdown-menu-item:focus-visible,
+.dsh-ip-arco .arco-list-item:focus-visible,
+.dsh-ip-arco .arco-btn:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+/* Form controls follow the host primitive: a 0.5px hairline on the raised
+   surface, and a single business-colour border change on focus. No ring.
+   Sizes stay with the library's `size` classes (28px small / 32px default),
+   so compact editors keep their density. */
+.dsh-ip-arco .arco-input,
+.dsh-ip-arco .arco-textarea,
+.dsh-ip-arco .arco-select-view,
+.dsh-ip-arco .arco-input-inner-wrapper {
+  background-color: var(--dsw-alias-bg-layer-1);
+  border: 0.5px solid var(--dsw-alias-border-l4);
+  border-radius: var(--dsw-radius-md, 8px);
+  box-shadow: none;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dsh-ip-arco .arco-textarea {
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dsh-ip-arco .arco-input:hover,
+.dsh-ip-arco .arco-textarea:hover,
+.dsh-ip-arco .arco-input-inner-wrapper:hover,
+.dsh-ip-arco .arco-select:not(.arco-select-disabled):hover .arco-select-view {
+  border-color: var(--dsw-alias-border-l4);
+  background-color: var(--dsw-alias-bg-layer-1);
+  box-shadow: none;
+}
+
+.dsh-ip-arco .arco-input:focus,
+.dsh-ip-arco .arco-textarea:focus,
+.dsh-ip-arco .arco-input-inner-wrapper:focus-within,
+.dsh-ip-arco .arco-select-focused .arco-select-view {
+  border-color: var(--dsw-alias-state-business-primary);
+  background-color: var(--dsw-alias-bg-layer-1);
+  box-shadow: none;
+  outline: none;
+}
+
+.dsh-ip-arco .arco-input-inner-wrapper .arco-input {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  height: 100%;
+  padding: 0;
+}
+
+.dsh-ip-arco .arco-btn.arco-btn-disabled{cursor:not-allowed}
+
+.dsh-ip-arco .arco-btn-primary.arco-btn-disabled{background-color:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-caption)}
+
+.dsh-ip-arco .arco-empty{padding:16px 0;color:var(--dsw-alias-label-tertiary)}
+
+.dsh-ip-arco .arco-empty-image{display:none}
+
+.dsh-ip-arco .arco-empty-description{font-size:13px;line-height:20px}
+
+.dsh-ip-arco .arco-tooltip-content{font-size:12px;line-height:18px;padding:6px 10px;border:0;border-radius:6px;color:var(--dsw-alias-tooltip-label);box-shadow:0 6px 20px rgba(0,0,0,.18)}
 
 /* Popups live in their own stacking context so they never join the host one. */
 .dsh-ip-arco-portal {

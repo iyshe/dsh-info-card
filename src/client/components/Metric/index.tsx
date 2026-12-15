@@ -1,7 +1,7 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
 import { countdown, directionColor, remainingText, toneFor } from '../../app/format.ts';
-import { cellDisplayLabel } from '../../app/cards.ts';
+import { cellLabelText } from '../../app/cards.ts';
 import { errorLabel, reasonLabel } from '../../app/i18n.ts';
 import { Progress } from '../../ui/arco.tsx';
 import css from './index.module.css';
@@ -103,7 +103,7 @@ export function CellRow({
 }: any) {
   return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
     const metric = metrics[index];
-    const prefix = cellDisplayLabel(cell) ?? metric?.label ?? cell.metric;
+    const prefix = cellLabelText(cell, metric);
     return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
   })}</span>;
 }

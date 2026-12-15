@@ -2,6 +2,7 @@
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { applyCompletion, callContextAt, completionAt, expressionType } from '../../app/expression-ui.ts';
+import { Input } from '../../ui/arco.tsx';
 import css from './index.module.css';
 
 export function ExpressionInput({
@@ -20,11 +21,12 @@ export function ExpressionInput({
   const [completion, setCompletion] = useState(null);
   const [selected, setSelected] = useState(0);
   const model = { functions, platforms };
+  const area = () => ref.current?.dom ?? ref.current;
 
   useEffect(() => {
-    if (pendingCaret.current !== null && ref.current !== null) {
+    if (pendingCaret.current !== null && area() !== null && area() !== undefined) {
       const next = Math.max(0, Math.min(value.length, pendingCaret.current));
-      ref.current.setSelectionRange(next, next);
+      area()?.setSelectionRange?.(next, next);
       setCaret(next);
       pendingCaret.current = null;
     }
@@ -90,7 +92,7 @@ export function ExpressionInput({
   const label = ariaLabel ?? t('expressionLabel');
 
   return <div className={css.wrap}>
-    <textarea
+    <Input.TextArea
       id={id}
       ref={ref}
       className={css.input}
@@ -99,8 +101,8 @@ export function ExpressionInput({
       aria-label={label}
       placeholder={placeholder ?? t('expressionPlaceholder')}
       value={value}
-      onChange={event => change(event.target.value, event.target.selectionStart ?? event.target.value.length)}
-      onClick={event => setCaret(event.currentTarget.selectionStart ?? 0)}
+      onChange={(next, event) => change(next, event?.target?.selectionStart ?? next.length)}
+      onClick={event => setCaret(event?.currentTarget?.selectionStart ?? 0)}
       onKeyUp={event => {
         if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setCaret(event.currentTarget.selectionStart ?? 0);
       }}

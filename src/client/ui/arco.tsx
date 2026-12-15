@@ -27,6 +27,15 @@ import Alert from '@arco-design/web-react/es/Alert'
 import Space from '@arco-design/web-react/es/Space'
 import Tooltip from '@arco-design/web-react/es/Tooltip'
 import Progress from '@arco-design/web-react/es/Progress'
+import Tabs from '@arco-design/web-react/es/Tabs'
+import List from '@arco-design/web-react/es/List'
+import Dropdown from '@arco-design/web-react/es/Dropdown'
+import Menu from '@arco-design/web-react/es/Menu'
+import Typography from '@arco-design/web-react/es/Typography'
+import Form from '@arco-design/web-react/es/Form'
+import Empty from '@arco-design/web-react/es/Empty'
+import Skeleton from '@arco-design/web-react/es/Skeleton'
+import Tag from '@arco-design/web-react/es/Tag'
 import { arcoPortalHost } from '../app/arco-theme.ts'
 
 import '@arco-design/web-react/es/ConfigProvider/style/css.js'
@@ -44,6 +53,15 @@ import '@arco-design/web-react/es/Alert/style/css.js'
 import '@arco-design/web-react/es/Space/style/css.js'
 import '@arco-design/web-react/es/Tooltip/style/css.js'
 import '@arco-design/web-react/es/Progress/style/css.js'
+import '@arco-design/web-react/es/Tabs/style/css.js'
+import '@arco-design/web-react/es/List/style/css.js'
+import '@arco-design/web-react/es/Dropdown/style/css.js'
+import '@arco-design/web-react/es/Menu/style/css.js'
+import '@arco-design/web-react/es/Typography/style/css.js'
+import '@arco-design/web-react/es/Form/style/css.js'
+import '@arco-design/web-react/es/Empty/style/css.js'
+import '@arco-design/web-react/es/Skeleton/style/css.js'
+import '@arco-design/web-react/es/Tag/style/css.js'
 
 export {
   ConfigProvider,
@@ -61,6 +79,15 @@ export {
   Space,
   Tooltip,
   Progress,
+  Tabs,
+  List,
+  Dropdown,
+  Menu,
+  Typography,
+  Form,
+  Empty,
+  Skeleton,
+  Tag,
 }
 
 /** Keeps every popup inside the plugin-owned scope so host styles stay untouched. */

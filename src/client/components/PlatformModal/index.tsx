@@ -23,7 +23,7 @@ import css from './index.module.css';
 const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
 
 function RemoveButton({ label, onClick }) {
-  return <button type="button" className={css.removebtn} aria-label={label} title={label} onClick={onClick}>{CLOSE}</button>;
+  return <Button type="text" size="mini" className={css.removebtn} aria-label={label} title={label} onClick={onClick}>{CLOSE}</Button>;
 }
 
 const TYPE_LABELS = {
@@ -229,7 +229,7 @@ export function PlatformModal({
           {param.type === 'expression' ? <div className={css.meta}>{t('helpParamFnArgs')}</div> : null}
         </div>;
       })}
-      {templateSelected ? null : <button type="button" className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</button>}</div>
+      {templateSelected ? null : <Button type="dashed" long className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</Button>}</div>
       <div className={css.meta}>{t('helpParamType')}</div>
     </DialogSection>
     {error === null ? null : <Alert type="error" content={`${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim()} />}

@@ -57,7 +57,7 @@
 
 [data-ds-dark-theme] .chip{box-shadow:0 1px 2px rgba(0,0,0,.35),0 8px 22px rgba(0,0,0,.45)}
 
-.card:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
+.card:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
 
 .card .actions{position:absolute;right:0;top:0;display:flex;gap:2px;opacity:0}
 
@@ -80,6 +80,12 @@
 .sep{width:1px;height:10px;flex:none;border-radius:1px;background:var(--dsw-alias-border-l2)}
 
 .label{font-size:11px;line-height:15px;letter-spacing:.02em;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;flex:0 1 auto;min-width:0}
+
+/* One rail per card: the widest measured label sets the width every label in
+   that card takes, so values and progress bars start at the same point. The
+   label stays shrinkable, so a card too narrow for the rail still truncates
+   instead of leaving its box. The cap equals the label max width. */
+.card[data-label-rail="true"] .label{width:var(--dsh-ip-label-width);max-width:var(--dsh-ip-label-width)}
 
 .value{font-family:var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace));font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1;font-size:14px;line-height:18px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;max-width:100%;flex:0 1 auto;min-width:0;color:var(--dsw-alias-label-primary)}
 
@@ -112,7 +118,7 @@
 
 .btn:hover{background:var(--dsw-alias-interactive-bg-hover)}
 
-.btn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}
+.btn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
 
 @media (hover: none){
   .card .actions{opacity:.85}

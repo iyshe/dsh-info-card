@@ -16,11 +16,28 @@ registerHooks({
       return { url: new URL('./react-dom-stub.mjs', import.meta.url).href, shortCircuit: true }
     }
     if (/^@arco-design\/web-react(\/|$)/.test(specifier)) {
-      return { url: new URL('./arco-stub.mjs', import.meta.url).href, shortCircuit: true }
+      const base = new URL('./arco-stub.mjs', import.meta.url).href
+      const match = specifier.match(/^@arco-design\/web-react\/es\/([^/]+)(?:\/|$)/)
+      if (match === null || match[1].startsWith('_') || specifier.includes('/style/')) {
+        return { url: `${base}?empty=${encodeURIComponent(specifier)}`, shortCircuit: true }
+      }
+      return { url: `${base}?component=${match[1]}`, shortCircuit: true }
     }
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
+    const parsed = new URL(url)
+    if (parsed.pathname.endsWith('/arco-stub.mjs') && parsed.searchParams.has('empty')) {
+      return { format: 'module', source: 'export default {}', shortCircuit: true }
+    }
+    if (parsed.pathname.endsWith('/arco-stub.mjs') && parsed.searchParams.has('component')) {
+      const name = parsed.searchParams.get('component')
+      return {
+        format: 'module',
+        source: `import * as stub from './arco-stub.mjs'\nexport default stub[${JSON.stringify(name)}]`,
+        shortCircuit: true,
+      }
+    }
     if (url.endsWith('.module.css')) {
       return {
         format: 'module',
@@ -71,6 +88,7 @@ const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
 const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
 const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
+const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
 
 /** Walk the stub element tree: element types, their children and their prop children. */
 function walk(node, visit) {
@@ -90,7 +108,13 @@ function texts(node, out = []) {
   if (typeof node === 'string') out.push(node)
   else if (typeof node === 'number') out.push(String(node))
   else if (Array.isArray(node)) for (const child of node) texts(child, out)
-  else if (node !== null && typeof node === 'object') texts(node.props?.children, out)
+  else if (node !== null && typeof node === 'object') {
+    for (const key of ['description', 'content', 'label', 'extra']) {
+      const value = node.props?.[key]
+      if (typeof value === 'string' || typeof value === 'number') out.push(String(value))
+    }
+    texts(node.props?.children, out)
+  }
   return out
 }
 
@@ -298,14 +322,51 @@ test('prose values expose their data semantics for the interface font', () => {
   assert.equal(numericValue.props['data-kind'], 'currency')
 })
 
+test('the live card and every preview resolve the same cell labels', () => {
+  const labelled = {
+    ...card,
+    rows: [{ cells: [{ metric: 'm1' }, { metric: 'm2', label: '可用余额', contentLayout: 'stacked' }] }],
+  }
+  const cardMetrics = [metric, { ...metric, id: 'm2', label: 'Balance' }]
+  const view = expandLayout(CardView({
+    card: labelled, metrics: cardMetrics, store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
+  }))
+  const preview = expandLayout(CardPreview({ card: labelled, metrics: cardMetrics, t, now }))
+  const labelsOf = tree => collect(tree, element => element.props?.className === 'label')
+    .map(element => texts(element).join(''))
+  assert.deepEqual(labelsOf(view), ['Metric', '可用余额'], 'a custom display name wins over the metadata name')
+  assert.deepEqual(labelsOf(preview), labelsOf(view), 'the preview resolves the same labels as the live card')
+})
+
+test('editor dialogs use the shared form layout while cards never use Form', () => {
+  const dialog = CardModal({ ctx, store, t, active: 'en', definitions, state, card, onClose: noop, onSaved: noop, onError: noop })
+  const forms = collect(expandLayout(dialog), element => element.type === Form && element.props.labelCol !== undefined)
+  assert.ok(forms.length > 0, 'the editor is laid out by the component set form')
+  assert.ok(forms.some(form => form.props.layout === 'horizontal'), 'controls sit beside a label column')
+  for (const form of forms) {
+    assert.deepEqual(form.props.labelCol, { flex: '132px' }, 'the label column has one fixed width')
+    assert.deepEqual(form.props.wrapperCol, { flex: 1 })
+    assert.equal(form.props.labelAlign, 'left')
+  }
+  const cardTree = CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
+  })
+  assert.equal(collect(expandLayout(cardTree), element => element.type === Form).length, 0, 'cards stay display-only')
+})
+
 test('the page frame is the host column, not a full-width panel', () => {
   const tree = PanelPage({ ctx, store })
   const classes = collect(tree, element => typeof element.props?.className === 'string')
-    .map(element => element.props.className)
+    .flatMap(element => element.props.className.split(/\s+/))
   assert.ok(classes.includes('page'), 'page frame class')
   assert.ok(classes.includes('scroll'), 'scrolling column class')
   assert.ok(classes.includes('col'), 'readable column class')
   assert.ok(!classes.some(name => name.includes('panel')), 'no bordered panel wrapper')
+  assert.ok(classes.includes('dsh-ip-arco'), 'the page subtree carries the Arco theme scope')
+  const scope = collect(tree, element => element.props?.['data-info-card-arco-scope'] !== undefined)[0]
+  assert.ok(scope, 'the page scope is registered for host palette updates')
 })
 
 test('the page head carries one title and one tab-specific primary action', () => {
@@ -313,10 +374,10 @@ test('the page head carries one title and one tab-specific primary action', () =
   try {
     state.tab = 'metrics'
     const metricsTree = BuilderSection({ ctx, store })
-    const headings = collect(metricsTree, element => element.type === 'h2')
+    const headings = collect(metricsTree, element => element.type === Typography && element.props.heading !== undefined)
     assert.equal(headings.length, 1, 'exactly one page title')
     assert.equal(texts(headings[0]).join(''), 'Info card')
-    const metricLabels = collect(metricsTree, element => element.type === 'button').map(element => texts(element).join(''))
+    const metricLabels = collect(metricsTree, element => element.type === Button).map(element => texts(element).join(''))
     assert.ok(metricLabels.includes('+ New metadata item'), 'metadata primary action')
     assert.ok(!metricLabels.includes('+ New card'), 'cards action stays on the cards tab')
     const tabs = collect(metricsTree, element => element.type === SegmentedTabs)[0].props.tabs
@@ -324,19 +385,19 @@ test('the page head carries one title and one tab-specific primary action', () =
     assert.deepEqual(tabs.map(tab => tab.count), [1, 1, 1, undefined])
 
     state.tab = 'platforms'
-    const platformLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    const platformLabels = collect(BuilderSection({ ctx, store }), element => element.type === Button).map(element => texts(element).join(''))
     assert.ok(platformLabels.includes('+ New platform'), 'platforms primary action')
     assert.ok(!platformLabels.includes('+ New metadata item'))
 
     state.tab = 'metrics'
 
     state.tab = 'cards'
-    const cardLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    const cardLabels = collect(BuilderSection({ ctx, store }), element => element.type === Button).map(element => texts(element).join(''))
     assert.ok(cardLabels.includes('+ New card'), 'cards primary action')
     assert.ok(!cardLabels.includes('+ New metadata item'))
 
     state.tab = 'general'
-    const settingsLabels = collect(BuilderSection({ ctx, store }), element => element.type === 'button').map(element => texts(element).join(''))
+    const settingsLabels = collect(BuilderSection({ ctx, store }), element => element.type === Button).map(element => texts(element).join(''))
     assert.ok(!settingsLabels.some(label => label.startsWith('+ ')), 'settings has no create action')
   } finally {
     state.tab = previous
@@ -347,7 +408,7 @@ test('the page head offers a forced refresh', () => {
   const calls = []
   const refreshStore = { ...store, refresh: force => calls.push(force) }
   const tree = BuilderSection({ ctx, store: refreshStore })
-  const button = collect(tree, element => element.type === 'button' && texts(element).join('') === 'Refresh')[0]
+  const button = collect(tree, element => element.type === Button && texts(element).join('') === 'Refresh')[0]
   assert.ok(button, 'refresh action exists')
   button.props.onClick()
   assert.deepEqual(calls, [true], 'the action asks for a forced refresh')
@@ -483,7 +544,8 @@ test('the platform detail lists items without exposing an interface manager', ()
   assert.doesNotMatch(text, /Add interface/)
 })
 
-test('the segmented tabs expose roles, counts and arrow-key order', () => {
+test('the tabs use the component set with counts and arrow-key switching', () => {
+  const calls = []
   const bar = SegmentedTabs({
     label: 'Tabs',
     tabs: [
@@ -491,20 +553,20 @@ test('the segmented tabs expose roles, counts and arrow-key order', () => {
       { key: 'cards', label: 'Cards', count: 2 },
     ],
     value: 'metrics',
-    onChange: noop,
+    onChange: key => calls.push(key),
   })
-  const list = collect(bar, element => element.props?.role === 'tablist')
-  assert.equal(list.length, 1)
-  assert.equal(list[0].props['aria-label'], 'Tabs')
-  const tabs = collect(bar, element => element.props?.role === 'tab')
-  assert.equal(tabs.length, 2)
-  assert.equal(tabs[0].props['aria-selected'], true)
-  assert.equal(tabs[0].props.tabIndex, 0)
-  assert.equal(tabs[1].props['aria-selected'], false)
-  assert.equal(tabs[1].props.tabIndex, -1)
-  assert.equal(tabs[0].props['aria-controls'], 'dsh-ip-pane-metrics')
-  assert.equal(tabs[1].props['aria-controls'], 'dsh-ip-pane-cards')
-  assert.ok(texts(tabs[1]).includes('2'), 'tab count is rendered')
+  const tabs = collect(bar, element => element.type === Tabs && element.props.activeTab !== undefined)
+  assert.equal(tabs.length, 1, 'one tab bar from the component set')
+  assert.equal(tabs[0].props.activeTab, 'metrics')
+  assert.equal(typeof tabs[0].props.onChange, 'function')
+  const panes = collect(bar, element => element.type === Tabs && element.props.title !== undefined)
+  assert.equal(panes.length, 2)
+  assert.ok(texts(panes[0].props.title).join('').includes('1'), 'the tab count is rendered in its title')
+  assert.ok(texts(panes[1].props.title).join('').includes('2'), 'the second tab count is rendered')
+  bar.props.onKeyDown({ key: 'ArrowRight', preventDefault: noop })
+  bar.props.onKeyDown({ key: 'End', preventDefault: noop })
+  bar.props.onKeyDown({ key: 'Home', preventDefault: noop })
+  assert.deepEqual(calls, ['cards', 'cards', 'metrics'])
   assert.equal(nextTabKey(['metrics', 'cards'], 'cards', 1), 'metrics')
   assert.equal(nextTabKey(['metrics', 'cards'], 'metrics', -1), 'cards')
   assert.equal(nextTabKey([], 'metrics', 1), 'metrics')
@@ -512,7 +574,7 @@ test('the segmented tabs expose roles, counts and arrow-key order', () => {
 
 test('metadata rows carry status, source and a keyboard-activatable row button', () => {
   const page = MetricsPage({ ctx, store, definitions, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop })
-  const rows = collect(page, element => element.type === 'li')
+  const rows = collect(page, element => element.type === List && element.props?.['data-row'] !== undefined)
   assert.equal(rows.length, 1)
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /Metric/, 'row title')
@@ -533,11 +595,12 @@ test('metadata rows carry status, source and a keyboard-activatable row button',
 
 test('row menus start closed with menu semantics', () => {
   const menu = RowMenu({ label: 'More actions', t, items: [{ key: 'edit', label: 'Edit', onSelect: noop }] })
-  const trigger = collect(menu, element => element.type === 'button')[0]
+  const trigger = collect(menu, element => element.type === Button)[0]
   assert.equal(trigger.props['aria-haspopup'], 'menu')
   assert.equal(trigger.props['aria-expanded'], false)
   assert.equal(trigger.props['aria-label'], 'More actions')
-  assert.equal(collect(menu, element => element.props?.role === 'menu').length, 0)
+  const dropdown = collect(menu, element => element.type === Dropdown)[0]
+  assert.equal(dropdown.props.popupVisible, false, 'the menu starts closed')
 })
 
 test('the attention filter narrows the list and can be cleared from the empty state', () => {
@@ -546,28 +609,28 @@ test('the attention filter narrows the list and can be cleared from the empty st
     ctx, store, definitions, state: { ...state, snapshot: errorSnapshot }, active: 'en', t,
     intent: null, onIntentHandled: noop, error: null, onError: noop, attentionOnly: true,
   })
-  assert.equal(collect(filtered, element => element.type === 'li').length, 1, 'failing item stays')
+  assert.equal(collect(filtered, element => element.type === List && element.props?.['data-row'] !== undefined).length, 1, 'failing item stays')
   assert.match(texts(filtered, []).join(' '), /Fetch failed/)
 
   const none = MetricsPage({
     ctx, store, definitions, state, active: 'en', t,
     intent: null, onIntentHandled: noop, error: null, onError: noop, attentionOnly: true,
   })
-  assert.equal(collect(none, element => element.type === 'li').length, 0)
+  assert.equal(collect(none, element => element.type === List && element.props?.['data-row'] !== undefined).length, 0)
   assert.match(texts(none).join(' '), /Nothing needs attention/)
-  assert.equal(collect(none, element => element.type === 'button' && texts(element).join('') === 'Show all').length, 1)
+  assert.equal(collect(none, element => element.type === Button && texts(element).join('') === 'Show all').length, 1)
 })
 
 test('an empty metadata library offers the create action', () => {
   const blank = { ...definitions, defs: [] }
   const page = MetricsPage({ ctx, store, definitions: blank, state, active: 'en', t, intent: null, onIntentHandled: noop, error: null, onError: noop })
   assert.match(texts(page).join(' '), /No metadata yet/)
-  assert.equal(collect(page, element => element.type === 'button' && texts(element).join('') === '+ New metadata item').length, 1)
+  assert.equal(collect(page, element => element.type === Button && texts(element).join('') === '+ New metadata item').length, 1)
 })
 
 test('the platforms page lists built-ins read-only and offers the create action', () => {
   const page = PlatformsPage({ ctx, store, definitions, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
-  const rows = collect(page, element => element.type === 'li')
+  const rows = collect(page, element => element.type === List && element.props?.['data-row'] !== undefined)
   assert.equal(rows.length, 1)
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /DeepSeek/)
@@ -578,13 +641,13 @@ test('the platforms page lists built-ins read-only and offers the create action'
 
   const empty = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
   assert.match(texts(empty).join(' '), /No platforms yet/)
-  assert.equal(collect(empty, element => element.type === 'button' && texts(element).join('') === '+ New platform').length, 1)
+  assert.equal(collect(empty, element => element.type === Button && texts(element).join('') === '+ New platform').length, 1)
 })
 
 test('a user platform row offers edit and remove', () => {
   const user = { ...definitions.platforms[0], id: 'openrouter', label: { en: 'OpenRouter', zh: 'OpenRouter' }, builtin: false, status: 'ready' }
   const page = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [user] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
-  const row = collect(page, element => element.type === 'li')[0]
+  const row = collect(page, element => element.type === List && element.props?.['data-row'] !== undefined)[0]
   assert.equal(collect(row, element => element.type === RowMenu).length, 1)
 })
 
@@ -595,7 +658,7 @@ test('card tiles show only the live card and its always-visible actions', () => 
   const tile = CardTile(tiles[0].props)
   assert.equal(collect(tile, element => element.type?.name === 'LivePreview').length, 1, 'the preview is the tile content')
   assert.equal(collect(tile, element => element.props?.['data-actions'] === 'hover').length, 0, 'actions are not hover-gated')
-  assert.equal(collect(tile, element => element.type === 'button').length, 2, 'edit and remove')
+  assert.equal(collect(tile, element => element.type === Button).length, 2, 'edit and remove')
   assert.doesNotMatch(texts(tile).join(' '), /items · /, 'no size/placement summary')
 })
 
@@ -834,6 +897,9 @@ test('the card editor exposes a cell display label input and keeps blank labels 
   assert.equal(input.props.value, 'Short')
   assert.equal(input.props.maxLength, 40)
   assert.equal(input.props.placeholder, 'Leave blank to use: Metric')
+  const fieldLabels = collect(labeled, element => element.props?.className === 'cellfieldlabel')
+    .map(element => texts(element).join(''))
+  assert.deepEqual(fieldLabels, ['Metadata', 'Display label'], 'both cell inputs carry a label on the left')
   const previewElement = collect(labeled, element => element.type === CardPreview)[0]
   const previewLabels = collect(expandLayout(CardPreview(previewElement.props)), element => element.props?.className === 'label')
   assert.equal(texts(previewLabels[0]).join(''), 'Short', 'the editor preview uses the cell label')
@@ -873,15 +939,15 @@ test('an empty card grid offers the create action', () => {
     intent: null, onIntentHandled: noop, onNavigate: noop,
   })
   assert.match(texts(page).join(' '), /No cards yet/)
-  assert.equal(collect(page, element => element.type === 'button' && texts(element).join('') === '+ New card').length, 1)
+  assert.equal(collect(page, element => element.type === Button && texts(element).join('') === '+ New card').length, 1)
 })
 
 test('settings split into policy and configuration, and save starts disabled', () => {
   const page = SettingsPage({ store, definitions, state, t, setFormError: noop })
-  const headings = collect(page, element => element.type === 'h3').map(element => texts(element).join(''))
+  const headings = collect(page, element => element.type === Typography && element.props.bold === true).map(element => texts(element).join(''))
   assert.deepEqual(headings, ['Refresh policy', 'Configuration'])
   assert.match(texts(page).join(' '), /\/tmp\/info-card/)
-  const save = collect(page, element => element.type === 'button' && texts(element).join('') === 'Save')[0]
+  const save = collect(page, element => element.type === Button && texts(element).join('') === 'Save')[0]
   assert.equal(save.props.disabled, true, 'no unsaved change means no save')
 })
 
@@ -1110,7 +1176,7 @@ test('data kind and display options use localized labels', () => {
 
 test('the platforms page makes the create action and the read-only rule visible', () => {
   const page = PlatformsPage({ ctx, store, definitions, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
-  const create = collect(page, element => element.type === 'button' && texts(element).join('') === '+ New platform')
+  const create = collect(page, element => element.type === Button && texts(element).join('') === '+ New platform')
   assert.equal(create.length, 1, 'a create action sits under the built-in list')
   assert.match(texts(page).join(' '), /read-only/i)
 })
@@ -1201,7 +1267,7 @@ test('the expression editor renders its input and output type badge', () => {
     output: 'number',
   }]
   const tree = ExpressionInput({ value: '$sum($randomInt(1, 10), $randomInt(1, 10))', onChange: noop, functions, platforms: [], t })
-  const textarea = collect(tree, element => element.type === 'textarea')[0]
+  const textarea = collect(tree, element => element.type === Input && element.props.rows === 2)[0]
   assert.equal(textarea.props.value, '$sum($randomInt(1, 10), $randomInt(1, 10))')
   assert.match(texts(tree).join(' '), /→ number/)
 })

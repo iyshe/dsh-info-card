@@ -5,10 +5,12 @@ import { statusLabel } from '../../app/i18n.ts';
 import { attentionDefs, isRowActivation, statusTone } from '../../app/format.ts';
 import { metricIdsOf } from '../../app/cards.ts';
 import { metadataSourceOf } from '../../app/platform.ts';
+import { Button, Empty, List } from '../../ui/arco.tsx';
 import { RowMenu, StateDot } from '../../components/PageParts/index.tsx';
 import { MetaModal } from '../../components/MetaModal/index.tsx';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
+
 /** The built-in catalog group: collapsed by default, read-only rows, its own failure count. */
 export function BuiltinGroup({
   defs,
@@ -18,7 +20,7 @@ export function BuiltinGroup({
   t,
   renderRow
 }) {
-  return <div className={css.group}><button type="button" className={css.grouphead} aria-expanded={open} onClick={onToggle}><span className={css.chevron} aria-hidden="true">{open ? '\u25be' : '\u25b8'}</span><span className={css.grouptitle}>{t('builtinGroup')}</span><span className={css.groupcount}>{defs.length}</span>{attention === 0 ? null : <span className={css.groupattention}>{`${attention} ${t('summaryAttention')}`}</span>}<span className={css.lockhint}>{t('lockedHint')}</span></button>{open ? <ul className={css.rows}>{defs.map(def => renderRow(def, true))}</ul> : null}</div>;
+  return <div className={css.group}><Button type="text" size="small" className={css.grouphead} aria-expanded={open} onClick={onToggle}><span className={css.chevron} aria-hidden="true">{open ? '\u25be' : '\u25b8'}</span><span className={css.grouptitle}>{t('builtinGroup')}</span><span className={css.groupcount}>{defs.length}</span>{attention === 0 ? null : <span className={css.groupattention}>{`${attention} ${t('summaryAttention')}`}</span>}<span className={css.lockhint}>{t('lockedHint')}</span></Button>{open ? <List className={css.rows} split={false} bordered={false}>{defs.map(def => renderRow(def, true))}</List> : null}</div>;
 }
 export function MetricsPage({
   ctx,
@@ -76,7 +78,7 @@ export function MetricsPage({
     const tone = statusTone(statusOf(def.id));
     const meta = metaOf(def);
     const body = <><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{def.label}</span><span className={css.rowmeta}>{meta}</span></span><span className={css.rowstate} data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className={css.rowrefs}>{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></>;
-    return <li key={def.id} className={css.row}>{locked ? <div className={css.rowbtn} data-locked="true" tabIndex={0} aria-label={def.label}>{body}</div> : <div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
+    return <List.Item key={def.id} className={css.row} data-row="">{locked ? <div className={css.rowbtn} data-locked="true" tabIndex={0} aria-label={def.label}>{body}</div> : <div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
       if (isRowActivation(event.key)) {
         event.preventDefault();
         openEdit(def);
@@ -93,7 +95,7 @@ export function MetricsPage({
           content: `${t('deleteConfirm')} ${t('affectedCards')}: ${cardsWithMetric(def.id)}`,
           onOk: () => removeDef(def.id)
         }
-      }]} /></div>}</li>;
+      }]} /></div>}</List.Item>;
   };
   useEffect(() => {
     if (intent?.tab === 'metrics' && intent.action === 'create') {
@@ -101,5 +103,6 @@ export function MetricsPage({
       onIntentHandled();
     }
   }, [intent]);
-  return <section className={chrome.pane}>{builtinDefs.length > 0 && !attentionOnly ? <BuiltinGroup defs={builtinDefs} attention={builtinAttention} open={builtinOpen} onToggle={() => setBuiltinOpen(value => !value)} t={t} renderRow={renderRow} /> : null}{visible.length === 0 ? <div className={chrome.empty}><p className={chrome.emptytext}>{attentionOnly ? t('noAttention') : t('noMetrics')}</p>{attentionOnly ? <button type="button" className={chrome.action} data-variant="ghost" onClick={onShowAll}>{t('showAll')}</button> : <button type="button" className={chrome.action} data-variant="primary" onClick={openCreate}>{`+ ${t('newMetric')}`}</button>}</div> : <ul className={css.rows}>{visible.map(def => renderRow(def, false))}</ul>}{modal !== null ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} state={state} def={modal.def} onClose={closeModal} onSaved={closeModal} onError={onError} error={error} /> : null}</section>;
+  const emptyTitle = attentionOnly ? t('noAttention') : t('noMetrics');
+  return <section className={chrome.pane}>{builtinDefs.length > 0 && !attentionOnly ? <BuiltinGroup defs={builtinDefs} attention={builtinAttention} open={builtinOpen} onToggle={() => setBuiltinOpen(value => !value)} t={t} renderRow={renderRow} /> : null}{visible.length === 0 ? <div className={chrome.empty}><Empty description={emptyTitle} />{attentionOnly ? <Button size="small" type="secondary" onClick={onShowAll}>{t('showAll')}</Button> : <Button size="small" type="primary" onClick={openCreate}>{`+ ${t('newMetric')}`}</Button>}</div> : <List className={css.rows} split={false} bordered={false}>{visible.map(def => renderRow(def, false))}</List>}{modal !== null ? <MetaModal ctx={ctx} store={store} t={t} active={active} definitions={definitions} state={state} def={modal.def} onClose={closeModal} onSaved={closeModal} onError={onError} error={error} /> : null}</section>;
 }

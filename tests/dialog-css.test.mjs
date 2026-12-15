@@ -8,6 +8,7 @@ const modules = {
   meta: readFileSync(new URL('../src/client/components/MetaModal/index.module.css', import.meta.url), 'utf8'),
   platform: readFileSync(new URL('../src/client/components/PlatformModal/index.module.css', import.meta.url), 'utf8'),
 }
+const formLayout = readFileSync(new URL('../src/client/components/DialogSection/index.module.css', import.meta.url), 'utf8')
 
 test('the editor modal never exceeds 80% of the viewport', () => {
   const rule = theme.match(/\.dsh-ip-arco \.arco-modal\.dsh-ip-dialog\s*\{([^}]*)\}/)?.[1] ?? ''
@@ -23,4 +24,11 @@ test('every dialog body caps itself and owns the scrollbar', () => {
     assert.match(block, /overscroll-behavior:contain/, `${name} dialog does not chain the scroll`)
     assert.match(block, /scrollbar-gutter:stable/, `${name} dialog keeps a stable gutter`)
   }
+})
+
+test('dialog fields use the component form layout and stack on narrow windows', () => {
+  assert.match(formLayout, /\.grid :global\(\.arco-form-item\)\{margin-bottom:10px\}/)
+  assert.match(formLayout, /\.grid :global\(\.arco-form-label-item\)\{padding-right:12px/)
+  assert.match(formLayout, /\.grid :global\(\.arco-form-label-item > label\)\{font-size:12px/)
+  assert.match(formLayout, /@media \(max-width:640px\)\{[\s\S]*flex-direction:column !important/, 'narrow forms stack labels above controls')
 })

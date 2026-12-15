@@ -3,20 +3,37 @@ import themeCss from './arco-theme.css'
 
 export const ARCO_SCOPE = 'dsh-ip-arco'
 
+/** Marks a page subtree that hosts inline Arco components and needs the palette too. */
+export const ARCO_SCOPE_ATTRIBUTE = 'data-info-card-arco-scope'
+
 /**
  * Arco stores palette entries as `r,g,b` triples consumed through `rgb(...)`,
  * so these cannot be mapped with `var()` alone; they are resolved at runtime.
- * The 5/7 steps are derived from the host brand colour so hover and pressed
- * states stay visible instead of collapsing onto the base colour.
+ * Derived steps mix the host colour toward the host surface, so a tint stays
+ * readable in both themes instead of assuming a white background; hover and
+ * pressed steps keep the existing mix toward white and black.
  */
-const RGB_TOKENS: Record<string, { token: string; mix?: string; weight?: number }> = {
+const RGB_TOKENS: Record<string, { token: string; fallback?: string; mix?: string; weight?: number }> = {
+  '--primary-1': { token: '--dsw-alias-brand-primary', mix: 'var(--dsw-alias-bg-base)', weight: 14 },
+  '--primary-2': { token: '--dsw-alias-brand-primary', mix: 'var(--dsw-alias-bg-base)', weight: 26 },
+  '--primary-3': { token: '--dsw-focus-ring-color', fallback: '--dsw-alias-state-business-primary' },
+  '--primary-4': { token: '--dsw-alias-brand-primary', mix: 'var(--dsw-alias-bg-base)', weight: 62 },
   '--primary-5': { token: '--dsw-alias-brand-primary', mix: '#ffffff', weight: 78 },
   '--primary-6': { token: '--dsw-alias-brand-primary' },
   '--primary-7': { token: '--dsw-alias-brand-primary', mix: '#000000', weight: 84 },
   '--link-6': { token: '--dsw-alias-brand-primary' },
+  '--danger-1': { token: '--dsw-alias-state-error-primary', mix: 'var(--dsw-alias-bg-base)', weight: 14 },
+  '--danger-2': { token: '--dsw-alias-state-error-primary', mix: 'var(--dsw-alias-bg-base)', weight: 26 },
+  '--danger-3': { token: '--dsw-alias-state-error-primary', mix: 'var(--dsw-alias-bg-base)', weight: 40 },
   '--danger-5': { token: '--dsw-alias-state-error-primary', mix: '#ffffff', weight: 78 },
   '--danger-6': { token: '--dsw-alias-state-error-primary' },
+  '--success-1': { token: '--dsw-alias-state-success-primary', mix: 'var(--dsw-alias-bg-base)', weight: 14 },
+  '--success-2': { token: '--dsw-alias-state-success-primary', mix: 'var(--dsw-alias-bg-base)', weight: 26 },
+  '--success-3': { token: '--dsw-alias-state-success-primary', mix: 'var(--dsw-alias-bg-base)', weight: 40 },
   '--success-6': { token: '--dsw-alias-state-success-primary' },
+  '--warning-1': { token: '--dsw-alias-state-warn-primary', mix: 'var(--dsw-alias-bg-base)', weight: 14 },
+  '--warning-2': { token: '--dsw-alias-state-warn-primary', mix: 'var(--dsw-alias-bg-base)', weight: 26 },
+  '--warning-3': { token: '--dsw-alias-state-warn-primary', mix: 'var(--dsw-alias-bg-base)', weight: 40 },
   '--warning-6': { token: '--dsw-alias-state-warn-primary' },
 }
 
@@ -59,15 +76,38 @@ export function resolveRgbTriple(value: string): string | undefined {
   return `${Math.round(Number(numbers[0]))},${Math.round(Number(numbers[1]))},${Math.round(Number(numbers[2]))}`
 }
 
-/** Push the current host palette onto the Arco scope element. */
+/** Push the current host palette onto one Arco scope element. */
 export function applyArcoTokens(target: HTMLElement): void {
   for (const [arcoVariable, source] of Object.entries(RGB_TOKENS)) {
-    const raw = readToken(source.token)
+    const raw = readToken(source.token) || (source.fallback === undefined ? '' : readToken(source.fallback))
     const value = raw === '' ? '' : source.mix === undefined ? raw : `color-mix(in srgb, ${raw} ${source.weight ?? 80}%, ${source.mix})`
     const triple = resolveRgbTriple(value)
     if (triple === undefined) target.style.removeProperty(arcoVariable)
     else target.style.setProperty(arcoVariable, triple)
   }
+}
+
+/** Page subtrees that render inline Arco components and need the same palette. */
+const scopes = new Set<HTMLElement>()
+
+/**
+ * Register one page subtree for palette updates. The caller applies the
+ * returned cleanup on unmount; the class and the attribute are added by the
+ * component itself so the scoped stylesheet is active before tokens land.
+ * @param {HTMLElement} element
+ * @returns {() => void}
+ */
+export function registerArcoScope(element: HTMLElement): () => void {
+  scopes.add(element)
+  applyArcoTokens(element)
+  return () => {
+    scopes.delete(element)
+  }
+}
+
+/** Every element that carries Arco components: the popup host and the page scopes. */
+function scopeTargets(): HTMLElement[] {
+  return [arcoPortalHost(), ...scopes]
 }
 
 /**
@@ -88,11 +128,15 @@ export function injectArcoTheme(ctx: any, pluginName = '@local/dsh-info-card'): 
       document.head.appendChild(tag)
     }
     const portal = arcoPortalHost()
-    applyArcoTokens(portal)
-    const refresh = () => applyArcoTokens(portal)
+    const refresh = () => {
+      for (const target of scopeTargets()) applyArcoTokens(target)
+    }
+    refresh()
     const observer = typeof MutationObserver === 'function'
       ? new MutationObserver(refresh)
       : undefined
+    // The page subtree is mounted after this effect runs, and a theme switch
+    // changes the host attributes; both paths go through the same refresh.
     observer?.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class', 'style', 'data-theme', 'arco-theme'],

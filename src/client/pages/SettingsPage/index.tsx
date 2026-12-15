@@ -1,7 +1,7 @@
-/** Settings page: request policy and configuration, each as a hairline section. */
+/** Settings page: request policy and configuration, each as a quiet section. */
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { Checkbox, Input, InputNumber } from '../../ui/arco.tsx';
+import { Button, Checkbox, Form, Input, InputNumber, Typography } from '../../ui/arco.tsx';
 import { settingsDirty } from '../../app/format.ts';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
@@ -83,12 +83,20 @@ export function SettingsPage({
     }
   };
   const note = justSaved ? t('saved') : dirty ? t('dirtyHint') : '';
-  return <div className={chrome.pane}><section className={css.section}><h3 className={css.sectiontitle}>{t('sectionRefresh')}</h3><div className={css.fields}><div className={css.field}><span className={css.fieldlabel}>{t('timeout')}</span><span className={css.fieldcontrol}><InputNumber size="small" min={1000} max={120000} step={500} value={timeoutValue} onChange={value => setTimeoutValue(value)} /></span></div><div className={css.field}><span className={css.fieldlabel}>{t('allowHttp')}</span><span className={css.fieldcontrol}><Checkbox checked={allowHttp} onChange={checked => setAllowHttp(checked)} /></span></div></div><div className={css.savebar}><span className={chrome.note} data-tone={justSaved ? 'saved' : dirty ? 'dirty' : undefined} aria-live="polite">{note}</span><button type="button" className={chrome.action} data-variant="primary" disabled={!dirty} onClick={saveSettings}>{t('save')}</button></div></section><section className={css.section}><h3 className={css.sectiontitle}>{t('sectionConfig')}</h3><div className={css.fields}><div className={css.field}><span className={css.fieldlabel}>{t('dataDir')}</span><span className={css.fieldcontrol}><span className={css.mono}>{`${definitions.dataDir.path} (${definitions.dataDir.source})`}</span></span></div><div className={css.field}><span className={css.fieldlabel}>{t('configJson')}</span><span className={css.fieldcontrol}><button type="button" className={chrome.action} data-variant="ghost" onClick={() => setIo(JSON.stringify({
-            version: 2,
-            platforms: definitions.platforms ?? [],
-            defs,
-            layout
-          }, null, 2))}>{t('exportConfig')}</button><button type="button" className={chrome.action} data-variant="ghost" onClick={importConfig}>{t('importConfig')}</button></span></div></div><Input.TextArea autoSize={{
+  return <div className={chrome.pane}><section className={css.section}><Typography.Text bold className={css.sectiontitle}>{t('sectionRefresh')}</Typography.Text><Form layout="horizontal" labelCol={{
+        flex: '132px'
+      }} wrapperCol={{
+        flex: 1
+      }} labelAlign="left" colon={false} className={css.fields}><Form.Item label={t('timeout')}><InputNumber size="small" min={1000} max={120000} step={500} value={timeoutValue} onChange={value => setTimeoutValue(value)} /></Form.Item><Form.Item label={t('allowHttp')}><Checkbox checked={allowHttp} onChange={checked => setAllowHttp(checked)} /></Form.Item></Form><div className={css.savebar}><span className={chrome.note} data-tone={justSaved ? 'saved' : dirty ? 'dirty' : undefined} aria-live="polite">{note}</span><Button size="small" type="primary" disabled={!dirty} onClick={saveSettings}>{t('save')}</Button></div></section><section className={css.section}><Typography.Text bold className={css.sectiontitle}>{t('sectionConfig')}</Typography.Text><Form layout="horizontal" labelCol={{
+        flex: '132px'
+      }} wrapperCol={{
+        flex: 1
+      }} labelAlign="left" colon={false} className={css.fields}><Form.Item label={t('dataDir')}><span className={css.mono}>{`${definitions.dataDir.path} (${definitions.dataDir.source})`}</span></Form.Item><Form.Item label={t('configJson')}><span className={css.actions}><Button size="small" type="secondary" onClick={() => setIo(JSON.stringify({
+              version: 2,
+              platforms: definitions.platforms ?? [],
+              defs,
+              layout
+            }, null, 2))}>{t('exportConfig')}</Button><Button size="small" type="secondary" onClick={importConfig}>{t('importConfig')}</Button></span></Form.Item></Form><Input.TextArea autoSize={{
         minRows: 8,
         maxRows: 18
       }} value={io} onChange={value => setIo(value)} /></section></div>;

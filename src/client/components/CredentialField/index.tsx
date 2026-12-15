@@ -1,6 +1,7 @@
 /** Credential write/describe control used by the platform editor; secrets never leave the Host. */
 import * as React from 'react';
 import { useEffect, useState } from 'react';
+import { Button, Input } from '../../ui/arco.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 export function CredentialField({
@@ -84,5 +85,5 @@ export function CredentialField({
     }
   };
   const configured = info?.configured === true;
-  return <div className={css.inline}><span className={kit.hint} data-tone={configured ? 'ok' : undefined}>{configured ? `${t('configured')}${info?.masked ? ` ${info.masked}` : ''}` : t('notConfigured')}</span>{info?.available === false ? <span className={kit.hint}>{t('credentialUnavailable')}</span> : <><input className={css.input} type="password" autoComplete="off" value={value} placeholder={t('credentials')} onChange={event => setValue(event.target.value)} disabled={busy} /><button type="button" className={kit.btn} onClick={save} disabled={busy || value.trim() === ''}>{t('saveKey')}</button>{configured ? <button type="button" className={kit.btn} onClick={clear} disabled={busy}>{t('clearKey')}</button> : null}</>}{error === null ? null : <span className={css.error}>{error.message ?? t('saveFailed')}</span>}</div>;
+  return <div className={css.inline}><span className={kit.hint} data-tone={configured ? 'ok' : undefined}>{configured ? `${t('configured')}${info?.masked ? ` ${info.masked}` : ''}` : t('notConfigured')}</span>{info?.available === false ? <span className={kit.hint}>{t('credentialUnavailable')}</span> : <><Input.Password size="small" className={css.input} autoComplete="off" value={value} placeholder={t('credentials')} onChange={next => setValue(typeof next === 'string' ? next : '')} disabled={busy} /><Button size="small" onClick={save} disabled={busy || value.trim() === ''}>{t('saveKey')}</Button>{configured ? <Button size="small" onClick={clear} disabled={busy}>{t('clearKey')}</Button> : null}</>}{error === null ? null : <span className={css.error}>{error.message ?? t('saveFailed')}</span>}</div>;
 }

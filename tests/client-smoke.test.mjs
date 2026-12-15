@@ -169,10 +169,14 @@ test('the client module loads and registers its three slots', () => {
   }
 })
 
-test('the artifact ships the host-shaped page chrome', () => {
-  for (const cls of ['scroll', 'col', 'row', 'tab', 'dot', 'skeleton', 'savebar', 'attention']) {
+test('the artifact ships the component-set page chrome', () => {
+  for (const cls of ['scroll', 'col', 'row', 'dot', 'savebar', 'attention']) {
     assert.match(source, new RegExp(`\\.dsh-ip-${cls}-[A-Za-z0-9_-]+\\s*\\{`), `artifact carries a scoped ${cls} class`)
   }
+  assert.match(source, /\.arco-tabs-/, 'tabs come from the bundled component set')
+  assert.match(source, /\.arco-form-/, 'editor fields come from the bundled component set')
+  assert.match(source, /\.arco-list-/, 'list rows come from the bundled component set')
+  assert.match(source, /--dsh-ip-label-width/, 'cards carry the label rail property')
   assert.match(source, /--dsh-frame-top-clearance/, 'the page clears the window top strip')
   assert.match(source, /:focus-within/, 'actions reveal on keyboard focus')
   assert.match(source, /hover:\s*none/, 'touch devices see the row actions')

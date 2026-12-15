@@ -1,6 +1,6 @@
-/** Shared dialog frame: quiet sections, a label/control grid and a footer row. */
+/** Shared dialog frame: quiet sections, an Arco form grid and a footer row. */
 import * as React from 'react';
-import { Tooltip, popupProps } from '../../ui/arco.tsx';
+import { Form, Typography } from '../../ui/arco.tsx';
 import css from './index.module.css';
 
 /** Class the three editors put on the Arco modal root so the host keeps header/footer fixed. */
@@ -15,17 +15,27 @@ export function DialogSection({
   actions = undefined,
   children = null
 }) {
-  return <section className={css.section}><div className={css.head}><h3 className={css.title}>{title}</h3>{hint === undefined ? null : <p className={css.hint}>{hint}</p>}{actions === undefined ? null : <span className={css.headactions}>{actions}</span>}</div><div className={css.body}>{children}</div></section>;
+  return <section className={css.section}><div className={css.head}><Typography.Text bold className={css.title}>{title}</Typography.Text>{hint === undefined ? null : <Typography.Text type="secondary" className={css.hint}>{hint}</Typography.Text>}{actions === undefined ? null : <span className={css.headactions}>{actions}</span>}</div><div className={css.body}>{children}</div></section>;
 }
 
-/** Label/control grid; `wide` fields span both columns. */
+/**
+ * Label/control layout powered by the component set's Form. `columns={1}`
+ * stacks every field (label above control); the default is one fixed label
+ * column with the control beside it. Forms never bind the editors' drafts:
+ * the values stay in each editor's own state.
+ */
 export function FieldGrid({
   children = null,
   columns = 2
 }) {
-  return <div className={css.grid} data-columns={columns}>{children}</div>;
+  return <Form layout={columns === 1 ? 'vertical' : 'horizontal'} labelCol={{
+      flex: '132px'
+    }} wrapperCol={{
+      flex: 1
+    }} labelAlign="left" colon={false} className={css.grid}>{children}</Form>;
 }
 
+/** One form field: the Form.Item supplies the label column, help and hint. */
 export function Field({
   label,
   hint = undefined,
@@ -33,7 +43,12 @@ export function Field({
   wide = false,
   children = null
 }) {
-  return <div className={css.field} data-wide={wide ? 'true' : undefined}><span className={css.labelwrap}><span className={css.label}>{label}</span>{help === undefined ? null : <Tooltip content={help} position="top" {...popupProps()}><span className={css.help} tabIndex={0} role="img" aria-label={help}>{INFO}</span></Tooltip>}</span><div className={css.control}>{children}{hint === undefined ? null : <span className={css.fieldhint}>{hint}</span>}</div></div>;
+  const tooltip = help === undefined ? undefined : {
+    content: help,
+    icon: <span className={css.help} tabIndex={0} role="img" aria-label={typeof help === 'string' ? help : undefined}>{INFO}</span>,
+    trigger: ['hover', 'focus']
+  };
+  return <Form.Item layout={wide ? 'vertical' : undefined} label={label} tooltip={tooltip as any} extra={hint} className={css.field}>{children}</Form.Item>;
 }
 
 /** Dialog footer: secondary actions on the left, commit actions on the right. */

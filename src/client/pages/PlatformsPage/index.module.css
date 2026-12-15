@@ -1,24 +1,30 @@
-/* Platform list rows. */
+/* Platform list rows: the component set's List with host-style hairline rows. */
 
-.rows{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.rows:global(.arco-list){width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:visible;font-size:inherit;line-height:inherit;color:inherit}
 
-.row{display:flex;align-items:center;gap:8px;padding:0 8px;margin:0 -8px;border-bottom:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md, 8px)}
+.rows :global(.arco-list-content){overflow:visible}
 
-.row:last-child{border-bottom:0}
+.rows :global(.arco-list-content) > :global(.arco-list-item).row{display:flex;align-items:center;padding:0 8px;margin:0 -8px;border-bottom:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md, 8px);background:transparent;overflow:visible;color:inherit}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row:last-child{border-bottom:0}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row > :global(.arco-list-item-main){flex:1;min-width:0;overflow:visible}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row > :global(.arco-list-item-main) > :global(.arco-list-item-content){display:flex;align-items:center;gap:8px;width:100%;min-width:0}
 
 @media (hover:hover){
-  .row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+  .rows :global(.arco-list-content) > :global(.arco-list-item).row:hover{background:var(--dsw-alias-interactive-bg-hover)}
 }
 
-.rowbtn{flex:1;display:flex;align-items:center;gap:14px;min-width:0;padding:12px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.rowbtn{flex:1;display:flex;align-items:center;gap:14px;min-width:0;padding:10px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
 
-.rowbtn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
+.rowbtn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
 
 .rowmain{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
 
 .rowtitle{display:flex;align-items:center;gap:8px;font-size:13.5px;line-height:20px;font-weight:500;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-.badge{flex:none;padding:0 6px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:999px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}
+:global(.arco-tag).badge{flex:none;background:transparent;border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary)}
 
 .rowmeta{font-family:var(--ds-font-family-code, var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace));font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -29,9 +35,3 @@
 .rowstate[data-tone="error"]{color:var(--dsw-alias-state-error-primary)}
 
 .rowactions{flex:none;display:flex;align-items:center;margin-inline-end:-4px}
-
-.addrow{margin-top:8px;padding:10px 8px;border:1px dashed var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md, 8px);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;line-height:18px;text-align:center;cursor:pointer}
-
-.addrow:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
-
-.addrow:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:2px}

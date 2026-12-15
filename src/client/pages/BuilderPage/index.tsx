@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocale, useStore } from '../../app/hooks.ts';
 import { makeT } from '../../app/i18n.ts';
 import { summarize } from '../../app/format.ts';
+import { Alert, Button, Skeleton, Space, Typography } from '../../ui/arco.tsx';
 import { SegmentedTabs } from '../../components/PageParts/index.tsx';
 import { PlatformsPage } from '../PlatformsPage/index.tsx';
 import { CardsPage } from '../CardsPage/index.tsx';
@@ -37,7 +38,7 @@ export function BuilderSection({
     store.refresh?.(true);
   };
   if (definitions === null) {
-    return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div><div className={css.headactions}><button type="button" className={chrome.action} data-variant="ghost" onClick={reload}>{t('reload')}</button></div></div>{loadFailure === null ? <><div className={chrome.skeleton} /><div className={chrome.skeleton} /></> : <div className={css.banner} role="alert">{`${loadFailure.code ?? ''} ${loadFailure.message ?? ''}`.trim()}</div>}</div>;
+    return <div className={css.builder}><div className={css.head}><div className={css.heading}><Typography.Title heading={5} className={css.title}>{t('panelTitle')}</Typography.Title><Typography.Text type="secondary" className={css.intro}>{t('panelSubtitle')}</Typography.Text></div><div className={css.headactions}><Button size="small" type="secondary" onClick={reload}>{t('reload')}</Button></div></div>{loadFailure === null ? <><Skeleton animation /><Skeleton animation /></> : <Alert type="error" content={`${loadFailure.code ?? ''} ${loadFailure.message ?? ''}`.trim()} />}</div>;
   }
   const summary = summarize(definitions, state.snapshot, state.layout);
   const navigate = (nextTab, action?) => {
@@ -56,11 +57,11 @@ export function BuilderSection({
     label: tabLabel(key),
     count: countOf(key)
   }));
-  const action = tab === 'platforms' ? <button type="button" className={chrome.action} data-variant="primary" onClick={() => navigate('platforms', 'create')}>{`+ ${t('newPlatform')}`}</button> : tab === 'metrics' ? <button type="button" className={chrome.action} data-variant="primary" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</button> : tab === 'cards' ? <button type="button" className={chrome.action} data-variant="primary" onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</button> : null;
-  const refreshAction = <button type="button" className={chrome.action} data-variant="ghost" onClick={() => store.refresh?.(true)}>{t('refresh')}</button>;
+  const action = tab === 'platforms' ? <Button size="small" type="primary" onClick={() => navigate('platforms', 'create')}>{`+ ${t('newPlatform')}`}</Button> : tab === 'metrics' ? <Button size="small" type="primary" onClick={() => navigate('metrics', 'create')}>{`+ ${t('newMetric')}`}</Button> : tab === 'cards' ? <Button size="small" type="primary" onClick={() => navigate('cards', 'create')}>{`+ ${t('newCard')}`}</Button> : null;
+  const refreshAction = <Button size="small" type="secondary" onClick={() => store.refresh?.(true)}>{t('refresh')}</Button>;
   const pane = tab === 'platforms' ? <PlatformsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onError={setFormError} /> : tab === 'metrics' ? <MetricsPage ctx={ctx} store={store} definitions={definitions} state={state} active={active} t={t} intent={intent} onIntentHandled={consumeIntent} error={formError} onError={setFormError} attentionOnly={attentionOnly} onShowAll={() => setAttentionOnly(false)} /> : tab === 'cards' ? <CardsPage ctx={ctx} store={store} definitions={definitions} state={state} t={t} active={active} intent={intent} onIntentHandled={consumeIntent} onNavigate={navigate} onError={setFormError} /> : <SettingsPage store={store} definitions={definitions} state={state} t={t} setFormError={setFormError} />;
-  return <div className={css.builder}><div className={css.head}><div className={css.heading}><h2 className={css.title}>{t('panelTitle')}</h2><p className={css.intro}>{t('panelSubtitle')}</p></div>{action === null ? <div className={css.headactions}>{refreshAction}</div> : <div className={css.headactions}>{refreshAction}{action}</div>}</div><div className={css.summary}><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><button type="button" className={css.attention} aria-pressed={attentionOnly} onClick={() => {
+  return <div className={css.builder}><div className={css.head}><div className={css.heading}><Typography.Title heading={5} className={css.title}>{t('panelTitle')}</Typography.Title><Typography.Text type="secondary" className={css.intro}>{t('panelSubtitle')}</Typography.Text></div><Space size={8} className={css.headactions}>{refreshAction}{action}</Space></div><div className={css.summary}><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><Button size="mini" type="text" status="warning" className={css.attention} aria-pressed={attentionOnly} onClick={() => {
       setAttentionOnly(value => !value);
       navigate('metrics');
-    }}>{`${summary.attention} ${t('summaryAttention')}`}</button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div id={`dsh-ip-pane-${tab}`} role="tabpanel" aria-labelledby={`dsh-ip-tab-${tab}`}>{pane}</div>{formError === null ? null : <div className={css.banner}>{`${formError.code ?? ''} ${formError.message ?? ''}`}</div>}</div>;
+    }}>{`${summary.attention} ${t('summaryAttention')}`}</Button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div role="tabpanel" aria-label={tabLabel(tab)}>{pane}</div>{formError === null ? null : <Alert type="error" content={`${formError.code ?? ''} ${formError.message ?? ''}`.trim()} />}</div>;
 }

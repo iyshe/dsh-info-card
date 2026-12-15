@@ -1,12 +1,26 @@
-/* Metadata list rows. */
+/* Metadata list rows: the component set's List with host-style hairline rows. */
 
-.rows{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.rows:global(.arco-list){width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;overflow:visible;font-size:inherit;line-height:inherit;color:inherit}
+
+.rows :global(.arco-list-content){overflow:visible}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row{display:flex;align-items:center;padding:0 8px;margin:0 -8px;border-bottom:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md, 8px);background:transparent;overflow:visible;color:inherit}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row:last-child{border-bottom:0}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row > :global(.arco-list-item-main){flex:1;min-width:0;overflow:visible}
+
+.rows :global(.arco-list-content) > :global(.arco-list-item).row > :global(.arco-list-item-main) > :global(.arco-list-item-content){display:flex;align-items:center;gap:8px;width:100%;min-width:0}
+
+@media (hover:hover){
+  .rows :global(.arco-list-content) > :global(.arco-list-item).row:hover{background:var(--dsw-alias-interactive-bg-hover)}
+}
 
 .group{margin-bottom:8px}
 
-.grouphead{display:flex;align-items:center;gap:8px;width:100%;padding:10px 0;border:0;border-bottom:0.5px solid var(--dsw-alias-border-l2);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;text-align:left;cursor:pointer}
+button.grouphead{display:flex;align-items:center;gap:8px;width:100%;height:auto;padding:10px 0;border:0;border-bottom:0.5px solid var(--dsw-alias-border-l2);border-radius:0;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;text-align:left;cursor:pointer}
 
-.grouphead:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
+button.grouphead:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
 
 .chevron{width:12px;flex:none;color:var(--dsw-alias-label-tertiary)}
 
@@ -20,17 +34,9 @@
 
 .rowbtn[data-locked="true"]{cursor:default}
 
-.row{display:flex;align-items:center;gap:8px;padding:0 8px;margin:0 -8px;border-bottom:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md, 8px)}
+.rowbtn{flex:1;display:flex;align-items:center;gap:14px;min-width:0;padding:10px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
 
-.row:last-child{border-bottom:0}
-
-@media (hover:hover){
-  .row:hover{background:var(--dsw-alias-interactive-bg-hover)}
-}
-
-.rowbtn{flex:1;display:flex;align-items:center;gap:14px;min-width:0;padding:12px 0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
-
-.rowbtn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
+.rowbtn:focus-visible{outline:var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:-2px;border-radius:var(--dsw-radius-sm, 6px)}
 
 .rowmain{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0}
 
@@ -48,9 +54,9 @@
 
 .rowactions{flex:none;display:flex;align-items:center;opacity:0;pointer-events:none;transition:opacity 120ms ease;margin-inline-end:-4px}
 
-.row:hover .rowactions,.row:focus-within .rowactions{opacity:1;pointer-events:auto}
+.rows :global(.arco-list-content) > :global(.arco-list-item).row:hover .rowactions,
+.rows :global(.arco-list-content) > :global(.arco-list-item).row:focus-within .rowactions{opacity:1;pointer-events:auto}
 
 @media (hover:none){
   .rowactions{opacity:1;pointer-events:auto}
 }
-

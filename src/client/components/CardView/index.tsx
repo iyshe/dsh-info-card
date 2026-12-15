@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CellRow } from '../Metric/index.tsx';
 import { presetFor, resolveCardBox } from '../../app/placement-presets.ts';
-import { cardRows, cardTitle } from '../../app/cards.ts';
+import { cardRows, cardTitle, cellLabelText } from '../../app/cards.ts';
 import { arcoPortalHost } from '../../app/arco-theme.ts';
 import { Popconfirm, popupProps } from '../../ui/arco.tsx';
 import { cardCustomStyle } from '../style.ts';
+import { labelRailStyle, useLabelRail } from '../LabelRail/index.tsx';
 import { CardTitle } from '../CardTitle/index.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
@@ -98,6 +99,7 @@ export function CardView({
   const triggerRef = useRef(null);
   const rows = cardRows(card);
   const cellList = rows.flatMap(row => row.cells);
+  const rail = useLabelRail(cellList.map((cell, index) => cellLabelText(cell, metrics[index])));
   const refreshable = metrics.some((metric: any) => metric !== undefined && metric.status !== 'link' && metric.format?.live === undefined);
   const single = cellList.length === 1 ? metrics[0] : undefined;
   const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
@@ -111,6 +113,7 @@ export function CardView({
   if (resolved.height !== undefined) rootStyle.height = resolved.height;
   Object.assign(rootStyle, resolved.align);
   Object.assign(rootStyle, cardCustomStyle(card));
+  Object.assign(rootStyle, labelRailStyle(rail));
   const open = event => {
     if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
   };
@@ -160,7 +163,7 @@ export function CardView({
     };
   }, [menuOpen]);
   let offset = 0;
-  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
+  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
     if (store.shouldIgnoreClick?.()) return;
     if (event.target.closest?.('[data-card-control]')) return;
     open(event);

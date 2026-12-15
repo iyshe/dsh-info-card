@@ -64,6 +64,16 @@ export function cardTitle(card) {
 }
 
 /**
+ * The text one cell displays as its label: the cell's custom display name
+ * first, then the metadata name, then the bare metadata id.
+ * @param {Cell} cell
+ * @param {{ label?: unknown } | undefined} metric
+ */
+export function cellLabelText(cell, metric) {
+  return cellDisplayLabel(cell) ?? metric?.label ?? cell?.metric
+}
+
+/**
  * Copy a card into the single supported shape. Unknown fields survive; `metrics`
  * and `layout` are dropped once the rows are derived.
  * @param {any} card

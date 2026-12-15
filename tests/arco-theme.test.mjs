@@ -24,7 +24,7 @@ registerHooks({
   },
 })
 
-const { applyArcoTokens, arcoPortalHost, resolveRgbTriple } = await import('../src/client/app/arco-theme.ts')
+const { applyArcoTokens, arcoPortalHost, registerArcoScope, resolveRgbTriple } = await import('../src/client/app/arco-theme.ts')
 
 function withDom(color, run) {
   const previous = {
@@ -85,6 +85,24 @@ test('host tokens are pushed onto the scope element', () => {
     assert.equal(applied.get('--primary-6'), '10,20,30')
     assert.equal(applied.get('--danger-6'), '10,20,30')
     assert.equal(applied.get('--success-6'), '10,20,30')
+    assert.equal(applied.get('--primary-3'), '10,20,30', 'focus rings follow the host brand when no focus token exists')
+    assert.equal(applied.get('--primary-1'), '10,20,30', 'derived palette steps are resolved')
+    assert.equal(applied.get('--danger-1'), '10,20,30')
+  })
+})
+
+test('a registered page scope receives the same palette and can be released', () => {
+  const applied = new Map()
+  withDom('rgb(10, 20, 30)', () => {
+    const scope = {
+      style: {
+        setProperty(name, value) { applied.set(name, value) },
+        removeProperty(name) { applied.delete(name) },
+      },
+    }
+    const cleanup = registerArcoScope(scope)
+    assert.equal(applied.get('--primary-6'), '10,20,30')
+    cleanup()
   })
 })
 
