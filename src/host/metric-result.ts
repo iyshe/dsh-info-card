@@ -2,6 +2,10 @@
 
 const DISPLAY_TYPES = new Set(['text', 'badge', 'bar', 'switch'])
 const COLOR_NAMES = new Set(['default', 'primary', 'secondary', 'danger', 'warn', 'success'])
+const COLOR_ALIASES: Record<string, string> = {
+  error: 'danger',
+  warning: 'warn',
+}
 const HEX_COLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
 
 export const UNCONFIGURED_CODES = new Set([
@@ -45,7 +49,8 @@ export function validateDisplayValue(def, value) {
 /** Accept a semantic theme name or a hex color; anything else means default. */
 export function normalizeColor(value) {
   if (typeof value !== 'string') return undefined
-  if (COLOR_NAMES.has(value)) return value
+  const name = COLOR_ALIASES[value] ?? value
+  if (COLOR_NAMES.has(name)) return name
   if (HEX_COLOR.test(value)) return value
   return undefined
 }

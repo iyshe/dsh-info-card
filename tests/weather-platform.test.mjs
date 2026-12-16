@@ -80,9 +80,9 @@ function wttrEnv(store, fetchImpl) {
   return env
 }
 
-test('the built-in catalog has 20 entries and no weather ids', () => {
+test('the built-in catalog has 21 entries and no weather ids', () => {
   const catalog = catalogDefs('en')
-  assert.equal(catalog.length, 20)
+  assert.equal(catalog.length, 21)
   assert.equal(catalog.filter(def => def.id.startsWith('weather-')).length, 0)
   assert.deepEqual(BUILTIN_PLATFORMS.map(platform => platform.id), ['system', 'dsh'])
 })
@@ -90,6 +90,7 @@ test('the built-in catalog has 20 entries and no weather ids', () => {
 test('weather- is not reserved while sys- and dsh- are', () => {
   assert.equal(isReservedId('sys-clock'), true)
   assert.equal(isReservedId('dsh-version'), true)
+  assert.equal(isReservedId('ds-balance'), true)
   assert.equal(isReservedId('weather-custom'), false)
   assert.equal(isReservedId('ark-session'), false)
 })
@@ -98,7 +99,7 @@ test('a fresh install has no wttr platform or weather metadata', () => {
   const { store } = makeStore(false)
   store.seed(seedDefs())
   assert.equal(wttrRuntime(store), undefined)
-  assert.deepEqual(store.defs.map(def => def.id), ['ds-balance'])
+  assert.deepEqual(store.defs, [])
 })
 
 test('the seven seeded definitions pass save-time validation', () => {

@@ -56,6 +56,7 @@ export function MetaModal({
   error,
 }) {
   const editing = def !== undefined && def !== null;
+  const builtin = def?.locked === true;
   const [draft, setDraft] = useState(() => draftOf(def));
   const initial = useRef(JSON.stringify(draft));
   const [testResult, setTestResult] = useState(null);
@@ -87,6 +88,10 @@ export function MetaModal({
 
   const payloadOf = base => {
     const colorScript = String(base.colorScript ?? '').trim();
+    if (builtin) return {
+      id: base.id,
+      colorScript
+    };
     return {
       id: base.id,
       label: base.label,
@@ -104,6 +109,7 @@ export function MetaModal({
     try {
       await store.call(editing ? 'update' : 'define', editing ? { id: payload.id, def: payload } : { def: payload });
       await store.loadDefinitions();
+      await store.refreshMetrics?.([payload.id]);
       await store.loadSnapshot('snapshot');
       onSaved();
     } catch (failure) {
@@ -146,24 +152,24 @@ export function MetaModal({
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
     width: 'min(760px, calc(100vw - 48px))',
   }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>}><Button size="small" onClick={testDraft}>{t('test')}</Button></DialogFooter>} {...popupProps()}><div className={css.dialog}>
-    <DialogSection title={t('sectionBasic')}><FieldGrid columns={1}>
-      <Field label={t('label')} help={t('helpMetaName')}><Input size="small" value={draft.label} maxLength={40} onChange={value => set({ label: value })} /></Field>
+    <DialogSection title={t('sectionBasic')} hint={builtin ? t('builtinColorOnlyHint') : undefined}><FieldGrid columns={1}>
+      <Field label={t('label')} help={t('helpMetaName')}><Input size="small" value={draft.label} maxLength={40} disabled={builtin} onChange={value => set({ label: value })} /></Field>
     </FieldGrid></DialogSection>
     <DialogSection title={t('sectionSource')}>
       {draft.platform !== '' && currentPlatform === undefined ? <div className={css.missing}>{t('platformMissing')}</div> : null}
       <FieldGrid>
         <Field label={t('preset')} help={t('helpMetaPlatform')}>
-          <Select size="small" value={draft.platform} onChange={value => set({ platform: value })} options={platformOptions} placeholder={t('choosePlatform')} />
+          <Select size="small" value={draft.platform} disabled={builtin} onChange={value => set({ platform: value })} options={platformOptions} placeholder={t('choosePlatform')} />
         </Field>
         <Field label={t('scriptLabel')} wide help={t('helpScriptLabel')}>
-          <ScriptEditor value={draft.script} onChange={value => set({ script: value })} model={model} label={t('scriptLabel')} placeholder="async function (ctx) { ... }" t={t} onFormat={formatScript} />
+          <ScriptEditor value={draft.script} onChange={value => set({ script: value })} model={model} label={t('scriptLabel')} placeholder="async function (ctx) { ... }" readOnly={builtin} t={t} onFormat={formatScript} />
         </Field>
       </FieldGrid>
     </DialogSection>
     <DialogSection title={t('sectionValue')}>
       <FieldGrid>
         <Field label={t('displayType')} help={t('helpDisplayType')}>
-          <Select size="small" value={draft.display.type} onChange={value => set({ display: { type: value } })} options={DISPLAY_TYPES.map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} />
+          <Select size="small" value={draft.display.type} disabled={builtin} onChange={value => set({ display: { type: value } })} options={DISPLAY_TYPES.map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} />
         </Field>
         <Field label={t('colorScriptLabel')} wide help={t('helpColorScriptLabel')}>
           <ScriptEditor value={draft.colorScript} onChange={value => set({ colorScript: value })} model={model} label={t('colorScriptLabel')} placeholder="async function (value, ctx) { return &quot;success&quot; }" t={t} onFormat={formatScript} />
@@ -171,7 +177,7 @@ export function MetaModal({
       </FieldGrid>
     </DialogSection>
     {live ? null : <DialogSection title={t('sectionRefreshMeta')}><FieldGrid>
-      <Field label={t('refreshInterval')} help={t('helpMetaRefresh')}><InputNumber size="small" style={{ width: 120 }} min={30} max={86400} step={30} value={draft.refresh?.intervalSec ?? 300} onChange={value => set({ refresh: { intervalSec: value } })} /></Field>
+      <Field label={t('refreshInterval')} help={t('helpMetaRefresh')}><InputNumber size="small" style={{ width: 120 }} min={30} max={86400} step={30} value={draft.refresh?.intervalSec ?? 300} disabled={builtin} onChange={value => set({ refresh: { intervalSec: value } })} /></Field>
     </FieldGrid></DialogSection>}
     <DialogSection title={t('preview')}><div className={css.preview}>{testMetric === null ? <span className={kit.hint}>{t('previewHint')}</span> : <span className={kit.chip}><MetricValue metric={testMetric} inline t={t} now={Date.now()} /></span>}</div></DialogSection>
     {errorText === '' ? null : <Alert type="error" content={errorText} />}

@@ -4,18 +4,20 @@
  * These definitions are supplied by code and never persisted: a fresh install,
  * an emptied data directory and an upgraded install all see the same entries.
  * Their values are JS function scripts; live clock entries are rendered by the
- * client and are the only built-in exception.
+ * client and are the only built-in exception. Only a user-edited color function
+ * is persisted, in the store's `builtinColors` map.
  */
 import { localize } from './presets/index.ts'
 
 const RESERVED_ID = /^(sys|dsh)-/
+const LEGACY_BALANCE_ID = 'ds-balance'
 const TEXT = { type: 'text' }
 
 export const LIVE_BUILTIN_IDS = ['sys-clock', 'sys-date', 'sys-weekday']
 
 /** @param {string} id @returns {boolean} */
 export function isReservedId(id) {
-  return typeof id === 'string' && RESERVED_ID.test(id)
+  return typeof id === 'string' && (RESERVED_ID.test(id) || id === LEGACY_BALANCE_ID)
 }
 
 /** @param {string} [locale] */
@@ -23,18 +25,22 @@ function picker(locale) {
   return { t: (en, zh) => localize({ en, zh }, locale ?? 'en') }
 }
 
-/** @param {string} [locale] */
-export function catalogDefs(locale = 'en') {
+/** @param {string} [locale] @param {Record<string, string>} [builtinColors] */
+export function catalogDefs(locale = 'en', builtinColors = undefined) {
   const { t } = picker(locale)
-  const def = input => ({
-    platform: input.platform,
-    ...(input.live === undefined ? { script: input.script } : { live: input.live }),
-    display: input.display ?? TEXT,
-    ...(input.refresh === undefined ? {} : { refresh: { intervalSec: input.refresh } }),
-    locked: true,
-    id: input.id,
-    label: input.label,
-  })
+  const def = input => {
+    const colorScript = builtinColors?.[input.id]
+    return {
+      platform: input.platform,
+      ...(input.live === undefined ? { script: input.script } : { live: input.live }),
+      display: input.display ?? TEXT,
+      ...(input.refresh === undefined ? {} : { refresh: { intervalSec: input.refresh } }),
+      ...(typeof colorScript === 'string' && colorScript.trim() !== '' ? { colorScript } : {}),
+      locked: true,
+      id: input.id,
+      label: input.label,
+    }
+  }
 
   return [
     def({ id: 'sys-clock', label: t('Time', '时间'), platform: 'system', live: 'time' }),
@@ -54,6 +60,7 @@ export function catalogDefs(locale = 'en') {
     def({ id: 'dsh-memory', label: t('Memory', '内存占用'), platform: 'dsh', script: 'async function (ctx) { return await ctx.system.memory }', refresh: 60 }),
     def({ id: 'dsh-node', label: t('Node version', 'Node 版本'), platform: 'dsh', script: 'async function (ctx) { return await ctx.system.node }', refresh: 600 }),
     def({ id: 'dsh-electron', label: t('Electron version', 'Electron 版本'), platform: 'dsh', script: 'async function (ctx) { return await ctx.system.electron }', refresh: 600 }),
+  def({ id: 'ds-balance', label: t('DeepSeek balance', 'DeepSeek 余额'), platform: 'dsh', script: 'async function (ctx) { const result = await ctx.integration.dsh.balance(true); return ctx.util.format.currency(result.value, result.currency === "USD" ? "$" : "¥") }', refresh: 300 }),
   def({ id: 'dsh-ds-today-cost', label: t('Spend today', '今日消费'), platform: 'dsh', script: 'async function (ctx) { const result = await ctx.integration.dsh.usage("account", "today", "cost"); return ctx.util.format.currency(result.value, result.currency === "USD" ? "$" : "¥") }', refresh: 300 }),
   def({ id: 'dsh-ds-today-tokens', label: t('Tokens today', '今日 Tokens'), platform: 'dsh', script: 'async function (ctx) { const result = await ctx.integration.dsh.usage("account", "today", "tokens"); return ctx.util.format.compact(result.value) }', refresh: 300 }),
   def({ id: 'dsh-ds-harness-today-cost', label: t('Harness spend today', 'Harness Key 今日消费'), platform: 'dsh', script: 'async function (ctx) { const result = await ctx.integration.dsh.usage("dsh", "today", "cost"); return ctx.util.format.currency(result.value, result.currency === "USD" ? "$" : "¥") }', refresh: 300 }),
@@ -71,7 +78,7 @@ export function catalogIds() {
  * @param {string} locale
  */
 export function mergedDefs(store, locale) {
-  return [...catalogDefs(locale), ...(store?.defs ?? [])]
+  return [...catalogDefs(locale, store?.builtinColors), ...(store?.defs ?? [])]
 }
 
 /**
@@ -80,7 +87,59 @@ export function mergedDefs(store, locale) {
  */
 export function pruneBuiltinCollisions(store) {
   const ids = catalogIds()
-  const present = (store?.defs ?? []).filter(def => ids.has(def?.id)).map(def => def.id)
-  if (present.length === 0) return []
-  return store.pruneDefs(present)
+  const collisions = (store?.defs ?? []).filter(def => ids.has(def?.id))
+  if (collisions.length === 0) return []
+  for (const def of collisions) {
+    const colorScript = def?.colorScript
+    if (typeof colorScript === 'string' && colorScript.trim() !== '' && typeof store.setBuiltinColor === 'function') {
+      store.setBuiltinColor(def.id, colorScript)
+    }
+  }
+  return store.pruneDefs(collisions.map(def => def.id))
+}
+
+/**
+ * Move stored DeepSeek balance definitions onto the built-in `ds-balance`
+ * entry and remap card references to it. The built-in value script replaces
+ * the stored one; a stored color function is kept as the built-in override.
+ * Idempotent: no matching definition means no store or layout write.
+ * @param {import('./stores/metrics-store.ts').MetricsStore} store
+ * @param {import('./stores/layout-store.ts').LayoutStore} layout
+ * @returns {{defs: string[], cards: string[]}}
+ */
+export function migrateBalanceDefinitions(store, layout) {
+  if (store?.balanceMigrated === true) return { defs: [], cards: [] }
+  const candidates = (store?.defs ?? []).filter(def => (
+    def?.platform === 'dsh'
+    && typeof def.script === 'string'
+    && def.script.includes('ctx.integration.dsh.balance')
+  ))
+  if (candidates.length === 0) {
+    if (typeof store?.markBalanceMigrated === 'function') store.markBalanceMigrated()
+    return { defs: [], cards: [] }
+  }
+  const colorScript = candidates
+    .map(def => def.colorScript)
+    .find(value => typeof value === 'string' && value.trim() !== '')
+  if (colorScript !== undefined
+    && store?.builtinColors?.[LEGACY_BALANCE_ID] === undefined
+    && typeof store.setBuiltinColor === 'function') {
+    store.setBuiltinColor(LEGACY_BALANCE_ID, colorScript)
+  }
+  const ids = new Set(candidates.map(def => def.id))
+  const removed = typeof store.pruneDefs === 'function' ? store.pruneDefs(ids) : []
+  const cards = typeof layout?.mapCards === 'function' ? layout.mapCards(card => {
+    let changed = false
+    const rows = (card.rows ?? []).map(row => ({
+      ...row,
+      cells: (row.cells ?? []).map(cell => {
+        if (!ids.has(cell?.metric)) return cell
+        changed = true
+        return { ...cell, metric: LEGACY_BALANCE_ID }
+      }),
+    }))
+    return changed ? { ...card, rows } : card
+  }) : []
+  if (typeof store?.markBalanceMigrated === 'function') store.markBalanceMigrated()
+  return { defs: removed, cards }
 }

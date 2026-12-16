@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHandlers } from './host/channel/handlers.ts'
 import { registerInfoCardRoute } from './host/channel/route.ts'
-import { pruneBuiltinCollisions } from './host/catalog.ts'
+import { migrateBalanceDefinitions, pruneBuiltinCollisions } from './host/catalog.ts'
 import { isCredentialRef } from './host/core/credential.ts'
 import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6, migrateDataV7, mergeDeepseekPlatform } from './host/core/migrate.ts'
 import { normalizeLegacyScripts } from './host/core/script-legacy.ts'
@@ -53,6 +53,9 @@ mergeDeepseekPlatform(store)
 normalizeLegacyScripts(store)
 store.seed(seedDefs())
   layout.seed(seedCard())
+  // Older accounts may still keep DeepSeek balance as a user metadata item
+  // (often with a generated id); move it onto the built-in entry and remap cards.
+  migrateBalanceDefinitions(store, layout)
   const presets = () => createPresets(store.platforms)
   const scheduler = new Scheduler()
   const credentials = () => {

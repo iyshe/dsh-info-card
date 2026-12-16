@@ -53,6 +53,9 @@ const definitions = {
       { name: 'ctx.util', kind: 'property', detail: 'Utility tools' },
       { name: 'ctx.integration', kind: 'property', detail: 'Third-party platform integrations' },
       { name: 'ctx.util.format', kind: 'property', detail: 'Formatting helpers' },
+      { name: 'ctx.util.regex', kind: 'property', detail: 'Regular expression helpers' },
+      { name: 'ctx.util.regex.test', kind: 'function', detail: 'test(text: text, pattern: text, flags: text?) → boolean' },
+      { name: 'ctx.util.regex.numbers', kind: 'function', detail: 'numbers(text: text) → number[] from text (signs, decimals, thousands, exponents)' },
       { name: 'ctx.util.error', kind: 'function', detail: 'error(name, message) → Error with name/code' },
       { name: 'ctx.util.requireParam', kind: 'function', detail: 'requireParam(name) → required parameter value' },
       { name: 'ctx.integration.dsh', kind: 'property', detail: 'DSH account integration helpers' },
@@ -100,6 +103,8 @@ test('ctx completions cover members, functions and nested context paths', () => 
   assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'sum' && item.kind === 'function'))
   assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'error' && item.kind === 'function'))
   assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'format'))
+  assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'regex'))
+  assert.deepEqual(completion('async function (ctx) { ctx.util.regex.').items.map(item => item.label), ['test', 'numbers'])
   assert.deepEqual(completion('async function (ctx) { ctx.integration.').items.map(item => item.label), ['dsh'])
   assert.deepEqual(completion('async function (ctx) { ctx.integration.dsh.').items.map(item => item.label), ['balance'])
   const request = completion('async function (ctx) { ctx.request({ ')
@@ -147,6 +152,10 @@ test('hover documentation resolves functions, parameters and system members', ()
   const legacyDoc = hoverAt(legacyText, legacyText.indexOf('error'), model)
   assert.match(legacyDoc.title, /ctx\.util\.error/)
   assert.match(legacyDoc.docs, /Error with name/)
+  const regexText = 'async function (ctx) { return ctx.util.regex.numbers("a1") }'
+  const regexDoc = hoverAt(regexText, regexText.indexOf('numbers'), model)
+  assert.equal(regexDoc.title, 'ctx.util.regex.numbers')
+  assert.match(regexDoc.docs, /number\[\]/)
   assert.equal(hoverAt('async function (ctx) { return ctx.nope }', 30, model), undefined)
 })
 
@@ -179,4 +188,9 @@ test('call signatures track the active positional argument', () => {
   const legacy = callContextAt(legacyText, legacyText.length, model)
   assert.equal(legacy.name, 'ctx.util.requireParam')
   assert.equal(legacy.args[0].name, 'name')
+  const regexText = 'async function (ctx) { ctx.util.regex.numbers('
+  const regex = callContextAt(regexText, regexText.length, model)
+  assert.equal(regex.name, 'ctx.util.regex.numbers')
+  assert.equal(regex.args[0].name, 'text')
+  assert.match(regex.description, /number\[\]/)
 })

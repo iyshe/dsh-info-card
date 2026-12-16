@@ -93,6 +93,22 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
         })
       }
 
+      const validateBuiltinColor = async (def) => {
+        const extra = Object.keys(def).filter(key => key !== 'id' && key !== 'colorScript')
+        if (extra.length > 0) {
+          return failure('builtin-readonly', extra[0], 'built-in metadata only allows editing the color function')
+        }
+        if (def.colorScript !== undefined && typeof def.colorScript !== 'string') {
+          return failure('invalid-script', 'colorScript', 'a color script must be text')
+        }
+        const colorScript = typeof def.colorScript === 'string' ? def.colorScript.trim() : ''
+        if (colorScript !== '') {
+          const scripts: any = await validateScripts({ colorScript })
+          if (!scripts.ok) return validationFailure(scripts.error)
+        }
+        return { colorScript }
+      }
+
       switch (endpoint) {
         case 'ping':
           return ok({ ok: true, ts: Date.now() })
@@ -143,6 +159,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             templates: templateCatalog(locale),
             defs,
             settings: store.settings,
+            builtinColors: store.builtinColors ?? {},
             secretRefs: store.load().secretRefs,
             dataDir,
             corrupt: { metrics: store.corruptPath ?? null, layout: layout.corruptPath ?? null },
@@ -166,6 +183,15 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           const def = payload.def
           if (!isRecord(def)) return failure('bad-request', 'def', 'def is required')
           if (def.id !== payload.id) return failure('id-mismatch', 'id', 'definition id must match the target id')
+          const builtin = defs.find(entry => entry.id === payload.id && entry.locked === true)
+          if (builtin !== undefined) {
+            const checkedColor: any = await validateBuiltinColor(def)
+            if (checkedColor.ok === false) return checkedColor
+            store.setBuiltinColor(payload.id, checkedColor.colorScript)
+            forgetObservedDependencies(`def:${payload.id}`)
+            const updated = mergedDefs(store, locale).find(entry => entry.id === payload.id)
+            return ok({ def: updated })
+          }
           if (!store.defs.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'definition does not exist')
           const checked = checkDef(def, { isCreate: false })
           if (!checked.ok) return validationFailure(checked.error)
@@ -377,16 +403,27 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
         case 'test': {
           if (!isRecord(payload) || !isRecord(payload.def)) return failure('bad-request', 'def', 'def is required')
           const testId = typeof payload.def.id === 'string' ? payload.def.id : undefined
-          const checked: any = validateDef(payload.def, {
-            platforms: catalog,
-            existing: store.defs.filter(entry => entry.id !== testId),
-            isCreate: true,
-            allowHttp: store.settings.allowHttp,
-          })
-          if (!checked.ok) return validationFailure(checked.error)
-          const scripts: any = await validateScripts(checked.def)
-          if (!scripts.ok) return validationFailure(scripts.error)
-          const def = normalizeDef(checked.def)
+          let candidate
+          const builtin = defs.find(entry => entry.id === testId && entry.locked === true)
+          if (builtin !== undefined) {
+            const checkedColor: any = await validateBuiltinColor(payload.def)
+            if (checkedColor.ok === false) return checkedColor
+            candidate = { ...builtin }
+            if (checkedColor.colorScript === '') delete candidate.colorScript
+            else candidate.colorScript = checkedColor.colorScript
+          } else {
+            const checked: any = validateDef(payload.def, {
+              platforms: catalog,
+              existing: store.defs.filter(entry => entry.id !== testId),
+              isCreate: true,
+              allowHttp: store.settings.allowHttp,
+            })
+            if (!checked.ok) return validationFailure(checked.error)
+            const scripts: any = await validateScripts(checked.def)
+            if (!scripts.ok) return validationFailure(scripts.error)
+            candidate = checked.def
+          }
+          const def = normalizeDef(candidate)
           const runtime: any = byId.get(def.platform)
           if (runtime === undefined) return failure('unknown-platform', 'platform', 'unknown platform')
           if (typeof runtime.probe !== 'function') return failure('probe-unavailable', 'def', 'this platform cannot probe')

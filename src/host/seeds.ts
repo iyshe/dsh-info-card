@@ -1,4 +1,4 @@
-/** First-run user metadata, legacy migration helpers and the default card. */
+/** Legacy migration helpers and the default card. Built-in metadata seeds itself. */
 import { materializeTemplateDefs, templatePlatform } from './templates/index.ts'
 
 /** Legacy weather platform, derived from the built-in weather template. */
@@ -17,15 +17,7 @@ export function seedArkDefs(locale = 'zh') {
 }
 
 export function seedDefs() {
-  return [
-    {
-      id: 'ds-balance',
-      label: 'DeepSeek 余额',
-      platform: 'dsh',
-  script: 'async function (ctx) { const result = await ctx.integration.dsh.balance(true); return ctx.util.format.currency(result.value, result.currency === "USD" ? "$" : "¥") }',
-      display: { type: 'text' },
-    },
-  ]
+  return []
 }
 
 /**

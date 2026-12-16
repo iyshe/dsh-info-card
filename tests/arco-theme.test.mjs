@@ -126,3 +126,17 @@ test('primary button ink follows the inverse host surface instead of fixed white
   assert.match(css, /\.arco-btn-primary:not\(\.arco-btn-disabled\):focus-visible/)
   assert.equal(/\.arco-btn-primary[^{]*\{[^}]*color:\s*#fff/i.test(css), false, 'no fixed white label')
 })
+
+test('alert background tints derive from host tokens in both themes', () => {
+  const css = readFileSync(new URL('../src/client/app/arco-theme.css', import.meta.url), 'utf8')
+  for (const [name, token] of [
+    ['--color-primary-light-1', '--dsw-alias-brand-primary'],
+    ['--color-danger-light-1', '--dsw-alias-state-error-primary'],
+    ['--color-success-light-1', '--dsw-alias-state-success-primary'],
+    ['--color-warning-light-1', '--dsw-alias-state-warn-primary'],
+  ]) {
+    const pattern = new RegExp(`${name}:\\s*color-mix\\(in srgb, var\\(${token}\\) \\d+%, var\\(--dsw-alias-bg-base\\)\\)`)
+    assert.match(css, pattern, `${name} follows ${token}`)
+  }
+  assert.match(css, /--color-link-light-1:\s*color-mix\(in srgb, var\(--dsw-alias-brand-primary\)/)
+})

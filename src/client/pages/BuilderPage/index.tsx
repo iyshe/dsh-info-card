@@ -13,6 +13,12 @@ import { SettingsPage } from '../SettingsPage/index.tsx';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
 const TAB_KEYS = ['platforms', 'metrics', 'cards', 'general'];
+
+export function DismissibleError({ error, onClose }) {
+  if (error === null || error === undefined) return null;
+  return <Alert type="error" closable content={`${error.code ?? ''} ${error.message ?? ''}`.trim()} onClose={onClose} />;
+}
+
 export function BuilderSection({
   ctx,
   store
@@ -63,5 +69,5 @@ export function BuilderSection({
   return <div className={css.builder}><div className={css.head}><div className={css.heading}><Typography.Title heading={5} className={css.title}>{t('panelTitle')}</Typography.Title><Typography.Text type="secondary" className={css.intro}>{t('panelSubtitle')}</Typography.Text></div><Space size={8} className={css.headactions}>{refreshAction}{action}</Space></div><div className={css.summary}><span>{`${summary.metrics} ${t('summaryMetrics')}`}</span><span aria-hidden="true">·</span><span>{`${summary.cards} ${t('summaryCards')}`}</span>{summary.attention === 0 ? null : <><span aria-hidden="true">·</span><Button size="mini" type="text" status="warning" className={css.attention} aria-pressed={attentionOnly} onClick={() => {
       setAttentionOnly(value => !value);
       navigate('metrics');
-    }}>{`${summary.attention} ${t('summaryAttention')}`}</Button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div role="tabpanel" aria-label={tabLabel(tab)}>{pane}</div>{formError === null ? null : <Alert type="error" content={`${formError.code ?? ''} ${formError.message ?? ''}`.trim()} />}</div>;
+    }}>{`${summary.attention} ${t('summaryAttention')}`}</Button></>}</div><SegmentedTabs label={t('tabsLabel')} tabs={tabs} value={tab} onChange={key => navigate(key)} /><div role="tabpanel" aria-label={tabLabel(tab)}>{pane}</div><DismissibleError error={formError} onClose={() => setFormError(null)} /></div>;
 }

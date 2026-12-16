@@ -424,6 +424,74 @@ test('settings validate and update the request policy', async () => {
   assert.equal(good.value.settings.timeoutMs, 5000)
 })
 
+test('built-in metadata only allows editing the color function', async () => {
+  const { handler, store } = harness({
+    fetchImpl: async () => new Response(JSON.stringify({ ip: '203.0.113.5' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  })
+  const colorScript = 'async function (value, ctx) { return "success" }'
+  const updated = await handler('update', {
+    id: 'sys-ip',
+    def: { id: 'sys-ip', colorScript },
+  }, undefined)
+  assert.equal(updated.ok, true)
+  assert.equal(updated.value.def.colorScript, colorScript)
+  assert.equal(store.builtinColors['sys-ip'], colorScript)
+
+  const definitions = await handler('definitions', {}, undefined)
+  assert.equal(definitions.value.defs.find(def => def.id === 'sys-ip').colorScript, colorScript)
+  assert.equal(definitions.value.builtinColors['sys-ip'], colorScript)
+
+  const refreshed = await handler('refresh', { force: true, metrics: ['sys-ip'] }, undefined)
+  assert.equal(refreshed.value.metrics.find(metric => metric.id === 'sys-ip').color, 'success')
+
+  const rejected = await handler('update', {
+    id: 'sys-ip',
+    def: { id: 'sys-ip', label: 'Changed', colorScript },
+  }, undefined)
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.error.code, 'builtin-readonly')
+  assert.equal(store.builtinColors['sys-ip'], colorScript)
+
+  const badScript = await handler('update', {
+    id: 'sys-ip',
+    def: { id: 'sys-ip', colorScript: 'not a function' },
+  }, undefined)
+  assert.equal(badScript.ok, false)
+  assert.equal(badScript.error.code, 'invalid-script')
+
+  const cleared = await handler('update', {
+    id: 'sys-ip',
+    def: { id: 'sys-ip', colorScript: '' },
+  }, undefined)
+  assert.equal(cleared.ok, true)
+  assert.equal(cleared.value.def.colorScript, undefined)
+  assert.equal(store.builtinColors['sys-ip'], undefined)
+})
+
+test('built-in metadata testing accepts only a color draft', async () => {
+  const { handler } = harness({
+    fetchImpl: async () => new Response(JSON.stringify({ ip: '203.0.113.5' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    }),
+  })
+  const tested = await handler('test', {
+    def: { id: 'sys-ip', colorScript: 'async function (value, ctx) { return "success" }' },
+  }, undefined)
+  assert.equal(tested.ok, true)
+  assert.equal(tested.value.status, 'ok')
+  assert.equal(tested.value.values[0].color, 'success')
+
+  const rejected = await handler('test', {
+    def: { id: 'sys-ip', script: 'async function (ctx) { return "changed" }' },
+  }, undefined)
+  assert.equal(rejected.ok, false)
+  assert.equal(rejected.error.code, 'builtin-readonly')
+})
+
 test('layout saves and reports revision conflicts', async () => {
   const { handler } = harness()
   const initial = await handler('layout', {}, undefined)

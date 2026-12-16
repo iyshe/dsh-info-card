@@ -68,6 +68,19 @@ test('definitions and settings survive a reload', () => {
   assert.equal(again.settings.timeoutMs, 5000)
 })
 
+test('built-in color overrides survive a reload and can be cleared', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  const colorScript = 'async function (value, ctx) { return "success" }'
+  store.setBuiltinColor('ds-balance', colorScript)
+  const reloaded = new MetricsStore(dir)
+  assert.equal(reloaded.builtinColors['ds-balance'], colorScript)
+  assert.equal(reloaded.toJSON().builtinColors['ds-balance'], colorScript)
+  reloaded.setBuiltinColor('ds-balance', '')
+  const cleared = new MetricsStore(dir)
+  assert.deepEqual(cleared.builtinColors, {})
+})
+
 test('the retired global refresh interval is ignored, not migrated', () => {
   const dir = tempDir()
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify({

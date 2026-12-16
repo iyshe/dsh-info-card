@@ -3,6 +3,7 @@ import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { Button, Checkbox, Form, Input, InputNumber, Typography } from '../../ui/arco.tsx';
 import { settingsDirty } from '../../app/format.ts';
+import { applyImport, exportConfig } from '../../app/config-io.ts';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
 export function SettingsPage({
@@ -17,8 +18,6 @@ export function SettingsPage({
   const [allowHttp, setAllowHttp] = useState(settings.allowHttp === true);
   const [io, setIo] = useState('');
   const [justSaved, setJustSaved] = useState(false);
-  const defs = definitions.defs ?? [];
-  const layout = state.layout;
   const draft = {
     timeoutMs: Number(timeoutValue),
     allowHttp: allowHttp === true
@@ -44,39 +43,7 @@ export function SettingsPage({
   const importConfig = async () => {
     try {
       const parsed = JSON.parse(io);
-      for (const platform of parsed.platforms ?? []) {
-        try {
-          await store.call('platform/define', {
-            platform
-          });
-        } catch (error) {
-          if (error.code === 'duplicate-id') await store.call('platform/update', {
-            id: platform.id,
-            platform
-          });else throw error;
-        }
-      }
-      for (const def of parsed.defs ?? []) {
-        try {
-          await store.call('define', {
-            def
-          });
-        } catch (error) {
-          if (error.code === 'duplicate-id') await store.call('update', {
-            id: def.id,
-            def
-          });else throw error;
-        }
-      }
-      if (parsed.layout !== undefined) {
-        await store.call('layout/save', {
-          revision: state.revision,
-          layout: parsed.layout
-        });
-        await store.loadLayout();
-      }
-      await store.loadDefinitions();
-      await store.loadSnapshot('snapshot');
+      await applyImport(store, parsed, { definitions, state });
       setFormError(null);
     } catch (error) {
       setFormError(error);
@@ -91,12 +58,7 @@ export function SettingsPage({
         flex: '132px'
       }} wrapperCol={{
         flex: 1
-      }} labelAlign="left" colon={false} className={css.fields}><Form.Item label={t('dataDir')}><span className={css.mono}>{`${definitions.dataDir.path} (${definitions.dataDir.source})`}</span></Form.Item><Form.Item label={t('configJson')}><span className={css.actions}><Button size="small" type="secondary" onClick={() => setIo(JSON.stringify({
-              version: 2,
-              platforms: definitions.platforms ?? [],
-              defs,
-              layout
-            }, null, 2))}>{t('exportConfig')}</Button><Button size="small" type="secondary" onClick={importConfig}>{t('importConfig')}</Button></span></Form.Item></Form><Input.TextArea autoSize={{
+      }} labelAlign="left" colon={false} className={css.fields}><Form.Item label={t('dataDir')}><span className={css.mono}>{`${definitions.dataDir.path} (${definitions.dataDir.source})`}</span></Form.Item><Form.Item label={t('configJson')}><span className={css.actions}><Button size="small" type="secondary" onClick={() => setIo(JSON.stringify(exportConfig(definitions, state), null, 2))}>{t('exportConfig')}</Button><Button size="small" type="secondary" onClick={importConfig}>{t('importConfig')}</Button></span></Form.Item></Form><Input.TextArea autoSize={{
         minRows: 8,
         maxRows: 18
       }} value={io} onChange={value => setIo(value)} /></section></div>;

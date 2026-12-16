@@ -83,14 +83,14 @@ const { MetricsPage, BuiltinGroup } = await import('../src/client/pages/MetricsP
 const { CardsPage } = await import('../src/client/pages/CardsPage/index.tsx')
 const { PlatformsPage } = await import('../src/client/pages/PlatformsPage/index.tsx')
 const { SettingsPage } = await import('../src/client/pages/SettingsPage/index.tsx')
-const { BuilderSection } = await import('../src/client/pages/BuilderPage/index.tsx')
+const { BuilderSection, DismissibleError } = await import('../src/client/pages/BuilderPage/index.tsx')
 const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
 const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
 const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
 const { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT } = await import('../src/client/app/script-defaults.ts')
 const { DOCK_INSET, EDGE_ZONE } = await import('../src/client/app/docking.ts')
-const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
+const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Select, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
 
 /** Walk the stub element tree: element types, their children and their prop children. */
 function walk(node, visit) {
@@ -963,6 +963,21 @@ test('settings split into policy and configuration, and save starts disabled', (
   assert.equal(save.props.disabled, true, 'no unsaved change means no save')
 })
 
+test('the shared page error can be dismissed manually', () => {
+  let closed = 0
+  const tree = DismissibleError({
+    error: { code: '', message: 'Unexpected end of JSON input' },
+    onClose: () => { closed += 1 },
+  })
+  const alert = collect(tree, element => element.type === Alert)[0]
+  assert.ok(alert)
+  assert.equal(alert.props.closable, true)
+  assert.match(texts(alert).join(' '), /Unexpected end of JSON input/)
+  alert.props.onClose()
+  assert.equal(closed, 1)
+  assert.equal(DismissibleError({ error: null, onClose: noop }), null)
+})
+
 test('the overlay hosts the in-place card editor', () => {
   const editingState = { ...state, cardEditor: { cardId: 'c1', trigger: null } }
   const editingStore = { ...store, getSnapshot: () => editingState, closeCardEditor: noop }
@@ -1226,18 +1241,42 @@ test('a script color tints the readout with the host semantic tokens', () => {
   assert.equal(badge, 'var(--dsw-alias-state-warn-primary)')
 })
 
-test('built-in metadata is a read-only group that opens on demand', () => {
+test('built-in metadata is a group that opens on demand and advertises color editing', () => {
   const defs = [{ id: 'sys-clock', label: 'Time', locked: true, preset: 'system', interface: 'clock' }]
   const renderRow = def => ({ type: 'li', props: { 'data-row': def.id }, children: [] })
   const collapsed = BuiltinGroup({ defs, attention: 0, open: false, onToggle: noop, t, renderRow })
   const collapsedText = texts(collapsed).join(' ')
   assert.match(collapsedText, /Built-in/)
-  assert.match(collapsedText, /Read-only/)
+  assert.match(collapsedText, /Color editable/)
   assert.doesNotMatch(collapsedText, /Time/, 'a collapsed group hides its rows')
 
   const expanded = BuiltinGroup({ defs, attention: 1, open: true, onToggle: noop, t, renderRow })
   assert.equal(collect(expanded, element => element.props?.['data-row'] === 'sys-clock').length, 1)
   assert.match(texts(expanded).join(' '), /1 need attention/)
+})
+
+test('the metadata editor unlocks only the color function for built-in items', () => {
+  const builtinDef = {
+    id: 'sys-clock', label: 'Time', platform: 'system', live: 'time',
+    display: { type: 'text' }, locked: true,
+  }
+  const tree = MetaModal({
+    ctx, store, t, active: 'en',
+    definitions: { ...definitions, defs: [...definitions.defs, builtinDef] },
+    def: builtinDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const expanded = expandLayout(tree)
+  assert.match(texts(expanded).join(' '), /only allows editing the color function/)
+  const inputs = collect(expanded, element => element.type === Input)
+  assert.ok(inputs.length > 0)
+  assert.ok(inputs.every(input => input.props.disabled === true), 'name input is read-only')
+  const selects = collect(expanded, element => element.type === Select && Array.isArray(element.props.options))
+  assert.ok(selects.length > 0)
+  assert.ok(selects.every(select => select.props.disabled === true), 'platform and display selects are read-only')
+  const editors = collect(tree, element => element.type === ScriptEditor)
+  assert.equal(editors.length, 2)
+  assert.equal(editors[0].props.readOnly, true, 'the value function is read-only')
+  assert.notEqual(editors[1].props.readOnly, true, 'the color function stays editable')
 })
 
 test('the metadata page keeps built-in rows out of the user list', () => {

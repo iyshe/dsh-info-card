@@ -21,7 +21,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false, platformSeeded: false }
+  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], builtinColors: {}, secretRefs: [], seeded: false, platformSeeded: false, balanceMigrated: false }
 }
 
 function normalizeState(raw) {
@@ -34,14 +34,22 @@ function normalizeState(raw) {
   }
   const defs = Array.isArray(raw.defs) ? raw.defs.filter(def => def !== null && typeof def === 'object' && !Array.isArray(def)) : []
   const platforms = Array.isArray(raw.platforms) ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry)) : []
+  const builtinColors = {}
+  if (raw.builtinColors !== null && typeof raw.builtinColors === 'object' && !Array.isArray(raw.builtinColors)) {
+    for (const [id, value] of Object.entries(raw.builtinColors)) {
+      if (typeof value === 'string' && value.trim() !== '') builtinColors[id] = value
+    }
+  }
   const state = {
     version: Number.isInteger(raw.version) ? raw.version : 1,
     settings,
     platforms,
     defs,
+    builtinColors,
     secretRefs: [],
     seeded: raw.seeded === true,
     platformSeeded: raw.platformSeeded === true,
+    balanceMigrated: raw.balanceMigrated === true,
   }
   state.secretRefs = collectRefs(state)
   return state
@@ -132,6 +140,14 @@ export class MetricsStore {
     return this.load().settings
   }
 
+  get builtinColors() {
+    return this.load().builtinColors
+  }
+
+  get balanceMigrated() {
+    return this.load().balanceMigrated === true
+  }
+
   persist() {
     const state = this.load()
     state.secretRefs = collectRefs(state)
@@ -202,6 +218,41 @@ export class MetricsStore {
     state.defs = state.defs.filter(entry => !doomed.has(entry.id))
     this.persist()
     return removed
+  }
+
+  /**
+   * Store or clear the color-function override for one built-in metadata id.
+   * The built-in definition itself stays code-supplied; only this override is
+   * persisted. Empty text removes the override.
+   * @param {string} id
+   * @param {unknown} colorScript
+   * @returns {string|undefined}
+   */
+  setBuiltinColor(id, colorScript) {
+    const state = this.load()
+    const current = state.builtinColors[id]
+    if (typeof colorScript === 'string' && colorScript.trim() !== '') {
+      const next = colorScript.trim()
+      if (current !== next) {
+        state.builtinColors[id] = next
+        this.persist()
+      }
+      return next
+    }
+    if (current !== undefined) {
+      delete state.builtinColors[id]
+      this.persist()
+    }
+    return undefined
+  }
+
+  /** Mark the one-time built-in balance metadata migration as done. */
+  markBalanceMigrated() {
+    const state = this.load()
+    if (state.balanceMigrated === true) return false
+    state.balanceMigrated = true
+    this.persist()
+    return true
   }
 
   /**
@@ -276,6 +327,6 @@ export class MetricsStore {
 
   toJSON() {
     const state = this.load()
-    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded }
+    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, builtinColors: state.builtinColors, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded, balanceMigrated: state.balanceMigrated }
   }
 }

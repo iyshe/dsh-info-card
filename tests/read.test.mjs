@@ -209,9 +209,13 @@ test('a color script tints the metric and failures fall back to default', async 
     scriptDef('broken', 'async function (ctx) { return "ok" }', {
       colorScript: 'async function (value, ctx) { throw new Error("boom") }',
     }),
+    scriptDef('aliased', 'async function (ctx) { return "ok" }', {
+      colorScript: 'async function (value, ctx) { return "error" }',
+    }),
   ], env)
   assert.equal(colored.get('colored').color, 'success')
   assert.equal(colored.get('colored').value, 'ok')
+  assert.equal(colored.get('aliased').color, 'danger')
   assert.equal(colored.get('broken').status, 'ok')
   assert.equal(colored.get('broken').color, undefined)
 })

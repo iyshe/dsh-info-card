@@ -22,6 +22,28 @@
   --color-fill-2: var(--dsw-alias-interactive-bg-hover);
   --color-fill-3: var(--dsw-alias-interactive-bg-active);
   --color-fill-4: var(--dsw-alias-interactive-bg-hover-accent);
+  /* Arco's alert and notice surfaces use these light tints. Derive them from
+     the host tokens so a dark theme keeps a dark tint under light text. */
+  --color-primary-light-1: color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, var(--dsw-alias-bg-base));
+  --color-primary-light-2: color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-bg-base));
+  --color-primary-light-3: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-bg-base));
+  --color-primary-light-4: color-mix(in srgb, var(--dsw-alias-brand-primary) 65%, var(--dsw-alias-bg-base));
+  --color-link-light-1: color-mix(in srgb, var(--dsw-alias-brand-primary) 20%, var(--dsw-alias-bg-base));
+  --color-link-light-2: color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, var(--dsw-alias-bg-base));
+  --color-link-light-3: color-mix(in srgb, var(--dsw-alias-brand-primary) 50%, var(--dsw-alias-bg-base));
+  --color-link-light-4: color-mix(in srgb, var(--dsw-alias-brand-primary) 65%, var(--dsw-alias-bg-base));
+  --color-danger-light-1: color-mix(in srgb, var(--dsw-alias-state-error-primary) 20%, var(--dsw-alias-bg-base));
+  --color-danger-light-2: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, var(--dsw-alias-bg-base));
+  --color-danger-light-3: color-mix(in srgb, var(--dsw-alias-state-error-primary) 50%, var(--dsw-alias-bg-base));
+  --color-danger-light-4: color-mix(in srgb, var(--dsw-alias-state-error-primary) 65%, var(--dsw-alias-bg-base));
+  --color-success-light-1: color-mix(in srgb, var(--dsw-alias-state-success-primary) 20%, var(--dsw-alias-bg-base));
+  --color-success-light-2: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, var(--dsw-alias-bg-base));
+  --color-success-light-3: color-mix(in srgb, var(--dsw-alias-state-success-primary) 50%, var(--dsw-alias-bg-base));
+  --color-success-light-4: color-mix(in srgb, var(--dsw-alias-state-success-primary) 65%, var(--dsw-alias-bg-base));
+  --color-warning-light-1: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 20%, var(--dsw-alias-bg-base));
+  --color-warning-light-2: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 35%, var(--dsw-alias-bg-base));
+  --color-warning-light-3: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 50%, var(--dsw-alias-bg-base));
+  --color-warning-light-4: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 65%, var(--dsw-alias-bg-base));
   --color-secondary: var(--dsw-alias-interactive-bg-hover);
   --color-secondary-hover: var(--dsw-alias-interactive-bg-active);
   --color-secondary-active: var(--dsw-alias-interactive-bg-hover-accent);

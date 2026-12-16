@@ -112,4 +112,25 @@ export class LayoutStore {
     this.state = next
     return { ok: true, layout: next }
   }
+
+  /**
+   * Rewrite cards in place, persisting once. The mapper returns the same
+   * object to leave a card untouched; a new object bumps the revision.
+   * @param {(card: Record<string, any>) => Record<string, any>} mapper
+   * @returns {string[]} touched card ids.
+   */
+  mapCards(mapper) {
+    const current = this.load()
+    const touched = []
+    const cards = current.cards.map(card => {
+      const mapped = mapper(card)
+      if (mapped !== card) touched.push(card.id)
+      return mapped
+    })
+    if (touched.length === 0) return []
+    const next = { ...current, revision: current.revision + 1, cards }
+    writeJsonFile(this.file, next)
+    this.state = next
+    return touched
+  }
 }

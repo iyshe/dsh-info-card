@@ -132,3 +132,45 @@ test('tools live under ctx.util and integration helpers under ctx.integration', 
   })
   assert.deepEqual(result, ['0cc175b9c0f1b6a831c399e269772661', 2, true, true, true, 'function'])
 })
+
+test('ctx.util.regex is available inside scripts', async () => {
+  const { host } = fixture()
+  const result = await runScript({
+    source: `async function (ctx) {
+      return {
+        ok: ctx.util.regex.test("Hello 42", "^hello", "i"),
+        first: ctx.util.regex.match("order 12.5 USD", "[0-9]+(?:[.][0-9]+)?"),
+        all: ctx.util.regex.matchAll("a1b22", "[0-9]+"),
+        groups: ctx.util.regex.groups("id=42", "(?<key>[a-z]+)=(?<value>[0-9]+)"),
+        numbers: ctx.util.regex.numbers("tax 1,234.50 and -0.5"),
+        replaced: ctx.util.regex.replace("a-b", "-", "+"),
+        parts: ctx.util.regex.split("a1b2", "[0-9]"),
+        escaped: ctx.util.regex.escape("a.b"),
+      }
+    }`,
+    kind: 'value',
+    host,
+  })
+  assert.deepEqual(result, {
+    ok: true,
+    first: '12.5',
+    all: ['1', '22'],
+    groups: { key: 'id', value: '42' },
+    numbers: [1234.5, -0.5],
+    replaced: 'a+b',
+    parts: ['a', 'b', ''],
+    escaped: 'a\\.b',
+  })
+})
+
+test('ctx.util.regex reports invalid patterns as script errors', async () => {
+  const { host } = fixture()
+  await assert.rejects(
+    runScript({
+      source: 'async function (ctx) { return ctx.util.regex.test("x", "(") }',
+      kind: 'value',
+      host,
+    }),
+    error => error.code === 'invalid-regex',
+  )
+})

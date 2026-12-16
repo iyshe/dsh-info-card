@@ -12,6 +12,10 @@ import { SCRIPT_LIMITS } from './script-limits.ts'
 
 export { SCRIPT_LIMITS }
 
+const REGEX_NUMBER_SOURCE = '(?<![A-Za-z0-9_.])[+-]?(?:(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?|(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?'
+const REGEX_ESCAPE_SOURCE = '[.*+?^${}()|[\\]\\\\]'
+const REGEX_ESCAPE_REPLACEMENT = '\\$&'
+
 const scriptScope = new AsyncLocalStorage<boolean>()
 
 function scriptError(code: string, message: string, extra: Record<string, unknown> = {}) {
@@ -358,6 +362,53 @@ function bootstrapCode(host: ScriptHost) {
         }
       }
       return current;
+    };
+    const __numberSource = ${JSON.stringify(REGEX_NUMBER_SOURCE)};
+    const __escapeSource = ${JSON.stringify(REGEX_ESCAPE_SOURCE)};
+    const __escapeReplacement = ${JSON.stringify(REGEX_ESCAPE_REPLACEMENT)};
+    const __regexCompile = (pattern, flags) => {
+      try {
+        return new RegExp(__util.text(pattern), __util.text(flags));
+      } catch (error) {
+        throw __makeError("invalid-regex", "invalid regular expression: " + (error && error.message ? error.message : String(error)));
+      }
+    };
+    const __regexAll = (text, regex) => {
+      const matches = [];
+      let match;
+      while ((match = regex.exec(text)) !== null) {
+        matches.push(match[0]);
+        if (match[0] === "") regex.lastIndex += 1;
+      }
+      return matches;
+    };
+    __util.regex = {
+      test: (value, pattern, flags) => __regexCompile(pattern, flags).test(__util.text(value)),
+      match: (value, pattern, flags) => {
+        const match = __regexCompile(pattern, flags).exec(__util.text(value));
+        return match === null ? "" : match[0];
+      },
+      matchAll: (value, pattern, flags) => {
+        const rawFlags = __util.text(flags);
+        const globalFlags = rawFlags.indexOf("g") === -1 ? rawFlags + "g" : rawFlags;
+        return __regexAll(__util.text(value), __regexCompile(pattern, globalFlags));
+      },
+      groups: (value, pattern, flags) => {
+        const match = __regexCompile(pattern, flags).exec(__util.text(value));
+        if (match === null || match.groups === undefined) return undefined;
+        return Object.assign({}, match.groups);
+      },
+      replace: (value, pattern, replacement, flags) => __util.text(value).replace(__regexCompile(pattern, flags), __util.text(replacement)),
+      split: (value, pattern, flags) => __util.text(value).split(__regexCompile(pattern, flags)),
+      numbers: (value) => {
+        const numbers = [];
+        for (const token of __regexAll(__util.text(value), new RegExp(__numberSource, "g"))) {
+          const number = Number(token.replace(/,/g, ""));
+          if (Number.isFinite(number)) numbers.push(number);
+        }
+        return numbers;
+      },
+      escape: (value) => __util.text(value).replace(new RegExp(__escapeSource, "g"), __escapeReplacement),
     };
     __util.requireParam = async (name) => {
       const value = await __ctx["params"][name];

@@ -51,7 +51,8 @@ export const DICT = {
     contentLayout: '内容布局', contentLayoutInline: '左右', contentLayoutStacked: '上下',
     refreshCard: '刷新卡片',
     summaryMetrics: '项元信息', summaryCards: '张卡片', summaryAttention: '项异常',
-    builtinGroup: '内置', mineGroup: '我的', lockedHint: '只读',
+    builtinGroup: '内置', mineGroup: '我的', lockedHint: '仅颜色可编辑',
+    builtinColorOnlyHint: '内置元信息只能编辑颜色函数，其余内容由插件固定。',
     noMetadataMatch: '没有匹配的元信息',
     referencePlaceholder: '输入固定值，或从下拉选择元信息',
     referenceHint: '输入任意文本作为固定值；从下拉选择一条元信息即保存为引用。',
@@ -142,7 +143,7 @@ export const DICT = {
     scriptLabel: '取值函数', colorScriptLabel: '颜色函数（可选）', previewHint: '点击“试取”查看当前展示形式的结果。',
     formatScript: '格式化', formatting: '格式化中…', formatFailed: '格式化失败',
     helpScriptLabel: 'JavaScript 函数源码，接收 ctx，返回当前展示形式需要的值；可写 async function (ctx) { ... }。',
-    helpColorScriptLabel: '可选函数 async function (value, ctx) { ... }，返回主题色名或 #hex；函数失败时回退默认色。',
+    helpColorScriptLabel: '可选函数 async function (value, ctx) { ... }，返回主题色名（default、primary、secondary、danger、warn、success）或 #hex；函数失败或返回其他值时回退默认色。',
     helpParamScript: 'JavaScript 函数源码，参数为 ctx；可读取其它平台参数、环境变量或调用内置函数。',
 
 
@@ -209,7 +210,8 @@ export const DICT = {
     contentLayout: 'Content layout', contentLayoutInline: 'Side by side', contentLayoutStacked: 'Stacked',
     refreshCard: 'Refresh card',
     summaryMetrics: 'metadata items', summaryCards: 'cards', summaryAttention: 'need attention',
-    builtinGroup: 'Built-in', mineGroup: 'Mine', lockedHint: 'Read-only',
+    builtinGroup: 'Built-in', mineGroup: 'Mine', lockedHint: 'Color editable',
+    builtinColorOnlyHint: 'Built-in metadata only allows editing the color function; the rest is fixed by the plugin.',
     noMetadataMatch: 'No matching metadata',
     referencePlaceholder: 'Type a fixed value, or pick metadata',
     referenceHint: 'Type any text to use a fixed value; pick a metadata item to store a reference.',
@@ -300,7 +302,7 @@ export const DICT = {
     scriptLabel: 'Value function', colorScriptLabel: 'Color function (optional)', previewHint: 'Click Test to preview the current display form.',
     formatScript: 'Format', formatting: 'Formatting…', formatFailed: 'Format failed',
     helpScriptLabel: 'JavaScript function source receiving ctx and returning the value required by the display form; async function (ctx) { ... } is supported.',
-    helpColorScriptLabel: 'Optional function async function (value, ctx) { ... } returning a theme color name or #hex; failures fall back to the default color.',
+    helpColorScriptLabel: 'Optional function async function (value, ctx) { ... } returning a theme color name (default, primary, secondary, danger, warn, success) or #hex; failures or other values fall back to the default color.',
     helpParamScript: 'JavaScript function source receiving ctx; it can read other platform parameters, environment variables or call built-in functions.',
 
 

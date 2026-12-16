@@ -1,4 +1,4 @@
-/** Metadata library page: user rows, the read-only built-in group, and the editor dialog. */
+/** Metadata library page: user rows, the built-in group with editable colors, and the editor dialog. */
 import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { statusLabel } from '../../app/i18n.ts';
@@ -11,7 +11,7 @@ import { MetaModal } from '../../components/MetaModal/index.tsx';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
 
-/** The built-in catalog group: collapsed by default, read-only rows, its own failure count. */
+/** The built-in catalog group: collapsed by default, its own failure count. */
 export function BuiltinGroup({
   defs,
   attention,
@@ -78,12 +78,12 @@ export function MetricsPage({
     const tone = statusTone(statusOf(def.id));
     const meta = metaOf(def);
     const body = <><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{def.label}</span><span className={css.rowmeta}>{meta}</span></span><span className={css.rowstate} data-tone={tone}>{statusLabel(t, statusOf(def.id))}</span><span className={css.rowrefs}>{`${cardsWithMetric(def.id)} ${t('summaryCards')}`}</span></>;
-    return <List.Item key={def.id} className={css.row} data-row="">{locked ? <div className={css.rowbtn} data-locked="true" tabIndex={0} aria-label={def.label}>{body}</div> : <div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
+    return <List.Item key={def.id} className={css.row} data-row=""><div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${def.label} ${t('modeEdit')}`} onClick={() => openEdit(def)} onKeyDown={event => {
       if (isRowActivation(event.key)) {
         event.preventDefault();
         openEdit(def);
       }
-    }}>{body}</div>}{locked ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+    }}>{body}</div>{locked ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
         key: 'edit',
         label: t('modeEdit'),
         onSelect: () => openEdit(def)

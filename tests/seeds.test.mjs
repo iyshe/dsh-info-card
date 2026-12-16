@@ -39,13 +39,15 @@ test('seed card is a valid layout', () => {
   assert.equal(checked.ok, true)
 })
 
-test('a fresh startup creates no user platforms or weather metadata', () => {
+test('a fresh startup creates no user metadata or platforms', () => {
   const dir = mkdtempSync(join(tmpdir(), 'info-card-fresh-'))
   apply({ get: () => undefined, inject: () => {} }, { dataDir: dir })
   const state = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
   assert.equal(state.version, 7)
   assert.deepEqual(state.platforms, [])
-  assert.deepEqual(state.defs.map(def => def.id), ['ds-balance'])
+  assert.deepEqual(state.defs, [])
+  assert.deepEqual(state.builtinColors, {})
+  assert.equal(state.balanceMigrated, true)
   const layoutState = JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))
   assert.equal(layoutState.cards.length, 1)
 })
