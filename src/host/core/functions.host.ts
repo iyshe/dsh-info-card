@@ -15,6 +15,10 @@ const ARK_ACTION = 'GetCodingPlanUsage'
 const ARK_VERSION = '2024-01-01'
 const ARK_SERVICE = 'ark'
 const DEFAULT_ARK_REGION = 'cn-beijing'
+const GITHUB_API_BASE = 'https://api.github.com'
+const GITHUB_API_VERSION = '2022-11-28'
+const GITHUB_OWNER_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/
+const GITHUB_REPO_PATTERN = /^[A-Za-z0-9._-]+$/
 
 const PUBLIC_IP_PROVIDERS = [
   'https://api64.ipify.org?format=json',
@@ -395,6 +399,107 @@ async function arkUsage(ctx, fields: any = {}) {
   return { value, limit: 100, resetsAt: window.resetsAt }
 }
 
+/** Normalize `/{owner}/{repo}` or `owner/repo` into the fixed GitHub API target. */
+function githubRepoOf(input) {
+  if (typeof input !== 'string') fail('invalid-repo', 'repository path must be a string')
+  const text = input.trim()
+  if (text === '') fail('invalid-repo', 'repository path is required')
+  const body = text.startsWith('/') ? text.slice(1) : text
+  if (body.includes('?') || body.includes('#') || body.includes('%')) {
+    fail('invalid-repo', 'repository path must not contain query, fragment or escape characters')
+  }
+  const segments = body.split('/')
+  if (segments.length !== 2) fail('invalid-repo', 'repository path must be /{owner}/{repo}')
+  const [owner, repo] = segments
+  if (owner === '' || repo === '' || owner.length > 39 || repo.length > 100) {
+    fail('invalid-repo', 'repository path must be /{owner}/{repo}')
+  }
+  if (!GITHUB_OWNER_PATTERN.test(owner)) fail('invalid-repo', 'repository owner is not valid')
+  if (!GITHUB_REPO_PATTERN.test(repo) || repo === '.' || repo === '..') {
+    fail('invalid-repo', 'repository name is not valid')
+  }
+  return {
+    key: `${owner}/${repo}`,
+    url: `${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+  }
+}
+
+/**
+ * One GET per repository in a refresh wave, shared by the three GitHub helpers.
+ * @param {Record<string, any>} ctx
+ * @param {unknown} rawRepo
+ */
+function githubRepoData(ctx, rawRepo) {
+  const repo = githubRepoOf(rawRepo)
+  const cache = cacheOf(ctx)
+  const key = `githubRepo:${repo.key}`
+  if (cache.has(key)) return cache.get(key)
+  const pending = (async () => {
+    let response: any
+    try {
+      response = await safeFetchJsonWithStatus({
+        url: repo.url,
+        method: 'GET',
+        headers: {
+          accept: 'application/vnd.github+json',
+          'x-github-api-version': GITHUB_API_VERSION,
+          'user-agent': 'dsh-info-card',
+        },
+        timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
+        maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
+        allowHttp: ctx.env.fetchPolicy?.allowHttp,
+        signal: ctx.signal,
+        fetchImpl: ctx.env.fetchImpl,
+        lookupImpl: ctx.env.lookupImpl,
+      })
+    } catch (error) {
+      fail(error.code ?? 'github-request-failed', error.message ?? 'GitHub request failed')
+    }
+    if (response.status === 404) fail('github-not-found', `GitHub repository not found: ${repo.key}`)
+    if (response.status === 403) fail('github-forbidden', 'GitHub returned HTTP 403 (rate limit or permission)')
+    if (response.status >= 300) fail(`github-http-${response.status}`, `GitHub returned HTTP ${response.status}`)
+    const body = response.json
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      fail('github-invalid-response', 'GitHub returned an unexpected response')
+    }
+    const counts: any = {}
+    for (const field of ['stargazers_count', 'watchers_count', 'forks_count']) {
+      const value = body[field]
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        fail('github-invalid-response', `GitHub response has no numeric ${field}`)
+      }
+      counts[field] = value
+    }
+    return counts
+  })()
+  cache.set(key, pending)
+  return pending.then(value => {
+    cache.set(key, value)
+    return value
+  }, error => {
+    if (cache.get(key) === pending) cache.delete(key)
+    throw error
+  })
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function githubStars(ctx, fields: any = {}) {
+  const data = await githubRepoData(ctx, fields.repo)
+  return data.stargazers_count
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function githubWatchers(ctx, fields: any = {}) {
+  const data = await githubRepoData(ctx, fields.repo)
+  return data.watchers_count
+}
+
+/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
+async function githubForks(ctx, fields: any = {}) {
+  const data = await githubRepoData(ctx, fields.repo)
+  return data.forks_count
+}
+
 export const hostFunctions = {
   getIp: getPublicIp,
   ipToLocation: getLocation,
@@ -402,4 +507,7 @@ export const hostFunctions = {
   dshBalance,
   dshUsage,
   arkUsage,
+  githubStars,
+  githubWatchers,
+  githubForks,
 }

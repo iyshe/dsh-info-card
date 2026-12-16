@@ -59,6 +59,17 @@ test('function catalog exposes typed inputs and outputs', () => {
   assert.equal(ark.output.type, 'record')
   assert.deepEqual(ark.output.fields.map(field => field.name), ['value', 'limit', 'resetsAt'])
   assert.equal(functions.find(entry => entry.id === 'md5').kind, 'pure')
+  const github = [
+    ['githubStars', 'ctx.integration.github.stars'],
+    ['githubWatchers', 'ctx.integration.github.watchers'],
+    ['githubForks', 'ctx.integration.github.forks'],
+  ]
+  for (const [id, path] of github) {
+    const entry = functions.find(item => item.id === id)
+    assert.equal(entry.path, path)
+    assert.deepEqual(entry.inputs.map(input => [input.name, input.type, input.required]), [['repo', 'text', true]])
+    assert.equal(entry.output, 'number')
+  }
 })
 
 test('the Ark function cache key distinguishes its window and measure', () => {

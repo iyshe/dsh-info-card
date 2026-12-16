@@ -10,7 +10,7 @@ test('the script API catalog documents ctx members, system fields, request optio
     'ctx.util.format', 'ctx.util.regex', 'ctx.util.regex.test', 'ctx.util.regex.match', 'ctx.util.regex.matchAll',
     'ctx.util.regex.groups', 'ctx.util.regex.replace', 'ctx.util.regex.split', 'ctx.util.regex.numbers',
     'ctx.util.regex.escape', 'ctx.util.error', 'ctx.util.maybeNumber', 'ctx.util.extract', 'ctx.util.requireParam',
-    'ctx.util.requireEnv', 'ctx.integration.ark', 'ctx.integration.dsh',
+    'ctx.util.requireEnv', 'ctx.integration.ark', 'ctx.integration.dsh', 'ctx.integration.github',
   ])
   assert.deepEqual(en.systemFields.map(field => field.name), SYSTEM_FIELD_KEYS)
   assert.deepEqual(en.requestOptions.map(option => option.name), ['method', 'url', 'headers', 'query', 'body', 'acceptTextJson', 'sign'])

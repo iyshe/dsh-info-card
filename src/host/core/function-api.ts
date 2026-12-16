@@ -24,6 +24,9 @@ export const FUNCTION_API_PATHS = {
   dshBalance: 'integration.dsh.balance',
   dshUsage: 'integration.dsh.usage',
   arkUsage: 'integration.ark.codingPlanUsage',
+  githubStars: 'integration.github.stars',
+  githubWatchers: 'integration.github.watchers',
+  githubForks: 'integration.github.forks',
 }
 
 export const UTIL_HELPER_PATHS = {

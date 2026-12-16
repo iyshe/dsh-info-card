@@ -27,6 +27,7 @@ const COPY = {
     'util.requireEnv': { en: 'requireEnv(name) → required environment variable', zh: 'requireEnv(name) → 必填环境变量', kind: 'function' },
     'integration.ark': { en: 'Volcengine Ark integration helpers', zh: '火山方舟集成助手' },
     'integration.dsh': { en: 'DSH account integration helpers', zh: 'DSH 账号集成助手' },
+    'integration.github': { en: 'GitHub repository integrations', zh: 'GitHub 仓库集成' },
   },
   system: {
     ip: { en: 'Public IP address', zh: '公网 IP 地址' },
