@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows and quotas. Platforms are namespaces for parameters and metadata; values come from expressions ($functions, $platform.parameters) or per-item requests, with request-level signers. Built-in platform templates create a platform's parameters and related metadata on demand; a fresh install creates no user platforms.",
+  "description": "Floating information cards for built-in system and Harness details, balances, DeepSeek account spend and tokens, Volcengine Ark Coding Plan windows and quotas. Platforms are namespaces for parameters and metadata; values are JavaScript functions hosted in a QuickJS sandbox with a ctx API, and metadata can optionally provide a color function. Built-in platform templates create a platform's parameters and related metadata on demand; a fresh install creates no user platforms.",
   "main": "lib/index.js",
   "scripts": {
     "build": "node scripts/build.mjs",
@@ -44,10 +44,19 @@
     "@babel/parser": "7.27.1",
     "@babel/traverse": "7.27.1",
     "@babel/types": "7.27.1",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.3",
+    "@jitl/quickjs-singlefile-mjs-release-sync": "0.32.0",
+    "@lezer/highlight": "^1.2.5",
     "@types/node": "26.6.11",
     "@types/react": "~18.3.32",
     "esbuild": "0.28.2",
     "lightningcss": "1.33.0",
+    "quickjs-emscripten-core": "0.32.0",
     "typescript": "7.0.2"
   }
 }

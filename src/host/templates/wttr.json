@@ -18,108 +18,50 @@
     {
       "id": "weather-current-temp",
       "label": { "zh": "当前温度", "en": "Current temperature" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": { "value": "$.current_condition[0].temp_C" },
-      "format": { "kind": "text", "template": "{value}°C" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const current = data.current_condition[0]; const value = current.temp_C; if (value === undefined || value === null) throw new Error(\"missing weather field\"); return (String(value) + \"°C\").trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-feels-like",
       "label": { "zh": "体感温度", "en": "Feels like" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": { "value": "$.current_condition[0].FeelsLikeC" },
-      "format": { "kind": "text", "template": "{value}°C" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const current = data.current_condition[0]; const value = current.FeelsLikeC; if (value === undefined || value === null) throw new Error(\"missing weather field\"); return (String(value) + \"°C\").trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-humidity",
       "label": { "zh": "湿度", "en": "Humidity" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": { "value": "$.current_condition[0].humidity" },
-      "format": { "kind": "text", "template": "{value}%" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const current = data.current_condition[0]; const value = current.humidity; if (value === undefined || value === null) throw new Error(\"missing weather field\"); return (String(value) + \"%\").trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-wind",
       "label": { "zh": "风", "en": "Wind" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": {
-        "value": "$.current_condition[0].windspeedKmph",
-        "limit": "$.current_condition[0].winddir16Point"
-      },
-      "format": { "kind": "text", "template": "{value} km/h {limit}" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const current = data.current_condition[0]; const value = current.windspeedKmph; const limit = current.winddir16Point; if (value === undefined || value === null || limit === undefined || limit === null) throw new Error(\"missing weather field\"); return (String(value) + \" km/h \" + String(limit)).trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-condition",
       "label": { "zh": "天气状况", "en": "Condition" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": { "value": "$.current_condition[0].weatherDesc[0].value" },
-      "format": { "kind": "text" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const value = data.current_condition[0].weatherDesc[0].value; if (value === undefined || value === null) throw new Error(\"missing weather field\"); return String(value).trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-today-range",
       "label": { "zh": "今日高低温", "en": "Today high/low" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": {
-        "value": "$.weather[0].maxtempC",
-        "limit": "$.weather[0].mintempC"
-      },
-      "format": { "kind": "text", "template": "{limit}–{value}°C" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const today = data.weather[0]; const value = today.maxtempC; const limit = today.mintempC; if (value === undefined || value === null || limit === undefined || limit === null) throw new Error(\"missing weather field\"); return (String(limit) + \"–\" + String(value) + \"°C\").trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "weather-tomorrow-range",
       "label": { "zh": "明日高低温", "en": "Tomorrow high/low" },
-      "value": {
-        "kind": "request",
-        "method": "GET",
-        "url": "https://wttr.in/{param:city}?format=j1",
-        "acceptTextJson": true
-      },
-      "extract": {
-        "value": "$.weather[1].maxtempC",
-        "limit": "$.weather[1].mintempC"
-      },
-      "format": { "kind": "text", "template": "{limit}–{value}°C" },
-      "display": { "type": "text", "options": {} },
+      "script": "async function (ctx) { const city = await ctx.params.city; const data = await ctx.request({ method: \"GET\", url: \"https://wttr.in/\" + city + \"?format=j1\", acceptTextJson: true }); const tomorrow = data.weather[1]; const value = tomorrow.maxtempC; const limit = tomorrow.mintempC; if (value === undefined || value === null || limit === undefined || limit === null) throw new Error(\"missing weather field\"); return (String(limit) + \"–\" + String(value) + \"°C\").trim() }",
+      "display": { "type": "text" },
       "refresh": { "intervalSec": 300 }
     }
   ]

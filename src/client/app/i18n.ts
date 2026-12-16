@@ -5,25 +5,25 @@ export const DICT = {
     drag: '拖动', edit: '编辑', remove: '删除', sortedTo: '已移至位置',
     refresh: '刷新', refreshAll: '全部刷新', details: '详情', close: '关闭', settings: '设置',
     loading: '加载中', unconfigured: '未配置', unavailable: '不可用', invalidMetric: '元信息已失效',
-    usage: '用量页', updated: '更新于', justNow: '刚刚', minutesAgo: '分钟前', hoursAgo: '小时前',
+ updated: '更新于', justNow: '刚刚', minutesAgo: '分钟前', hoursAgo: '小时前',
     daysAgo: '天前', stale: '数据已过期', readOnly: '只读', noCards: '还没有卡片',
     metrics: '元信息', cards: '卡片', general: '设置', newMetric: '新建元信息', newCard: '新建卡片',
     save: '保存', cancel: '取消', label: '名称', cardTitle: '标题', cellLabel: '显示名', cellLabelFallback: '留空使用：', cellLabelEmptyPlaceholder: '显示名（可选）',
     platformTemplate: '平台模板', selectTemplate: '选择模板', blankPlatform: '空白平台', helpPlatformTemplate: '选择模板会预填参数，并在创建平台时自动创建关联的元信息。', templateLocked: '模板参数的键名与类型已锁定，显示名和值可修改。', templateWillCreate: '将自动创建元信息：',
-    preset: '平台', interfaceName: '读取项',
-    includeBonus: '显示赠送余额', linkUrl: '用量页链接', url: '请求地址', method: '方法',
-    authType: '认证方式', authRef: '凭证引用', headerName: '头部/参数名', valuePath: '取值路径',
-    limitPath: '上限路径', resetsPath: '重置时间路径', currencyPath: '币种路径',
-    derive: '派生方式', dataKind: '数据语义', displayType: '展示形式', decimals: '小数位',
-    barHeight: '条高', thresholds: '阈值(逗号分隔)', showRemaining: '显示剩余',
-    showReset: '显示倒计时', onLabel: '开启文案', offLabel: '关闭文案', test: '试取',
-    testResult: '试取结果', shape: '字段形状', credentials: '凭证', configured: '已配置',
+    preset: '平台',
+
+ authRef: '凭证引用',
+
+ displayType: '展示形式',
+
+ test: '试取',
+    testResult: '试取结果', credentials: '凭证', configured: '已配置',
     notConfigured: '未配置', saveKey: '保存密钥', deleteConfirm: '删除后引用它的卡片会显示“元信息已失效”，确定删除？',
     affectedCards: '受影响的卡片', zone: '区域', order: '顺序', offsets: '偏移',
     dataDir: '数据目录', refreshInterval: '刷新间隔（秒）', timeout: '超时（毫秒）',
     allowHttp: '允许 HTTP', exportConfig: '导出', importConfig: '导入', configJson: '配置 JSON',
     noMetrics: '还没有元信息', zoneTopLeft: '左上角', zoneTopRight: '右上角', zoneBottomLeft: '左下角',
-    zoneBottomRight: '右下角', zoneDock: '输入框下方', unknownDisplay: '未知展示形式，已按文本显示',
+    zoneBottomRight: '右下角', zoneDock: '输入框下方',
     metricCount: '项元信息', pickMetrics: '选择 1–4 项元信息', rows: '逐行', inline: '并排',
     credentialUnavailable: '宿主凭证服务不可用', clearKey: '清除密钥',
     mainTab: '元信息', cardsTab: '卡片', settingsTab: '设置', add: '新建', modeCreate: '新建',
@@ -58,60 +58,60 @@ export const DICT = {
     referenceCurrent: '当前值',
     referenceMissing: '引用已失效', referenceUnavailable: '引用的元信息不可用',
     summaryRefs: '引用', affectedRefs: '被引用的元信息',
-    kindCurrency: '金额', kindPercent: '百分比', kindTokens: '令牌', kindCredits: '额度',
-    kindCount: '计数', kindBoolean: '布尔', kindText: '文本', kindLink: '链接',
-    displayText: '文本', displayBar: '进度条', displayBadge: '徽章', displaySwitch: '开关', displayLink: '链接',
-    builtinPlatformHint: '内置平台只读；新建平台后，到元信息页新建元信息并定义它的请求。',
+
+
+    displayText: '文本', displayBar: '进度条', displayBadge: '徽章', displaySwitch: '开关',
+    builtinPlatformHint: '内置平台只读；新建平台后，到元信息页新建元信息并定义它的取值函数。',
     tabsLabel: '页签', rowActions: '更多操作',
     statusOk: '正常', statusUnconfigured: '未配置', statusError: '取数失败', statusIdle: '未取数',
-    statusLoading: '取数中', statusLink: '链接', saved: '已保存', dirtyHint: '有未保存的修改',
+    statusLoading: '取数中', saved: '已保存', dirtyHint: '有未保存的修改',
     noAttention: '没有需要处理的元信息', showAll: '显示全部',
     sectionRefresh: '刷新策略', sectionConfig: '配置', sectionBasic: '基本信息', sectionContent: '内容',
     sectionAppearance: '外观', sectionSize: '尺寸', sectionSource: '数据来源', sectionValue: '取值',
-    sectionDisplay: '展示', sectionRefreshMeta: '刷新', sectionAuth: '认证',
+    sectionDisplay: '展示', sectionRefreshMeta: '刷新',
     helpPlatformName: '显示在平台列表里的名字，可随时修改。',
     helpPlatformId: '技术标识，创建后不可改；元信息通过它引用平台，只能用小写字母、数字和连字符。',
-    helpBaseUrl: '平台根地址，例如 https://api.openai.com；元信息的请求路径会拼在它后面。',
-    helpAuthType: '平台要求的认证方式；none 表示请求不需要密钥。',
-    helpAuthName: 'header/query 认证使用的头名或参数名，例如 Authorization 或 api_key。',
-    helpCredential: '密钥只写入宿主凭证库，数据文件里只保留引用名，不会显示明文。',
-    helpParamKey: '参数名，模板里用 {参数名} 引用，只能用字母、数字和下划线。',
-    helpParamLabel: '给人看的参数名称。',
-    helpParamValue: '该平台所有元信息共享的参数值。',
+
+
+
+
+
+
+
     helpMetaName: '这条元信息在卡片上显示的标签。',
     helpMetaPlatform: '选择从哪个平台取数。',
-    helpMetaInterface: '内置平台由代码定义可读取的内容；同一读取项可被多条元信息共用。',
-    helpMetaReadout: '内置平台由代码定义可读取的内容；同一读取项可被多条元信息共用。',
-    readoutName: '读取项',
-    chooseReadout: '选择读取项',
-    requestMethod: '方法',
-    requestPath: '路径',
-    requestQuery: '查询参数（JSON）',
-    requestBody: '请求体（JSON）',
-    helpRequestMethod: 'GET 从地址读取，POST 提交请求体。',
-    helpRequestPath: '相对平台地址的路径，以 / 开头；可用 {参数名} 引用平台参数。',
-    helpRequestQuery: 'JSON 对象，作为查询参数；值可含 {参数名}。',
-    helpRequestBody: 'JSON，作为 POST 请求体；可含 {参数名}。',
-    acceptTextJson: '响应是 text/plain 包装的 JSON',
-    helpAcceptTextJson: '仅当服务端用 text/plain 返回 JSON 时勾选；其它安全校验保持不变。',
-    textTemplate: '文本模板',
-    helpTextTemplate: '可选读数模板，用 {value} 与 {limit} 占位，例如 {value} km/h {limit}。',
-    invalidRequestJson: '查询参数或请求体的 JSON 格式不正确。',
-    helpMetaRefresh: '多久重新取一次数；同一请求的多条元信息按最快间隔共享一次请求。',
-    helpDataKind: '数值的语义，决定单位、格式与可用的展示形式。',
-    helpDisplayType: '文本、进度条、徽章、开关或链接。',
-    helpValuePath: '从 JSON 里取值的位置，例如 $.data.balance；$ 表示整个响应。',
-    helpLimitPath: '上限值的位置，用于计算百分比或剩余量。',
-    helpDerive: '原值、剩余量或数组求和；百分比可选已用比例或剩余比例。',
-    helpDecimals: '数值保留的小数位（0–4）。',
-    helpBarHeight: '进度条的粗细（2–12）。',
-    helpThresholds: '逗号分隔的百分比阈值，用于变色，例如 60,85。',
-    helpShowRemaining: '在数值后追加剩余量。',
-    helpShowReset: '在数值后追加重置倒计时。',
-    helpOnLabel: '开关打开时显示的文案。',
-    helpOffLabel: '开关关闭时显示的文案。',
-    helpLinkUrl: '链接卡片点击后打开的地址。',
-    helpIncludeBonus: '余额下方是否显示赠送余额。',
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    helpMetaRefresh: '多久重新取一次数；同一刷新波次内的相同请求只取一次。',
+
+    helpDisplayType: '文本、徽章、进度条或开关。',
+
+
+
+
+
+
+
+
+
+
+
+
     helpCardTitle: '显示在卡片顶部；留空则不显示，也不占位。',
     helpCardBackground: '卡片背景色；留空跟随宿主主题。',
     helpCardTextColor: '卡片文字色；留空跟随宿主主题。',
@@ -124,58 +124,64 @@ export const DICT = {
     platformsTab: '平台', newPlatform: '新建平台', editPlatform: '编辑平台', platformDetail: '平台详情',
     deletePlatformTitle: '删除平台', deletePlatformConfirm: '删除后引用它的元信息会显示「平台已失效」，确定删除？',
     platformParams: '平台参数', addParam: '添加参数', paramKey: '参数名', paramLabel: '显示名', paramValue: '参数值',
-    baseUrl: '平台地址', platformId: '标识', choosePlatform: '选择平台', chooseInterface: '选择读取项', platformMissing: '平台已失效',
+ platformId: '标识', choosePlatform: '选择平台', platformMissing: '平台已失效',
     builtin: '内置', builtinReadonly: '内置平台只读',
-    platformType: '平台类型', platformTypeHttp: 'HTTP 平台', adapterPlatform: '适配器',
-    sectionConnection: '连接', sectionConnectionHint: '该平台类型固定地址，只需填写以下字段。',
-    helpPlatformType: '选择平台类型；HTTP 平台自行填写地址与认证，适配器类型只填写它声明的连接字段。',
-    helpFixedBaseUrl: '该平台类型固定使用此地址，不能修改。',
+
+
+
+
     statusSignedIn: '已登录', statusSignedOut: '未登录', statusNoCredentials: '无需凭证',
     statusUnverified: '未验证', statusReady: '就绪', statusUnknown: '未知', statusMissingCredentials: '凭据未配置',
     reasonSignedOut: '登录后读取', reasonNoCredentials: '凭据未配置', reasonNoPlan: '无可用套餐',
     reasonNoWindow: '套餐中没有该窗口', reasonMissingKey: '需要 Key 标识',
     reasonUnknownReadout: '读取项已失效', reasonMissingInput: '引用的值不存在', reasonReferenceCycle: '引用形成循环',
+    reasonMissingParam: '参数未配置', reasonMissingEnv: '环境变量未设置', reasonMissingCredentials: '凭证未配置', reasonMissingArgument: '函数参数缺失', reasonUnknownReference: '引用的内容已失效',
     errorArkCredentials: '请检查 AK/SK 与方舟只读权限', errorArkRateLimited: '方舟限流，请稍后重试',
-    testShape: '试取结果', noPlatforms: '还没有平台',
-    paramType: '类型', typeText: '文本', typeBoolean: '布尔', typeSelect: '选项', typeSecret: '密钥', typeEnv: '环境变量', typeFunction: '函数',
-    typeExpression: '表达式', modeExpression: '表达式', expressionLabel: '表达式',
-    expressionPlaceholder: '输入表达式，$ 触发函数与变量补全', expressionSuggestions: '补全',
-    expressionInputs: '输入参数', expressionEnvHint: '继续输入环境变量名', expressionUnknownFunction: '未知函数',
+ noPlatforms: '还没有平台',
+    paramType: '类型', typeText: '文本', typeBoolean: '布尔', typeSelect: '选项', typeSecret: '密钥', typeEnv: '环境变量', typeScript: '函数',
+    scriptLabel: '取值函数', colorScriptLabel: '颜色函数（可选）', previewHint: '点击“试取”查看当前展示形式的结果。',
+    formatScript: '格式化', formatting: '格式化中…', formatFailed: '格式化失败',
+    helpScriptLabel: 'JavaScript 函数源码，接收 ctx，返回当前展示形式需要的值；可写 async function (ctx) { ... }。',
+    helpColorScriptLabel: '可选函数 async function (value, ctx) { ... }，返回主题色名或 #hex；函数失败时回退默认色。',
+    helpParamScript: 'JavaScript 函数源码，参数为 ctx；可读取其它平台参数、环境变量或调用内置函数。',
+
+
+
     deleteParamTitle: '删除参数', deleteParamConfirm: '删除后引用它的元信息会显示未配置，确定删除？',
-    paramOptions: '选项（逗号分隔）', paramEnvName: '环境变量名', paramRef: '凭证引用', paramFn: '函数', paramArgs: '参数（JSON）',
-    valueMode: '取值方式', modeParam: '参数', modeFunction: '函数', modeRequest: '请求',
-    requestUrl: '请求地址', requestHeaders: '请求头（JSON）', signScheme: '签名方案', signCredentials: '签名凭证（JSON）', signOptions: '签名选项（JSON）',
-    chooseFunction: '选择函数', functionFields: '函数参数', previewParams: '预览参数', platformReady: '参数齐全', platformMissingParams: '缺少参数',
-    helpRequestUrl: '完整请求地址；用 {param:名称} 引用平台参数，{env:NAME} 引用环境变量。',
-    helpSignCredentials: '签名器角色到平台参数的映射，例如 {"ak":"accessKeyId","sk":"secretAccessKey"}。',
-    helpSignOptions: '签名器附加选项，例如 {"region":"{param:region}","service":"ark"}。',
-    helpParamType: '文本/布尔/选项直接给值；密钥只存引用；环境变量读进程环境；表达式用 $函数(...)、$平台.参数 与 $env.NAME。',
-    helpParamFnArgs: '表达式里用 $函数(...) 调用；输入 $ 触发补全，参数可以是函数、变量或字面量。',
-    noFunctions: '没有可用函数', duplicateParamKey: '参数名重复',
+    paramOptions: '选项（逗号分隔）', paramEnvName: '环境变量名', paramRef: '凭证引用',
+
+
+
+
+
+
+    helpParamType: '文本/布尔/选项直接给值；密钥只存引用；环境变量读进程环境；函数参数用 JavaScript 函数源码（async function (ctx) { ... }）。',
+
+ duplicateParamKey: '参数名重复',
   },
   en: {
     drag: 'Drag', edit: 'Edit', remove: 'Remove', sortedTo: 'Moved to position',
     refresh: 'Refresh', refreshAll: 'Refresh all', details: 'Details', close: 'Close', settings: 'Settings',
     loading: 'Loading', unconfigured: 'Not configured', unavailable: 'Unavailable', invalidMetric: 'Metadata is missing',
-    usage: 'Usage page', updated: 'Updated', justNow: 'just now', minutesAgo: 'm ago', hoursAgo: 'h ago',
+ updated: 'Updated', justNow: 'just now', minutesAgo: 'm ago', hoursAgo: 'h ago',
     daysAgo: 'd ago', stale: 'Data is stale', readOnly: 'Read-only', noCards: 'No cards yet',
     metrics: 'Metadata', cards: 'Cards', general: 'Settings', newMetric: 'New metadata item', newCard: 'New card',
     save: 'Save', cancel: 'Cancel', label: 'Label', cardTitle: 'Title', cellLabel: 'Display label', cellLabelFallback: 'Leave blank to use: ', cellLabelEmptyPlaceholder: 'Display label (optional)',
     platformTemplate: 'Platform template', selectTemplate: 'Choose template', blankPlatform: 'Blank platform', helpPlatformTemplate: 'Choosing a template fills in the parameters and creates its related metadata with the platform.', templateLocked: 'Template parameter keys and types are locked; display labels and values remain editable.', templateWillCreate: 'Metadata items created with the platform: ',
-    preset: 'Platform', interfaceName: 'Readout',
-    includeBonus: 'Include bonus credit', linkUrl: 'Usage page URL', url: 'Endpoint URL', method: 'Method',
-    authType: 'Authentication', authRef: 'Credential reference', headerName: 'Header / parameter name',
-    valuePath: 'Value path', limitPath: 'Limit path', resetsPath: 'Reset-time path', currencyPath: 'Currency path',
-    derive: 'Derivation', dataKind: 'Data semantics', displayType: 'Display form', decimals: 'Decimals',
-    barHeight: 'Bar height', thresholds: 'Thresholds (comma separated)', showRemaining: 'Show remaining',
-    showReset: 'Show countdown', onLabel: 'On label', offLabel: 'Off label', test: 'Test',
-    testResult: 'Test result', shape: 'Field shape', credentials: 'Credential', configured: 'Configured',
+    preset: 'Platform',
+
+ authRef: 'Credential reference',
+
+ displayType: 'Display form',
+
+ test: 'Test',
+    testResult: 'Test result', credentials: 'Credential', configured: 'Configured',
     notConfigured: 'Not configured', saveKey: 'Save key', deleteConfirm: 'Removing it makes referencing cards show “Metadata is missing”. Continue?',
     affectedCards: 'Affected cards', zone: 'Zone', order: 'Order', offsets: 'Offsets',
     dataDir: 'Data directory', refreshInterval: 'Refresh interval (s)', timeout: 'Timeout (ms)',
     allowHttp: 'Allow HTTP', exportConfig: 'Export', importConfig: 'Import', configJson: 'Configuration JSON',
     noMetrics: 'No metadata yet', zoneTopLeft: 'Top left', zoneTopRight: 'Top right', zoneBottomLeft: 'Bottom left',
-    zoneBottomRight: 'Bottom right', zoneDock: 'Below composer', unknownDisplay: 'Unknown display form, shown as text',
+    zoneBottomRight: 'Bottom right', zoneDock: 'Below composer',
     metricCount: 'metadata items', pickMetrics: 'Pick 1-4 metadata items', rows: 'Rows', inline: 'Inline',
     credentialUnavailable: 'Host credential service is unavailable', clearKey: 'Clear key',
     mainTab: 'Metadata', cardsTab: 'Cards', settingsTab: 'Settings', add: 'New', modeCreate: 'New',
@@ -210,60 +216,60 @@ export const DICT = {
     referenceCurrent: 'Current value',
     referenceMissing: 'Reference is missing', referenceUnavailable: 'Referenced metadata is unavailable',
     summaryRefs: 'refs', affectedRefs: 'Referenced by',
-    kindCurrency: 'Currency', kindPercent: 'Percent', kindTokens: 'Tokens', kindCredits: 'Credits',
-    kindCount: 'Count', kindBoolean: 'Boolean', kindText: 'Text', kindLink: 'Link',
-    displayText: 'Text', displayBar: 'Bar', displayBadge: 'Badge', displaySwitch: 'Switch', displayLink: 'Link',
-    builtinPlatformHint: 'Built-in platforms are read-only. After creating a platform, add a metadata item on the Metadata tab and define its request.',
+
+
+    displayText: 'Text', displayBar: 'Bar', displayBadge: 'Badge', displaySwitch: 'Switch',
+    builtinPlatformHint: 'Built-in platforms are read-only. After creating a platform, add a metadata item on the Metadata tab and define its value function.',
     tabsLabel: 'Tabs', rowActions: 'More actions',
     statusOk: 'OK', statusUnconfigured: 'Not configured', statusError: 'Fetch failed', statusIdle: 'Not fetched',
-    statusLoading: 'Fetching', statusLink: 'Link', saved: 'Saved', dirtyHint: 'Unsaved changes',
+    statusLoading: 'Fetching', saved: 'Saved', dirtyHint: 'Unsaved changes',
     noAttention: 'Nothing needs attention', showAll: 'Show all',
     sectionRefresh: 'Refresh policy', sectionConfig: 'Configuration', sectionBasic: 'Basics', sectionContent: 'Content',
     sectionAppearance: 'Appearance', sectionSize: 'Size', sectionSource: 'Data source', sectionValue: 'Value',
-    sectionDisplay: 'Display', sectionRefreshMeta: 'Refresh', sectionAuth: 'Authentication',
+    sectionDisplay: 'Display', sectionRefreshMeta: 'Refresh',
     helpPlatformName: 'The name shown in the platform list; you can rename it later.',
     helpPlatformId: 'Technical id used by metadata items; fixed after creation, lowercase letters, digits and hyphens.',
-    helpBaseUrl: 'Root address of the platform, e.g. https://api.openai.com; a metadata request path is appended to it.',
-    helpAuthType: 'How the platform authenticates; none means requests need no secret.',
-    helpAuthName: 'Header or query parameter name used by header/query auth, e.g. Authorization or api_key.',
-    helpCredential: 'The secret is written to the host credential store; data files keep only the reference name.',
-    helpParamKey: 'Parameter name referenced as {name} in request templates; letters, digits and underscores only.',
-    helpParamLabel: 'Human-readable parameter name.',
-    helpParamValue: 'A value shared by every metadata item of this platform.',
+
+
+
+
+
+
+
     helpMetaName: 'The label this metadata item shows on a card.',
     helpMetaPlatform: 'Choose which platform this item reads from.',
-    helpMetaInterface: 'Built-in platforms define their readouts in code; several items can share one readout.',
-    helpMetaReadout: 'Built-in platforms define their readouts in code; several items can share one readout.',
-    readoutName: 'Readout',
-    chooseReadout: 'Pick a readout',
-    requestMethod: 'Method',
-    requestPath: 'Path',
-    requestQuery: 'Query (JSON)',
-    requestBody: 'Body (JSON)',
-    helpRequestMethod: 'GET reads from the URL; POST submits a body.',
-    helpRequestPath: 'Path relative to the platform address, starting with /; use {param} for platform parameters.',
-    helpRequestQuery: 'A JSON object sent as query parameters; values may contain {param}.',
-    helpRequestBody: 'JSON sent as the POST body; may contain {param}.',
-    acceptTextJson: 'Response is JSON served as text/plain',
-    helpAcceptTextJson: 'Tick only when the server serves JSON with text/plain; every other request guard stays unchanged.',
-    textTemplate: 'Text template',
-    helpTextTemplate: 'Optional readout template using {value} and {limit}, e.g. {value} km/h {limit}.',
-    invalidRequestJson: 'The query or body is not valid JSON.',
-    helpMetaRefresh: 'How often to refresh; items with the same request share one fetch at the fastest interval.',
-    helpDataKind: 'What the number means; drives units, formatting and the allowed display forms.',
-    helpDisplayType: 'Text, bar, badge, switch or link.',
-    helpValuePath: 'Where to read the value from the JSON, e.g. $.data.balance; $ means the whole response.',
-    helpLimitPath: 'Where the limit lives; used for percentages or remaining amounts.',
-    helpDerive: 'Original value, remaining amount, or array sum; percentages can use used/remaining ratio.',
-    helpDecimals: 'Decimal places kept for the value (0–4).',
-    helpBarHeight: 'Bar thickness (2–12).',
-    helpThresholds: 'Comma-separated percentage thresholds for colouring, e.g. 60,85.',
-    helpShowRemaining: 'Append the remaining amount after the value.',
-    helpShowReset: 'Append the reset countdown after the value.',
-    helpOnLabel: 'Text shown when a switch is on.',
-    helpOffLabel: 'Text shown when a switch is off.',
-    helpLinkUrl: 'Where a link card opens.',
-    helpIncludeBonus: 'Whether the bonus credit appears under the balance.',
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    helpMetaRefresh: 'How often to refresh; identical requests in the same refresh wave are fetched once.',
+
+    helpDisplayType: 'Text, badge, bar or switch.',
+
+
+
+
+
+
+
+
+
+
+
+
     helpCardTitle: 'Shown at the top of the card; leave blank to hide it without taking up space.',
     helpCardBackground: 'Card background; empty follows the host theme.',
     helpCardTextColor: 'Card text colour; empty follows the host theme.',
@@ -276,34 +282,40 @@ export const DICT = {
     platformsTab: 'Platforms', newPlatform: 'New platform', editPlatform: 'Edit platform', platformDetail: 'Platform details',
     deletePlatformTitle: 'Delete platform', deletePlatformConfirm: 'Metadata items using it will show "Platform is missing". Continue?',
     platformParams: 'Platform parameters', addParam: 'Add parameter', paramKey: 'Key', paramLabel: 'Label', paramValue: 'Value',
-    baseUrl: 'Base URL', platformId: 'ID', choosePlatform: 'Pick platform', chooseInterface: 'Pick a readout', platformMissing: 'Platform is missing',
+ platformId: 'ID', choosePlatform: 'Pick platform', platformMissing: 'Platform is missing',
     builtin: 'Built-in', builtinReadonly: 'Built-in platforms are read-only',
-    platformType: 'Platform type', platformTypeHttp: 'HTTP platform', adapterPlatform: 'Adapter',
-    sectionConnection: 'Connection', sectionConnectionHint: 'This platform type fixes the address; fill in the fields below.',
-    helpPlatformType: 'Choose a platform type; an HTTP platform asks for its own URL and auth, an adapter type asks only for the fields it declares.',
-    helpFixedBaseUrl: 'This platform type fixes the address; it cannot be changed.',
+
+
+
+
     statusSignedIn: 'Signed in', statusSignedOut: 'Signed out', statusNoCredentials: 'No credentials',
     statusUnverified: 'Unverified', statusReady: 'Ready', statusUnknown: 'Unknown', statusMissingCredentials: 'Credentials not configured',
     reasonSignedOut: 'Sign in to read', reasonNoCredentials: 'Credentials not configured', reasonNoPlan: 'No plan',
     reasonNoWindow: 'Window not in the plan', reasonMissingKey: 'Key ID required',
     reasonUnknownReadout: 'Readout is missing', reasonMissingInput: 'Referenced value is missing', reasonReferenceCycle: 'Reference cycle',
+    reasonMissingParam: 'Parameter not configured', reasonMissingEnv: 'Environment variable not set', reasonMissingCredentials: 'Credentials not configured', reasonMissingArgument: 'Function argument missing', reasonUnknownReference: 'Referenced item is missing',
     errorArkCredentials: 'Check the AK/SK and Ark read permission', errorArkRateLimited: 'Ark rate limit; try again later',
-    testShape: 'Test shape', noPlatforms: 'No platforms yet',
-    paramType: 'Type', typeText: 'Text', typeBoolean: 'Boolean', typeSelect: 'Select', typeSecret: 'Secret', typeEnv: 'Environment', typeFunction: 'Function',
-    typeExpression: 'Expression', modeExpression: 'Expression', expressionLabel: 'Expression',
-    expressionPlaceholder: 'Type an expression; $ opens function and variable completion', expressionSuggestions: 'Suggestions',
-    expressionInputs: 'Inputs', expressionEnvHint: 'Continue typing the environment variable name', expressionUnknownFunction: 'Unknown function',
+ noPlatforms: 'No platforms yet',
+    paramType: 'Type', typeText: 'Text', typeBoolean: 'Boolean', typeSelect: 'Select', typeSecret: 'Secret', typeEnv: 'Environment', typeScript: 'Function',
+    scriptLabel: 'Value function', colorScriptLabel: 'Color function (optional)', previewHint: 'Click Test to preview the current display form.',
+    formatScript: 'Format', formatting: 'Formatting…', formatFailed: 'Format failed',
+    helpScriptLabel: 'JavaScript function source receiving ctx and returning the value required by the display form; async function (ctx) { ... } is supported.',
+    helpColorScriptLabel: 'Optional function async function (value, ctx) { ... } returning a theme color name or #hex; failures fall back to the default color.',
+    helpParamScript: 'JavaScript function source receiving ctx; it can read other platform parameters, environment variables or call built-in functions.',
+
+
+
     deleteParamTitle: 'Delete parameter', deleteParamConfirm: 'Metadata items using it will show Not configured. Continue?',
-    paramOptions: 'Options (comma separated)', paramEnvName: 'Environment variable', paramRef: 'Credential reference', paramFn: 'Function', paramArgs: 'Arguments (JSON)',
-    valueMode: 'Value source', modeParam: 'Parameter', modeFunction: 'Function', modeRequest: 'Request',
-    requestUrl: 'Request URL', requestHeaders: 'Headers (JSON)', signScheme: 'Signing scheme', signCredentials: 'Signing credentials (JSON)', signOptions: 'Signing options (JSON)',
-    chooseFunction: 'Pick a function', functionFields: 'Function fields', previewParams: 'Preview parameters', platformReady: 'Parameters complete', platformMissingParams: 'Missing parameters',
-    helpRequestUrl: 'Full request URL; use {param:name} for platform parameters and {env:NAME} for environment variables.',
-    helpSignCredentials: 'Role-to-parameter map, e.g. {"ak":"accessKeyId","sk":"secretAccessKey"}.',
-    helpSignOptions: 'Signer options, e.g. {"region":"{param:region}","service":"ark"}.',
-    helpParamType: 'Text, boolean and select hold values; secret stores only a reference; env reads the process environment; expressions use $function(...), $platform.parameter and $env.NAME.',
-    helpParamFnArgs: 'Call functions as $function(...); type $ for completion. Arguments can be functions, variables or literals.',
-    noFunctions: 'No functions available', duplicateParamKey: 'Duplicate parameter key',
+    paramOptions: 'Options (comma separated)', paramEnvName: 'Environment variable', paramRef: 'Credential reference',
+
+
+
+
+
+
+    helpParamType: 'Text, boolean and select hold values; secret stores only a reference; env reads the process environment; script parameters hold JavaScript function source (async function (ctx) { ... }).',
+
+ duplicateParamKey: 'Duplicate parameter key',
   },
 }
 
@@ -318,7 +330,6 @@ export function statusKey(status: string | undefined): string {
   if (status === 'unconfigured') return 'statusUnconfigured'
   if (status === 'error') return 'statusError'
   if (status === 'loading') return 'statusLoading'
-  if (status === 'link') return 'statusLink'
   return 'statusIdle'
 }
 
@@ -350,6 +361,16 @@ const REASON_KEYS = {
   'unknown-readout': 'reasonUnknownReadout',
   'missing-input': 'reasonMissingInput',
   'reference-cycle': 'reasonReferenceCycle',
+  'param-cycle': 'reasonReferenceCycle',
+  'missing-param': 'reasonMissingParam',
+  'missing-env': 'reasonMissingEnv',
+  'missing-credential': 'reasonMissingCredentials',
+  'missing-credentials': 'reasonMissingCredentials',
+  'unknown-param': 'reasonUnknownReference',
+  'unknown-platform': 'reasonUnknownReference',
+  'unknown-arg': 'reasonMissingArgument',
+  'missing-arg': 'reasonMissingArgument',
+  'account-service-missing': 'reasonMissingCredentials',
 }
 
 /** Localized reason for a `unconfigured` metric; unknown reasons stay generic. */

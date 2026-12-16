@@ -1,9 +1,13 @@
 /** Private panel channel handlers: definitions, platforms, layout, settings, snapshot, test. */
 import { mergedDefs } from '../catalog.ts'
-import { validateDef, validateLayout, validatePlatform } from '../core/validate.ts'
+import { validateDef, validateLayout, validatePlatform, validatePlatformScripts, validateScripts } from '../core/validate.ts'
 import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
 import { createParamResolver } from '../core/resolver.ts'
+import { scriptApiCatalog } from '../core/script-api.ts'
+import { collectScriptDependencies } from '../core/script-deps.ts'
+import { forgetObservedDependencies } from '../core/script-context.ts'
+import { formatScriptSource } from '../core/script-format.ts'
 import { createPlatformRuntime } from '../presets/runtime.ts'
 import { functionCatalog, presetCatalog, signerCatalog } from '../presets/index.ts'
 import { getTemplate, materializeTemplateDefs, prepareTemplatePlatform, templateCatalog } from '../templates/index.ts'
@@ -24,11 +28,6 @@ function normalizeDef(def) {
   const stored = {
     ...def,
     label: typeof def.label === 'string' ? def.label.trim() : def.label,
-  }
-  delete stored.fields
-  if (def.format?.kind === 'link') {
-    delete stored.value
-    delete stored.extract
   }
   return stored
 }
@@ -54,9 +53,9 @@ function probeValue(metric) {
   if (metric === undefined) return []
   return [{
     label: metric.label ?? '',
-    text: metric.text ?? '',
+    display: metric.display?.type ?? 'text',
     value: metric.value ?? null,
-    percent: metric.percent ?? null,
+    color: metric.color ?? null,
   }]
 }
 
@@ -81,9 +80,9 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
       const byId = new Map(current.map(preset => [preset.id, preset]))
       env.runtimesById = byId
       const catalog = presetCatalog(current, locale)
-      const functions = functionCatalog(locale)
-      const signers = signerCatalog(locale)
-      const defs = mergedDefs(store, locale)
+          const functions = functionCatalog(locale)
+          const signers = signerCatalog(locale)
+          const defs = mergedDefs(store, locale)
 
       const checkDef = (def, { isCreate }): any => {
         return validateDef(def, {
@@ -119,6 +118,17 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
         }
 
         case 'definitions': {
+          const dependencyIndex = collectScriptDependencies({ defs, platforms: store.platforms })
+          const dependencies = {
+            params: Object.fromEntries([...dependencyIndex.paramRefs].map(([key, value]) => [key, {
+              defs: [...value.defs],
+              params: [...value.params],
+            }])),
+            platforms: Object.fromEntries([...dependencyIndex.platformRefs].map(([key, value]) => [key, {
+              defs: [...value.defs],
+              params: [...value.params],
+            }])),
+          }
           const platforms = await Promise.all(catalog.map(async entry => {
             const runtime = byId.get(entry.id)
             const status = runtime?.statusHook !== undefined ? await runtime.statusHook(env) : 'ready'
@@ -128,6 +138,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             platforms,
             functions,
             signers,
+            scriptApi: scriptApiCatalog(locale),
+            dependencies,
             templates: templateCatalog(locale),
             defs,
             settings: store.settings,
@@ -141,7 +153,10 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!isRecord(payload) || !isRecord(payload.def)) return failure('bad-request', 'def', 'def is required')
           const checked = checkDef(payload.def, { isCreate: true })
           if (!checked.ok) return validationFailure(checked.error)
+          const scripts: any = await validateScripts(checked.def)
+          if (!scripts.ok) return validationFailure(scripts.error)
           const stored = normalizeDef(checked.def)
+          forgetObservedDependencies(`def:${stored.id}`)
           store.define(stored)
           return ok({ def: stored })
         }
@@ -154,13 +169,17 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!store.defs.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'definition does not exist')
           const checked = checkDef(def, { isCreate: false })
           if (!checked.ok) return validationFailure(checked.error)
+          const scripts: any = await validateScripts(checked.def)
+          if (!scripts.ok) return validationFailure(scripts.error)
           const stored = normalizeDef(checked.def)
+          forgetObservedDependencies(`def:${stored.id}`)
           store.update(payload.id, stored)
           return ok({ def: stored })
         }
 
         case 'delete': {
           if (!isRecord(payload) || typeof payload.id !== 'string') return failure('bad-request', 'id', 'id is required')
+          forgetObservedDependencies(`def:${payload.id}`)
           return ok({ ...store.remove(payload.id), dependents: [] })
         }
 
@@ -185,6 +204,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             platforms: catalog,
           })
           if (!checked.ok) return validationFailure(checked.error)
+          const platformScripts: any = await validatePlatformScripts(checked.platform)
+          if (!platformScripts.ok) return validationFailure(platformScripts.error)
           if (template === undefined) {
             store.definePlatform(checked.platform)
             return ok({ platform: checked.platform })
@@ -207,6 +228,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
               allowHttp: store.settings.allowHttp,
             })
             if (!checkedDef.ok) return validationFailure(checkedDef.error)
+            const defScripts: any = await validateScripts(checkedDef.def)
+            if (!defScripts.ok) return validationFailure(defScripts.error)
             existingDefs.push(def)
           }
           const storedDefs = requestedDefs.map(normalizeDef)
@@ -226,6 +249,10 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             platforms: catalog,
           })
           if (!checked.ok) return validationFailure(checked.error)
+          const platformScripts: any = await validatePlatformScripts(checked.platform)
+          if (!platformScripts.ok) return validationFailure(platformScripts.error)
+          const previous = store.platforms.find(entry => entry.id === payload.id)
+          for (const param of previous?.params ?? []) forgetObservedDependencies(`param:${payload.id}:${param.key}`)
           store.updatePlatform(payload.id, payload.platform)
           return ok({ platform: payload.platform })
         }
@@ -235,12 +262,14 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (builtinIds().includes(payload.id)) return failure('builtin-platform', 'id', 'built-in platforms are read-only')
           if (!store.platforms.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'platform does not exist')
           const affected = store.defs.filter(def => def.platform === payload.id).map(def => def.id)
-          const token = `$${payload.id}.`
-          const affectedParams = store.platforms
-            .filter(platform => platform.id !== payload.id)
-            .flatMap(platform => platform.params ?? [])
-            .filter(param => typeof param.expression === 'string' && param.expression.includes(token)).length
-          const affectedItems = store.defs.filter(def => def.platform !== payload.id && JSON.stringify(def).includes(token)).length
+          const dependencies = collectScriptDependencies({ defs: store.defs, platforms: store.platforms })
+          const referenced = dependencies.platformRefs.get(payload.id)
+          const removedPlatform = store.platforms.find(entry => entry.id === payload.id)
+          const ownParamOwners = new Set((removedPlatform?.params ?? []).map(param => `${payload.id}:${param.key}`))
+          const affectedParams = referenced === undefined ? 0 : [...referenced.params].filter(owner => !ownParamOwners.has(owner)).length
+          const affectedItems = referenced === undefined ? 0 : [...referenced.defs]
+            .filter(id => store.defs.some(def => def.id === id && def.platform !== payload.id)).length
+          for (const param of removedPlatform?.params ?? []) forgetObservedDependencies(`param:${payload.id}:${param.key}`)
           store.removePlatform(payload.id)
           return ok({ removed: payload.id, affected, affectedParams, affectedItems })
         }
@@ -259,8 +288,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             paramResolver: undefined,
             paramCache: new Map(),
             fnCache: new Map(),
-            exprAstCache: new Map(),
-            exprCache: new Map(),
+            requestCache: new Map(),
             processEnv: env.processEnv ?? process.env,
           }
           const previewRuntimes = new Map(byId)
@@ -356,6 +384,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             allowHttp: store.settings.allowHttp,
           })
           if (!checked.ok) return validationFailure(checked.error)
+          const scripts: any = await validateScripts(checked.def)
+          if (!scripts.ok) return validationFailure(scripts.error)
           const def = normalizeDef(checked.def)
           const runtime: any = byId.get(def.platform)
           if (runtime === undefined) return failure('unknown-platform', 'platform', 'unknown platform')
@@ -367,6 +397,15 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             shape: null,
             error: probe.error ?? probe.metric?.error ?? null,
           })
+        }
+
+        case 'script/format': {
+          if (!isRecord(payload) || typeof payload.source !== 'string') return failure('bad-request', 'source', 'source is required')
+          try {
+            return ok({ source: formatScriptSource(payload.source) })
+          } catch (error) {
+            return failure(error?.code ?? 'invalid-script', error?.field ?? 'source', error?.message ?? 'the script is not valid JavaScript')
+          }
         }
 
         default:

@@ -21,7 +21,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 6, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false, platformSeeded: false }
+  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], secretRefs: [], seeded: false, platformSeeded: false }
 }
 
 function normalizeState(raw) {

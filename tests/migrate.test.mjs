@@ -311,9 +311,9 @@ test('migration v5 turns function values and parameters into expressions', () =>
 
   const ark = metrics.defs.find(def => def.id === 'ark-session')
   assert.equal(ark.platform, 'ark')
-  assert.equal(ark.value.kind, 'expression')
-  assert.match(ark.value.expression, /\$arkUsage\(/)
-  assert.equal(ark.format.kind, 'percent')
+  assert.equal(typeof ark.script, 'string')
+  assert.match(ark.script, /ctx\.integration\.ark\.codingPlanUsage/)
+  assert.equal(ark.display.type, 'bar')
 
   const layout = JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))
   assert.deepEqual(layout.cards[0].rows[0].cells, [{ metric: 'w' }, { metric: 'ark-session' }])

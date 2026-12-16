@@ -100,9 +100,8 @@ export function CardView({
   const rows = cardRows(card);
   const cellList = rows.flatMap(row => row.cells);
   const rail = useLabelRail(cellList.map((cell, index) => cellLabelText(cell, metrics[index])));
-  const refreshable = metrics.some((metric: any) => metric !== undefined && metric.status !== 'link' && metric.format?.live === undefined);
+  const refreshable = metrics.some((metric: any) => metric !== undefined && metric.live === undefined);
   const single = cellList.length === 1 ? metrics[0] : undefined;
-  const singleLink = single !== undefined && single.status === 'link' && single.link?.url;
   const label = cardTitle(card) ?? single?.label ?? t('details');
   const resolved = box ?? resolveCardBox(card, presetFor(undefined));
   const rootStyle: any = {};
@@ -114,9 +113,6 @@ export function CardView({
   Object.assign(rootStyle, resolved.align);
   Object.assign(rootStyle, cardCustomStyle(card));
   Object.assign(rootStyle, labelRailStyle(rail));
-  const open = event => {
-    if (singleLink) window.open(single.link.url, '_blank', 'noopener,noreferrer');
-  };
   const openMenu = () => {
     const rect = triggerRef.current?.getBoundingClientRect?.();
     if (rect === undefined || rect === null) return;
@@ -163,11 +159,7 @@ export function CardView({
     };
   }, [menuOpen]);
   let offset = 0;
-  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onClick={(event: any) => {
-    if (store.shouldIgnoreClick?.()) return;
-    if (event.target.closest?.('[data-card-control]')) return;
-    open(event);
-  }} onPointerDown={(event: any) => {
+  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onPointerDown={(event: any) => {
     if (event.button !== undefined && event.button !== 0) return;
     if (event.target.closest?.('[data-card-control], a, input, select, textarea')) return;
     onDragStart(event, card, index);
@@ -175,12 +167,6 @@ export function CardView({
     if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
       event.preventDefault();
       onMove(card.id, event.key === 'ArrowUp' ? -1 : 1);
-    }
-    if (event.key === 'Enter' || event.key === ' ') {
-      if (event.target === event.currentTarget) {
-        event.preventDefault();
-        open(event);
-      }
     }
     if (event.key === 'Escape' && menuOpen) {
       event.stopPropagation();

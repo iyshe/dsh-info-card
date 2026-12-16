@@ -12,10 +12,8 @@ function placeholder(id) {
   return {
     id,
     label: id,
-    text: '—',
-    status: 'ok',
+    status: 'loading',
     display: { type: 'text' },
-    format: {}
   };
 }
 

@@ -37,7 +37,7 @@ export function templateCatalog(locale = 'en') {
         value: param.type === 'secret' ? undefined : param.value,
         options: param.options,
         env: param.env,
-        expression: param.expression,
+        script: param.script,
         help: param.help === undefined ? undefined : localizeTemplateText(param.help, locale),
       })),
     },
@@ -73,16 +73,6 @@ export function templatePlatform(id, locale = 'en') {
   }
 }
 
-/**
- * Rewrite self-references (`$suggested.param`) to the final platform id.
- * Only expression strings are rewritten; request templates are host-relative.
- * @param {string} expression @param {string} fromId @param {string} toId
- */
-export function rewriteTemplateRefs(expression, fromId, toId) {
-  if (typeof expression !== 'string' || fromId === toId || fromId === '') return expression
-  return expression.split(`$${fromId}.`).join(`$${toId}.`)
-}
-
 function uniqueDefId(base, used) {
   if (!used.has(base)) return base
   for (let index = 2; ; index += 1) {
@@ -93,22 +83,18 @@ function uniqueDefId(base, used) {
 }
 
 /**
- * Materialize metadata definitions from a template. `usedIds` enables
- * collision-free ids for user-created instances; leave it undefined for the
- * original template ids used by legacy migration helpers.
+ * Materialize metadata definitions from a template. Template scripts read
+ * their own platform through ctx.params, so changing the platform id needs no
+ * source rewrite.
  * @param {string} templateId @param {string} platformId @param {string} locale
  * @param {Iterable<string>} [usedIds]
  */
 export function materializeDefsFromTemplate(template, platformId, locale = 'en', usedIds = undefined) {
-  const suggestedId = template.platform.id
   const used = usedIds === undefined ? undefined : new Set(usedIds)
   return template.defs.map(source => {
     const def = JSON.parse(JSON.stringify(source))
     def.platform = platformId
     def.label = localizeTemplateText(source.label, locale) || source.id
-    if (def.value?.kind === 'expression') {
-      def.value.expression = rewriteTemplateRefs(def.value.expression, suggestedId, platformId)
-    }
     delete def.locked
     if (used !== undefined) {
       def.id = uniqueDefId(source.id, used)
@@ -141,7 +127,6 @@ export function prepareTemplatePlatform(template, submitted, locale = 'en') {
     if (actual.type !== base.type) return fail(`params.${base.key}.type`, 'platform parameter types must match the template')
   }
   const finalId = typeof submitted?.id === 'string' ? submitted.id : ''
-  const suggestedId = template.platform.id
   const nextParams = baseParams.map(base => {
     const actual = params.find(param => param?.key === base.key)
     const label = typeof actual?.label === 'string' && actual.label.trim() !== '' ? actual.label.trim() : base.label
@@ -156,11 +141,8 @@ export function prepareTemplatePlatform(template, submitted, locale = 'en') {
       next.ref = secretRefForParam(finalId, base.key)
     } else if (base.type === 'env') {
       next.env = typeof actual?.env === 'string' && actual.env.trim() !== '' ? actual.env.trim() : base.env
-    } else if (base.type === 'expression') {
-      const expression = typeof actual?.expression === 'string' && actual.expression.trim() !== ''
-        ? actual.expression
-        : base.expression
-      next.expression = rewriteTemplateRefs(expression, suggestedId, finalId)
+    } else if (base.type === 'script') {
+      next.script = typeof actual?.script === 'string' && actual.script.trim() !== '' ? actual.script : base.script
     }
     return next
   })

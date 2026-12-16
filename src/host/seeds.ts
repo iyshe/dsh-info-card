@@ -22,9 +22,8 @@ export function seedDefs() {
       id: 'ds-balance',
       label: 'DeepSeek 余额',
       platform: 'dsh',
-      value: { kind: 'expression', expression: '$dshBalance(includeBonus: true)' },
-      format: { kind: 'currency' },
-      display: { type: 'text', options: {} },
+  script: 'async function (ctx) { const result = await ctx.integration.dsh.balance(true); return ctx.util.format.currency(result.value, result.currency === "USD" ? "$" : "¥") }',
+      display: { type: 'text' },
     },
   ]
 }

@@ -163,12 +163,10 @@ export function CardModal({
     return {
       id: cell.metric,
       label: def?.label ?? cell.metric,
-      text: '—',
-      status: 'ok',
+      status: 'loading',
       display: def?.display ?? {
         type: 'text'
-      },
-      format: def?.format ?? {}
+      }
     };
   }));
   const previewPreset = presetFor(effectiveAnchor({ anchor: draft.anchor, zone: draft.zone }, state?.slotLive), { wide: true });

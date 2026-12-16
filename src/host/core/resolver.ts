@@ -1,6 +1,6 @@
 /** Per-wave platform parameter resolver: memoized, concurrent-safe, cross-platform, cycle-guarded. */
-import { evaluateExpressionText } from './expression.eval.ts'
 import { missingError } from './params.ts'
+import { runParamScript } from './script-context.ts'
 
 function cycleError(platformId, key) {
   const error: any = new Error(`parameter cycle includes $${platformId}.${key}`)
@@ -102,14 +102,14 @@ export function createParamResolver(runtimesById, env, signal) {
       if (resolved === undefined) throw missingError('env', param.env ?? key)
       return resolved
     }
-    if (param.type === 'expression') {
-      if (typeof param.expression !== 'string') throw missingError('param', key)
-      return evaluateExpressionText(param.expression, {
-        resolver: resolverForParent(cacheKey),
-        env,
-        signal,
-        platformId,
+    if (param.type === 'script') {
+      if (typeof param.script !== 'string') throw missingError('param', key)
+      return runParamScript({
         platform: runtime,
+        param,
+        env,
+        resolver: resolverForParent(cacheKey),
+        signal,
       })
     }
     const error: any = new Error(`unknown parameter type: ${String(param.type)}`)

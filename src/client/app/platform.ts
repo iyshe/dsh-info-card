@@ -1,4 +1,5 @@
 /** Pure platform/parameter draft helpers shared by the platform and metadata dialogs. */
+import { DEFAULT_PARAM_SCRIPT } from './script-defaults.ts';
 
 export function localized(value, active) {
   if (value === null || value === undefined) return ''
@@ -7,18 +8,14 @@ export function localized(value, active) {
 }
 
 const SOURCE_LABELS = {
-  expression: { zh: '表达式', en: 'Expression' },
-  request: { zh: '请求', en: 'Request' },
-  link: { zh: '链接', en: 'Link' },
+  script: { zh: '函数', en: 'Function' },
 }
 
 /** Localized "platform · value kind" source label for one metadata definition. */
 export function metadataSourceOf(def, platforms, active) {
   const platform = (platforms ?? []).find(entry => entry.id === def.platform)
   const platformLabel = localized(platform?.label, active) || def.platform
-  const kind = def.format?.kind === 'link' ? 'link' : def.value?.kind
-  if (kind === undefined) return platformLabel
-  return `${platformLabel} · ${localized(SOURCE_LABELS[kind] ?? kind, active)}`
+  return `${platformLabel} · ${localized(SOURCE_LABELS.script, active)}`
 }
 
 /** DSH credential refs allow letters, digits and underscores; platform ids may carry hyphens. */
@@ -46,7 +43,7 @@ export function validSecretRef(ref) {
   return typeof ref === 'string' && REFERENCE.test(ref)
 }
 
-export const PARAM_TYPES = ['text', 'boolean', 'select', 'secret', 'env', 'expression']
+export const PARAM_TYPES = ['text', 'boolean', 'select', 'secret', 'env', 'script']
 
 export function defaultParam(type = 'text') {
   return {
@@ -57,7 +54,7 @@ export function defaultParam(type = 'text') {
     optionsText: '',
     ref: '',
     env: '',
-    expression: '',
+    script: type === 'script' ? DEFAULT_PARAM_SCRIPT : '',
   }
 }
 
@@ -70,7 +67,7 @@ export function paramDraftOf(param) {
     optionsText: Array.isArray(param?.options) ? param.options.join(', ') : '',
     ref: typeof param?.ref === 'string' ? param.ref : '',
     env: typeof param?.env === 'string' ? param.env : '',
-    expression: typeof param?.expression === 'string' ? param.expression : '',
+    script: typeof param?.script === 'string' ? param.script : '',
   }
 }
 
@@ -124,7 +121,7 @@ export function paramPayloadOf(draft, platformId) {
     return { ...base, ref: validSecretRef(draft.ref) ? draft.ref : secretRefForParam(platformId, key) }
   }
   if (type === 'env') return { ...base, env: String(draft.env ?? '').trim() }
-  return { ...base, expression: String(draft.expression ?? '').trim() }
+  return { ...base, script: String(draft.script ?? '').trim() }
 }
 
 /** @param {Record<string, any>} draft */

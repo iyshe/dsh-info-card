@@ -1,26 +1,15 @@
-/** Read a fetch group: expressions, requests, links — using the per-wave parameter resolver. */
-import { extractFields, finalizeMetric } from './extract.ts'
-import { evaluateExpressionText } from './expression.eval.ts'
+/** Read a fetch group by executing user scripts in the host sandbox. */
 import { resolverFor } from './resolver.ts'
-import { blank, failed, linkMetrics, unconfigured } from '../metric-result.ts'
-import { applySign, buildRequest, collectParams, requestOf } from './request.ts'
-import { safeFetchJson } from './fetch-guard.ts'
-
-function toFields(result) {
-  if (result !== null && typeof result === 'object' && !Array.isArray(result)) return result
-  return { value: result }
-}
+import { runDefScript } from './script-context.ts'
+import { blank, isUnconfiguredError, liveMetric, normalizeColor, okMetric, validateDisplayValue } from '../metric-result.ts'
 
 function errorReason(error) {
-  return { code: error?.code ?? 'expression-failed', message: error?.message ?? 'expression evaluation failed' }
-}
-
-function isUnconfigured(error) {
-  if (error?.unconfigured === true) return true
-  return ['missing-param', 'missing-env', 'missing-credential', 'unknown-param', 'unknown-platform', 'unknown-arg', 'missing-arg'].includes(error?.code)
+  return { code: error?.code ?? 'script-error', message: error?.message ?? 'script failed' }
 }
 
 /**
+ * Evaluate one fetch group's scripts and shape the snapshot metrics.
+ * Defs with the same platform and exact value script share one evaluation.
  * @param {Array<Record<string, any>>} defs
  * @param {Record<string, any>} platform
  * @param {Record<string, any>} env
@@ -32,82 +21,56 @@ export async function readGroup(defs, platform, env, signal) {
   const map = new Map()
   if (defs.length === 0) return map
   const resolver = resolverFor(env, platform, signal)
+  const valueCache = new Map()
 
-  const links = defs.filter(def => def?.format?.kind === 'link')
-  if (links.length > 0) {
-    for (const [id, metric] of linkMetrics(links, at, '')) map.set(id, metric)
-  }
-
-  // Expressions: identical expressions on the same platform share one result
-  // per refresh wave (including volatile calls).
-  const expressionCache = env.exprCache ?? (env.exprCache = new Map())
-  const ctx = { resolver, env, signal, platformId: platform.id, platform }
   for (const def of defs) {
-    if (def?.format?.kind === 'link') continue
-    const value = def?.value
-    if (value?.kind !== 'expression') continue
-    try {
-      const key = `${platform.id}|${value.expression}`
-      let result
-      if (expressionCache.has(key)) {
-        result = expressionCache.get(key)
-      } else {
-        result = await evaluateExpressionText(value.expression, ctx)
-        expressionCache.set(key, result)
-      }
-      map.set(def.id, finalizeMetric(def, toFields(result), at))
-    } catch (error) {
-      map.set(def.id, blank(def, isUnconfigured(error) ? 'unconfigured' : 'error', at, {
-        reason: error?.code,
-        error: errorReason(error),
-      }))
+    if (def?.live !== undefined) {
+      map.set(def.id, liveMetric(def, at))
+      continue
     }
-  }
-
-  const requestDefs = defs.filter(def => def?.format?.kind !== 'link' && requestOf(def) !== undefined)
-  if (requestDefs.length > 0) {
+    const cacheKey = `${platform.id}|${String(def.script ?? '')}`
+    let raw
     try {
-      const values: Record<string, any> = {}
-      const needed = new Set<string>()
-      for (const def of requestDefs) {
-        for (const key of collectParams(def)) needed.add(key)
-      }
-      for (const key of needed) values[key] = await resolver.resolve(platform.id, key)
-      const request = applySign(requestDefs[0], buildRequest(requestDefs[0], values, { allowHttp: env.fetchPolicy?.allowHttp === true }), values)
-      const raw = await safeFetchJson({
-        url: request.url.href,
-        method: request.method,
-        headers: request.headers,
-        body: request.body,
-        timeoutMs: env.fetchPolicy?.timeoutMs,
-        maxBytes: env.fetchPolicy?.maxResponseBytes,
-        allowHttp: env.fetchPolicy?.allowHttp,
-        allowTextJson: requestDefs[0]?.value?.acceptTextJson === true,
-        signal,
-        fetchImpl: env.fetchImpl,
-        lookupImpl: env.lookupImpl,
-      })
-      for (const entry of requestDefs) {
+      if (valueCache.has(cacheKey)) {
+        const cached = valueCache.get(cacheKey)
+        if (cached.ok === false) throw cached.error
+        raw = cached.value
+      } else {
         try {
-          map.set(entry.id, finalizeMetric(entry, extractFields(entry, raw), at))
+          raw = await runDefScript({ def, kind: 'value', env, platform, resolver, signal })
+          valueCache.set(cacheKey, { ok: true, value: raw })
         } catch (error) {
-          map.set(entry.id, blank(entry, 'error', at, { error: errorReason(error) }))
+          valueCache.set(cacheKey, { ok: false, error })
+          throw error
         }
       }
     } catch (error) {
-      if (isUnconfigured(error)) {
-        for (const [id, metric] of unconfigured(requestDefs, error?.code ?? 'missing-param', at)) map.set(id, metric)
-      } else {
-        for (const [id, metric] of failed(requestDefs, errorReason(error), at)) map.set(id, metric)
+      const status = isUnconfiguredError(error) ? 'unconfigured' : 'error'
+      map.set(def.id, blank(def, status, at, {
+        reason: error?.code,
+        error: errorReason(error),
+      }))
+      continue
+    }
+
+    let value
+    try {
+      value = validateDisplayValue(def, raw)
+    } catch (error) {
+      map.set(def.id, blank(def, 'error', at, { reason: error?.code, error: errorReason(error) }))
+      continue
+    }
+
+    let color
+    if (typeof def.colorScript === 'string' && def.colorScript.trim() !== '') {
+      try {
+        const colorValue = await runDefScript({ def, kind: 'color', value, env, platform, resolver, signal })
+        color = normalizeColor(colorValue)
+      } catch {
+        color = undefined
       }
     }
-  }
-
-  for (const def of defs) {
-    if (def?.format?.kind === 'link') continue
-    const value = def?.value
-    if (value?.kind === 'expression' || value?.kind === 'request') continue
-    map.set(def.id, blank(def, 'unconfigured', at, { reason: 'missing-value' }))
+    map.set(def.id, okMetric(def, value, color, at))
   }
   return map
 }

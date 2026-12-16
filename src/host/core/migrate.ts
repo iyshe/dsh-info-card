@@ -1,4 +1,5 @@
 /** One-time data migration to the platform/rows document version (metrics + layout). */
+export { migrateDataV7 } from './migrate-v7.ts'
 import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonFile, writeJsonFile } from './atomic.ts'

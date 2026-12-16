@@ -1,7 +1,9 @@
 /**
  * Expression language: `$fn(args)`, `$platform.param`, `$env.NAME`, literals and
  * `record` field access. Pure parser, type checker and parameter type
- * inference; the runtime evaluator lives in expression.eval.ts.
+ * inference. The parser and type inference are retained for v7 migration
+ * codegen and host function argument validation; the runtime itself executes
+ * user functions as JavaScript in the sandbox.
  *
  * This module imports nothing from Node, so the client editor can reuse it.
  */

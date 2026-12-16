@@ -30,34 +30,22 @@
     {
       "id": "ark-session",
       "label": { "zh": "方舟 5 小时窗口", "en": "Ark 5-hour window" },
-      "value": {
-        "kind": "expression",
-        "expression": "$arkUsage(window: \"session\", measure: \"used\")"
-      },
-      "format": { "kind": "percent" },
-      "display": { "type": "bar", "options": { "showReset": true } },
+      "script": "async function (ctx) { const usage = await ctx.integration.ark.codingPlanUsage(\"session\", \"used\"); return usage.value / usage.limit }",
+      "display": { "type": "bar" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "ark-weekly",
       "label": { "zh": "方舟本周窗口", "en": "Ark weekly window" },
-      "value": {
-        "kind": "expression",
-        "expression": "$arkUsage(window: \"weekly\", measure: \"used\")"
-      },
-      "format": { "kind": "percent" },
-      "display": { "type": "bar", "options": { "showReset": true } },
+      "script": "async function (ctx) { const usage = await ctx.integration.ark.codingPlanUsage(\"weekly\", \"used\"); return usage.value / usage.limit }",
+      "display": { "type": "bar" },
       "refresh": { "intervalSec": 300 }
     },
     {
       "id": "ark-monthly",
       "label": { "zh": "方舟本月窗口", "en": "Ark monthly window" },
-      "value": {
-        "kind": "expression",
-        "expression": "$arkUsage(window: \"monthly\", measure: \"used\")"
-      },
-      "format": { "kind": "percent" },
-      "display": { "type": "bar", "options": { "showReset": true } },
+      "script": "async function (ctx) { const usage = await ctx.integration.ark.codingPlanUsage(\"monthly\", \"used\"); return usage.value / usage.limit }",
+      "display": { "type": "bar" },
       "refresh": { "intervalSec": 300 }
     }
   ]

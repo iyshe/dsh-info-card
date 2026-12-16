@@ -11,7 +11,8 @@ import {
   pruneBuiltinCollisions,
 } from '../src/host/catalog.ts'
 import { mergeDeepseekPlatform } from '../src/host/core/migrate.ts'
-import { createPresets } from '../src/host/presets/index.ts'
+import { BUILTIN_PLATFORMS, createPresets } from '../src/host/presets/index.ts'
+import { validatePlatformScripts, validateScripts } from '../src/host/core/validate.ts'
 import { Scheduler } from '../src/host/scheduler.ts'
 import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 
@@ -24,17 +25,17 @@ const EXPECTED = [
   'dsh-ds-harness-today-cost', 'dsh-ds-harness-today-tokens',
 ]
 
-test('catalog exposes the built-in definitions as locked expression entries', () => {
+test('catalog exposes the built-in definitions as locked script entries', () => {
   const defs = catalogDefs('en')
   assert.deepEqual(defs.map(def => def.id), EXPECTED)
   for (const def of defs) {
     assert.equal(def.locked, true)
     assert.ok(['system', 'dsh'].includes(def.platform))
-    assert.equal(def.value.kind, 'expression')
-    assert.equal(typeof def.value.expression, 'string')
-    assert.equal(def.fields, undefined)
+    assert.equal(def.value, undefined)
+    assert.equal(def.format, undefined)
     assert.equal(def.extract, undefined)
-    if (def.format.live === undefined) {
+    if (def.live === undefined) {
+      assert.equal(typeof def.script, 'string')
       assert.ok(Number.isInteger(def.refresh?.intervalSec), `${def.id} needs an interval`)
     } else {
       assert.equal(def.refresh, undefined, `${def.id} is live and must not refresh`)
@@ -49,15 +50,15 @@ test('the catalog carries no Ark entries', () => {
 
 test('the four DeepSeek usage entries name their scope and format', () => {
   const defs = catalogDefs('en')
-  const usage = defs.filter(def => def.value.expression.includes('$dshUsage'))
+  const usage = defs.filter(def => typeof def.script === 'string' && def.script.includes('ctx.integration.dsh.usage'))
   assert.deepEqual(usage.map(def => def.id), [
     'dsh-ds-today-cost', 'dsh-ds-today-tokens',
     'dsh-ds-harness-today-cost', 'dsh-ds-harness-today-tokens',
   ])
-  assert.match(usage[0].value.expression, /scope: "account"/)
-  assert.match(usage[2].value.expression, /scope: "dsh"/)
-  assert.deepEqual(usage.map(def => def.format.kind), ['currency', 'tokens', 'currency', 'tokens'])
-  assert.deepEqual(catalogDefs('zh-CN').filter(def => def.value.expression.includes('$dshUsage')).map(def => def.label), [
+  assert.match(usage[0].script, /"account", "today", "cost"/)
+  assert.match(usage[2].script, /"dsh", "today", "cost"/)
+  assert.deepEqual(usage.map(def => def.script.includes('ctx.util.format.currency') ? 'currency' : 'tokens'), ['currency', 'tokens', 'currency', 'tokens'])
+  assert.deepEqual(catalogDefs('zh-CN').filter(def => typeof def.script === 'string' && def.script.includes('ctx.integration.dsh.usage')).map(def => def.label), [
     '今日消费', '今日 Tokens', 'Harness Key 今日消费', 'Harness Key 今日 Tokens',
   ])
 })
@@ -66,14 +67,14 @@ test('the location entry references the system parameter and refreshes hourly', 
   const def = catalogDefs('en').find(entry => entry.id === 'sys-location')
   assert.notEqual(def, undefined)
   assert.equal(def.platform, 'system')
-  assert.equal(def.value.expression, '$system.location')
+  assert.match(def.script, /ctx\.system\.location/)
   assert.equal(def.refresh.intervalSec, 3600)
   assert.equal(catalogDefs('zh-CN').find(entry => entry.id === 'sys-location').label, '位置')
 })
 
 test('live entries are the three clock faces', () => {
-  const live = catalogDefs('en').filter(def => def.format.live !== undefined)
-  assert.deepEqual(live.map(def => [def.id, def.format.live]), [
+  const live = catalogDefs('en').filter(def => def.live !== undefined)
+  assert.deepEqual(live.map(def => [def.id, def.live]), [
     ['sys-clock', 'time'],
     ['sys-date', 'date'],
     ['sys-weekday', 'weekday'],
@@ -85,6 +86,15 @@ test('catalog labels follow the requested locale', () => {
   assert.equal(catalogDefs('zh-CN').find(def => def.id === 'dsh-version').label, 'DSH 版本')
   assert.equal(catalogDefs('en-US').find(def => def.id === 'sys-clock').label, 'Time')
   assert.equal(catalogDefs('en-US').find(def => def.id === 'dsh-memory').label, 'Memory')
+})
+
+test('every built-in metadata script and system parameter compiles', async () => {
+  for (const def of catalogDefs('en')) {
+    assert.deepEqual(await validateScripts(def), { ok: true }, def.id)
+  }
+  for (const platform of BUILTIN_PLATFORMS) {
+    assert.deepEqual(await validatePlatformScripts(platform), { ok: true }, platform.id)
+  }
 })
 
 test('built-in ids form a reserved namespace while weather- and ark- ids are not reserved', () => {

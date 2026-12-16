@@ -9,6 +9,9 @@ function resolverFor(platforms, options = {}) {
     processEnv: options.processEnv ?? {},
     resolveCredential: async ref => options.secrets?.[ref],
     fetchPolicy: { timeoutMs: 5000 },
+    runtimesById: runtimes,
+    fnCache: new Map(),
+    requestCache: new Map(),
   }
   return { resolver: createParamResolver(runtimes, env), env }
 }
@@ -24,18 +27,18 @@ test('renderValue walks arrays and objects', () => {
   assert.deepEqual(renderValue({ a: '{param:x}', b: ['{param:x}', 2] }, { x: 'v' }), { a: 'v', b: ['v', 2] })
 })
 
-test('literal values cover text, boolean, select and env but not expressions', () => {
+test('literal values cover text, boolean, select and env but not scripts', () => {
   const values = literalValues({
     params: [
       { key: 'region', type: 'text', value: 'cn' },
       { key: 'host', type: 'env', env: 'API_HOST' },
-      { key: 'digest', type: 'expression', expression: '$md5($demo.region)' },
+      { key: 'digest', type: 'script', script: 'async function (ctx) { return "x" }' },
     ],
   }, { processEnv: { API_HOST: 'api.test' } })
   assert.deepEqual(values, { region: 'cn', host: 'api.test' })
 })
 
-test('parameters resolve literals, secrets, env and expressions across platforms', async () => {
+test('parameters resolve literals, secrets, env and scripts across platforms', async () => {
   const { resolver } = resolverFor([
     {
       id: 'demo',
@@ -43,8 +46,8 @@ test('parameters resolve literals, secrets, env and expressions across platforms
         { key: 'region', type: 'text', value: 'cn' },
         { key: 'host', type: 'env', env: 'API_HOST' },
         { key: 'key', type: 'secret', ref: 'IC_DEMO' },
-        { key: 'digest', type: 'expression', expression: '$md5($demo.region)' },
-        { key: 'cross', type: 'expression', expression: '$other.value' },
+        { key: 'digest', type: 'script', script: 'async function (ctx) { return await ctx.util.md5(await ctx.params.region) }' },
+        { key: 'cross', type: 'script', script: 'async function (ctx) { return await ctx.platforms.other.params.value }' },
       ],
     },
     { id: 'other', params: [{ key: 'value', type: 'text', value: 'X' }] },
@@ -66,8 +69,8 @@ test('a missing environment variable is reported', async () => {
   await assert.rejects(() => resolver.resolve('demo', 'host'), error => error.code === 'missing-env')
 })
 
-test('expression parameters are memoized per resolver', async () => {
-  const { resolver } = resolverFor([{ id: 'demo', params: [{ key: 'rand', type: 'expression', expression: '$randomInt(1, 1000000)' }] }])
+test('script parameters are memoized per resolver', async () => {
+  const { resolver } = resolverFor([{ id: 'demo', params: [{ key: 'rand', type: 'script', script: 'async function (ctx) { return await ctx.util.randomInt(1, 1000000) }' }] }])
   const first = await resolver.resolve('demo', 'rand')
   const second = await resolver.resolve('demo', 'rand')
   assert.equal(first, second)
@@ -75,8 +78,8 @@ test('expression parameters are memoized per resolver', async () => {
 
 test('a cross-platform parameter cycle is reported', async () => {
   const { resolver } = resolverFor([
-    { id: 'a', params: [{ key: 'p', type: 'expression', expression: '$b.q' }] },
-    { id: 'b', params: [{ key: 'q', type: 'expression', expression: '$a.p' }] },
+    { id: 'a', params: [{ key: 'p', type: 'script', script: 'async function (ctx) { return await ctx.platforms.b.params.q }' }] },
+    { id: 'b', params: [{ key: 'q', type: 'script', script: 'async function (ctx) { return await ctx.platforms.a.params.p }' }] },
   ])
   await assert.rejects(() => resolver.resolve('a', 'p'), error => error.code === 'param-cycle')
 })
@@ -107,10 +110,15 @@ test('concurrent resolutions of one parameter share the work instead of reportin
 
 test('a cycle started from two top-level reads is still reported', async () => {
   const runtimes = new Map([
-    ['a', { id: 'a', label: 'a', builtin: false, params: [{ key: 'p', label: 'P', type: 'expression', expression: '$b.q' }] }],
-    ['b', { id: 'b', label: 'b', builtin: false, params: [{ key: 'q', label: 'Q', type: 'expression', expression: '$a.p' }] }],
+    ['a', { id: 'a', label: 'a', builtin: false, params: [{ key: 'p', label: 'P', type: 'script', script: 'async function (ctx) { return await ctx.platforms.b.params.q }' }] }],
+    ['b', { id: 'b', label: 'b', builtin: false, params: [{ key: 'q', label: 'Q', type: 'script', script: 'async function (ctx) { return await ctx.platforms.a.params.p }' }] }],
   ])
-  const resolver = createParamResolver(runtimes, { processEnv: {} })
+  const resolver = createParamResolver(runtimes, {
+    processEnv: {},
+    runtimesById: runtimes,
+    fnCache: new Map(),
+    requestCache: new Map(),
+  })
   const results = await Promise.allSettled([
     resolver.resolve('a', 'p'),
     resolver.resolve('b', 'q'),

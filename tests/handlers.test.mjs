@@ -73,9 +73,8 @@ const linkDef = {
   id: 'usage-link',
   label: '使用页',
   platform: 'demo',
-  format: { kind: 'link' },
-  display: { type: 'link' },
-  link: { url: 'https://example.test/usage' },
+  script: 'async function (ctx) { return "https://example.test/usage" }',
+  display: { type: 'text' },
 }
 
 test('ping answers', async () => {
@@ -92,6 +91,8 @@ test('definitions expose platforms, functions and signers', async () => {
   assert.ok(result.value.platforms.some(platform => platform.id === 'ark'))
   assert.ok(Array.isArray(result.value.functions) && result.value.functions.length > 0)
   assert.ok(Array.isArray(result.value.signers) && result.value.signers.length > 0)
+  assert.ok(Array.isArray(result.value.scriptApi.members) && result.value.scriptApi.members.length > 0)
+  assert.equal(typeof result.value.dependencies, 'object')
   assert.ok(Array.isArray(result.value.templates) && result.value.templates.length === 2)
   assert.equal(result.value.platformTypes, undefined)
   assert.equal(result.value.settings.timeoutMs, 8000)
@@ -141,8 +142,8 @@ test('three Ark usage windows share one fetch and stay available', async () => {
     const defined = await handler('define', {
       def: {
         id: `ark-${window}`, label: `Ark ${window}`, platform: 'arktest',
-        value: { kind: 'expression', expression: `$arkUsage(window: "${window}", measure: "used")` },
-        format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } },
+        script: `async function (ctx) { const usage = await ctx.integration.ark.codingPlanUsage("${window}", "used"); return usage.value / usage.limit }`,
+        display: { type: 'bar' },
         refresh: { intervalSec: 300 },
       },
     }, undefined)
@@ -155,10 +156,10 @@ test('three Ark usage windows share one fetch and stay available', async () => {
   assert.equal(result.ok, true)
   const metrics = new Map(result.value.metrics.map(metric => [metric.id, metric]))
   assert.equal(calls, 1, 'the three windows share one GetCodingPlanUsage request')
-  for (const [window, percent] of [['session', 10], ['weekly', 20], ['monthly', 30]]) {
+  for (const [window, ratio] of [['session', 0.1], ['weekly', 0.2], ['monthly', 0.3]]) {
     const metric = metrics.get(`ark-${window}`)
     assert.equal(metric.status, 'ok', window)
-    assert.equal(metric.percent, percent, window)
+    assert.equal(metric.value, ratio, window)
   }
 })
 
@@ -245,7 +246,7 @@ test('a metadata validation failure does not leave the template platform behind'
   const defs = template.defs
   template.defs = [{
     ...defs[0],
-    value: { kind: 'expression', expression: '$notARealFunction()' },
+    script: 'async function (ctx) {',
   }]
   try {
     const result = await handler('platform/define', {
@@ -288,7 +289,35 @@ test('platform CRUD reports affected metadata and never returns secrets', async 
   assert.equal(store.platforms.some(platform => platform.id === 'demo'), false)
 })
 
-test('define, update, delete and snapshot for a link metric', async () => {
+test('platform preview resolves script parameters without saving the platform', async () => {
+  const { handler } = harness()
+  const preview = await handler('platform/preview', {
+    platform: {
+      id: 'previewed', label: 'Previewed',
+      params: [
+        { key: 'region', label: 'Region', type: 'text', value: 'cn' },
+        { key: 'digest', label: 'Digest', type: 'script', script: 'async function (ctx) { return await ctx.util.md5(await ctx.params.region) }' },
+      ],
+    },
+  }, undefined)
+  assert.equal(preview.ok, true)
+  assert.equal(preview.value.values.find(entry => entry.key === 'region').value, 'cn')
+  assert.equal(preview.value.values.find(entry => entry.key === 'digest').value, '7efdfc94655a25dcea3ec85e9bb703fa')
+})
+
+test('the script formatter endpoint rewrites a one-line function and reports syntax errors', async () => {
+  const { handler } = harness()
+  const formatted = await handler('script/format', {
+    source: 'async function (ctx) { const value = await ctx.params.region; return String(value) }',
+  }, undefined)
+  assert.equal(formatted.ok, true)
+  assert.match(formatted.value.source, /^async function \(ctx\) \{\n  const value = await ctx\.params\.region;\n  return String\(value\);\n\}$/)
+  const invalid = await handler('script/format', { source: 'async function (ctx) {' }, undefined)
+  assert.equal(invalid.ok, false)
+  assert.equal(invalid.error.code, 'invalid-script')
+})
+
+test('define, update, delete and snapshot for a script metric', async () => {
   const { handler } = harness()
   await handler('platform/define', { platform: demoPlatform }, undefined)
   const created = await handler('define', { def: linkDef }, undefined)
@@ -297,8 +326,8 @@ test('define, update, delete and snapshot for a link metric', async () => {
   assert.equal(snapshot.ok, true)
   assert.equal(typeof snapshot.value.nextDueAt, 'number')
   const metric = snapshot.value.metrics.find(entry => entry.id === 'usage-link')
-  assert.equal(metric.status, 'link')
-  assert.equal(metric.link.url, linkDef.link.url)
+  assert.equal(metric.status, 'ok')
+  assert.equal(metric.value, 'https://example.test/usage')
 
   const updated = await handler('update', { id: 'usage-link', def: { ...linkDef, label: '使用页（改）' } }, undefined)
   assert.equal(updated.ok, true)
@@ -321,9 +350,11 @@ test('a request definition reads, tests and reports failures', async () => {
     id: 'balance',
     label: 'Balance',
     platform: 'demo',
-    value: { kind: 'request', method: 'GET', url: 'https://api.test/v1/balance?region={param:region}' },
-    extract: { value: '$.data.balance' },
-    format: { kind: 'currency' },
+    script: `async function (ctx) {
+      const region = await ctx.params.region
+      const data = await ctx.request({ method: "GET", url: "https://api.test/v1/balance?region=" + region })
+      return ctx.util.format.currency(data.data.balance, "¥")
+    }`,
     display: { type: 'text' },
     refresh: { intervalSec: 300 },
   }
@@ -331,12 +362,12 @@ test('a request definition reads, tests and reports failures', async () => {
   const snapshot = await handler('refresh', { force: true }, undefined)
   const metric = snapshot.value.metrics.find(entry => entry.id === 'balance')
   assert.equal(metric.status, 'ok')
-  assert.equal(metric.value, 12.5)
+  assert.equal(metric.value, '¥12.50')
 
   const tested = await handler('test', { def }, undefined)
   assert.equal(tested.ok, true)
   assert.equal(tested.value.status, 'ok')
-  assert.equal(tested.value.values[0].text, '¥12.50')
+  assert.equal(tested.value.values[0].value, '¥12.50')
   assert.equal(Object.prototype.hasOwnProperty.call(tested.value, 'raw'), false)
 })
 
@@ -348,8 +379,8 @@ test('a failed request is reported on the metadata item', async () => {
   await handler('define', {
     def: {
       id: 'broken', label: 'Broken', platform: 'demo',
-      value: { kind: 'request', method: 'GET', url: 'https://api.test/v1' },
-      extract: { value: '$.x' }, format: { kind: 'text' }, display: { type: 'text' },
+      script: 'async function (ctx) { const data = await ctx.request({ method: "GET", url: "https://api.test/v1" }); return String(data.x) }',
+      display: { type: 'text' },
     },
   }, undefined)
   const snapshot = await handler('refresh', { force: true }, undefined)
@@ -359,17 +390,17 @@ test('a failed request is reported on the metadata item', async () => {
 
 test('an expression definition needs no request', async () => {
   const { handler } = harness()
-  const paramDef = { id: 'region', label: 'Region', platform: 'demo', value: { kind: 'expression', expression: '$demo.region' }, format: { kind: 'text' }, display: { type: 'text' } }
-  const fnDef = { id: 'host', label: 'Host', platform: 'demo', value: { kind: 'expression', expression: '$hostInfo(field: "hostname")' }, format: { kind: 'text' }, display: { type: 'text' } }
+  const paramDef = { id: 'region', label: 'Region', platform: 'demo', script: 'async function (ctx) { return String(await ctx.params.region) }', display: { type: 'text' } }
+  const fnDef = { id: 'host', label: 'Host', platform: 'demo', script: 'async function (ctx) { return await ctx.util.hostInfo("hostname") }', display: { type: 'text' } }
   await handler('platform/define', { platform: demoPlatform }, undefined)
   assert.equal((await handler('define', { def: paramDef }, undefined)).ok, true)
   assert.equal((await handler('define', { def: fnDef }, undefined)).ok, true)
   const snapshot = await handler('refresh', { force: true }, undefined)
-  assert.equal(snapshot.value.metrics.find(entry => entry.id === 'region').text, 'cn')
-  assert.equal(typeof snapshot.value.metrics.find(entry => entry.id === 'host').text, 'string')
+  assert.equal(snapshot.value.metrics.find(entry => entry.id === 'region').value, 'cn')
+  assert.equal(typeof snapshot.value.metrics.find(entry => entry.id === 'host').value, 'string')
 })
 
-test('a duplicate id and an incompatible display are refused', async () => {
+test('a duplicate id and an invalid script are refused', async () => {
   const { handler } = harness()
   await handler('platform/define', { platform: demoPlatform }, undefined)
   await handler('define', { def: linkDef }, undefined)
@@ -377,10 +408,10 @@ test('a duplicate id and an incompatible display are refused', async () => {
   assert.equal(duplicate.ok, false)
   assert.equal(duplicate.error.code, 'duplicate-id')
   const bad = await handler('define', {
-    def: { ...linkDef, id: 'bad-display', format: { kind: 'text' }, display: { type: 'badge' } },
+    def: { ...linkDef, id: 'bad-display', script: 'async function (ctx) {' },
   }, undefined)
   assert.equal(bad.ok, false)
-  assert.equal(bad.error.code, 'invalid-value')
+  assert.equal(bad.error.code, 'invalid-script')
 })
 
 test('settings validate and update the request policy', async () => {
@@ -424,14 +455,17 @@ test('deleting a platform reports cross-platform references and leaves consumers
   await handler('platform/define', {
     platform: {
       id: 'other', label: 'Other',
-      params: [{ key: 'mirror', label: 'Mirror', type: 'expression', expression: '$demo.region' }],
+      params: [{
+        key: 'mirror', label: 'Mirror', type: 'script',
+        script: 'async function (ctx) { if (ctx.platforms.demo === undefined) { const error = new Error("platform missing"); error.name = "unknown-platform"; error.code = "unknown-platform"; throw error } return String(await ctx.platforms.demo.params.region) }',
+      }],
     },
   }, undefined)
   await handler('define', {
     def: {
       id: 'cross', label: 'Cross', platform: 'other',
-      value: { kind: 'expression', expression: '$demo.region' },
-      format: { kind: 'text' }, display: { type: 'text' },
+      script: 'async function (ctx) { if (ctx.platforms.demo === undefined) { const error = new Error("platform missing"); error.name = "unknown-platform"; error.code = "unknown-platform"; throw error } return String(await ctx.platforms.demo.params.region) }',
+      display: { type: 'text' },
     },
   }, undefined)
   const removed = await handler('platform/delete', { id: 'demo' }, undefined)

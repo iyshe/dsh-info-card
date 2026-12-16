@@ -9,51 +9,38 @@ export function relative(t, timestamp, now) {
   return `${Math.round(seconds / 86400)}${t('daysAgo')}`
 }
 
-export function compact(value) {
-  const abs = Math.abs(value)
-  if (abs >= 1000000) return `${(value / 1000000).toFixed(1).replace(/\.0$/, '')}M`
-  if (abs >= 10000) return `${(value / 1000).toFixed(1).replace(/\.0$/, '')}K`
-  return String(Math.round(value))
+const VALUE_COLORS = {
+  primary: 'var(--dsw-alias-brand-primary)',
+  secondary: 'var(--dsw-alias-label-secondary)',
+  danger: 'var(--dsw-alias-state-error-primary)',
+  warn: 'var(--dsw-alias-state-warn-primary)',
+  success: 'var(--dsw-alias-state-success-primary)',
 }
 
-export function remainingText(metric, t) {
-  if (typeof metric.limit === 'number' && typeof metric.value === 'number') return compact(metric.limit - metric.value)
+/** Map a script color (theme name or hex) to the actual client color. */
+export function valueColor(color: unknown, displayType: string): string | undefined {
+  if (typeof color === 'string' && color.startsWith('#')) return color
+  if (typeof color === 'string' && Object.prototype.hasOwnProperty.call(VALUE_COLORS, color)) {
+    return VALUE_COLORS[color]
+  }
+  if (displayType === 'bar') return 'var(--dsw-alias-brand-primary)'
   return undefined
 }
 
-export function countdown(resetsAt, now, t) {
-  if (resetsAt === undefined || resetsAt === null) return undefined
-  const target = typeof resetsAt === 'number' ? resetsAt : Date.parse(String(resetsAt))
-  if (!Number.isFinite(target)) return undefined
-  const seconds = Math.max(0, Math.round((target - now) / 1000))
-  if (seconds <= 0) return t('justNow')
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h${Math.floor((seconds % 3600) / 60)}m`
-  return `${Math.floor(seconds / 86400)}d`
-}
-
-export function toneFor(percent: any, options: any, _t?: any) {
-  const thresholds = Array.isArray(options?.thresholds) ? options.thresholds : []
-  if (thresholds.length === 0) return 'var(--dsw-alias-brand-primary)'
-  if (thresholds.length > 1 && percent >= thresholds[thresholds.length - 1]) return 'var(--dsw-alias-state-error-primary)'
-  if (percent >= thresholds[0]) return 'var(--dsw-alias-state-warn-primary)'
-  return 'var(--dsw-alias-brand-primary)'
+/** Percentage label rendered beside a bar; the bar value itself stays 0..1. */
+export function barPercentText(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return ''
+  const percent = Math.max(0, Math.min(1, value)) * 100
+  const rounded = Math.round(percent * 10) / 10
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`
 }
 
 /** Statuses that ask the person to act: not signed in, or the fetch failed. */
 const ATTENTION_STATUSES = ['unconfigured', 'error']
 
-/** Tone of a rise, a fall or an unchanged value, using the host semantic tokens. */
-export function directionColor(direction: string | undefined): string | undefined {
-  if (direction === 'up') return 'var(--dsw-alias-state-error-primary)'
-  if (direction === 'down') return 'var(--dsw-alias-state-success-primary)'
-  if (direction === 'flat') return 'var(--dsw-alias-label-secondary)'
-  return undefined
-}
-
 /** Tone of a status, for the dot rendered beside a metadata row. */
 export function statusTone(status: string | undefined): string {
-  if (status === 'ok' || status === 'link') return 'ok'
+  if (status === 'ok') return 'ok'
   if (status === 'unconfigured') return 'warn'
   if (status === 'error') return 'error'
   return 'idle'

@@ -1,7 +1,6 @@
 /** Materialize one stored platform descriptor into the runtime contract. */
-import { literalValues } from '../core/params.ts'
+import { createHash } from 'node:crypto'
 import { probeDef, readGroup } from '../core/read.ts'
-import { requestKey } from '../core/request.ts'
 
 /**
  * @param {import('./types.ts').Platform} platform
@@ -15,7 +14,8 @@ export function createPlatformRuntime(platform) {
     builtin: platform.builtin === true,
     params,
     sourceKey(def) {
-      return requestKey(def, literalValues(platform, {}))
+      if (def?.live !== undefined) return 'live'
+      return `script:${createHash('sha256').update(String(def?.script ?? '')).digest('hex')}`
     },
     read(defs, env, signal) {
       return readGroup(defs, platform, env, signal)

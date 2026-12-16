@@ -1,6 +1,7 @@
 /** Built-in platform namespaces and the registry that materializes user platforms. */
 import { createPlatformRuntime } from './runtime.ts'
 import { FUNCTION_IDS, SIGNER_IDS, functionSpec } from '../core/functions.ts'
+import { functionApiPath } from '../core/function-api.ts'
 
 /** @param {string | {en: string, zh: string}} label @param {string} [locale] */
 export function localize(label, locale = 'en') {
@@ -10,8 +11,8 @@ export function localize(label, locale = 'en') {
 }
 
 /**
- * Code-provided namespaces. Their parameter sets are fixed; the values are
- * expressions over whitelisted functions.
+ * Code-provided namespaces. Their parameter sets are fixed; computed values
+ * are JS function scripts over the host ctx.
  * @type {import('./types.ts').Platform[]}
  */
 export const BUILTIN_PLATFORMS = [
@@ -20,12 +21,12 @@ export const BUILTIN_PLATFORMS = [
     label: { en: 'System', zh: '系统' },
     builtin: true,
     params: [
-      { key: 'ip', label: { en: 'Public IP', zh: '公网 IP' }, type: 'expression', expression: '$getIp()' },
-      { key: 'location', label: { en: 'Location', zh: '位置' }, type: 'expression', expression: '$ipToLocation()' },
-      { key: 'hostname', label: { en: 'Hostname', zh: '主机名' }, type: 'expression', expression: '$hostInfo(field: "hostname")' },
-      { key: 'localIp', label: { en: 'Local IP', zh: '本地 IP' }, type: 'expression', expression: '$hostInfo(field: "localIp")' },
-      { key: 'os', label: { en: 'System', zh: '系统' }, type: 'expression', expression: '$hostInfo(field: "os")' },
-      { key: 'timezone', label: { en: 'Timezone', zh: '时区' }, type: 'expression', expression: '$hostInfo(field: "timezone")' },
+      { key: 'ip', label: { en: 'Public IP', zh: '公网 IP' }, type: 'script', script: 'async function (ctx) { return await ctx.util.getIp() }' },
+      { key: 'location', label: { en: 'Location', zh: '位置' }, type: 'script', script: 'async function (ctx) { return await ctx.util.ipToLocation() }' },
+      { key: 'hostname', label: { en: 'Hostname', zh: '主机名' }, type: 'script', script: 'async function (ctx) { return await ctx.util.hostInfo("hostname") }' },
+      { key: 'localIp', label: { en: 'Local IP', zh: '本地 IP' }, type: 'script', script: 'async function (ctx) { return await ctx.util.hostInfo("localIp") }' },
+      { key: 'os', label: { en: 'System', zh: '系统' }, type: 'script', script: 'async function (ctx) { return await ctx.util.hostInfo("os") }' },
+      { key: 'timezone', label: { en: 'Timezone', zh: '时区' }, type: 'script', script: 'async function (ctx) { return await ctx.util.hostInfo("timezone") }' },
     ],
   },
   {
@@ -75,7 +76,7 @@ export function presetCatalog(presets, locale = 'en') {
       options: param.options,
       ref: param.ref,
       env: param.env,
-      expression: param.expression,
+      script: param.script,
       help: param.help === undefined ? undefined : localize(param.help, locale),
       editable: preset.builtin !== true || param.editable === true,
     })),
@@ -83,12 +84,13 @@ export function presetCatalog(presets, locale = 'en') {
 }
 
 /**
- * Functions the editor offers for expressions, with typed inputs and output.
+ * Functions the editor offers for scripts, with typed inputs and output.
  * @param {string} [locale]
  */
 export function functionCatalog(locale = 'en') {
-  return FUNCTION_IDS.map(id => functionSpec(id)).filter(spec => spec !== undefined && spec.deprecated !== true).map(spec => ({
+  return FUNCTION_IDS.map(id => functionSpec(id)).filter(spec => spec !== undefined && spec.deprecated !== true && functionApiPath(spec.id) !== undefined).map(spec => ({
     id: spec.id,
+    path: `ctx.${functionApiPath(spec.id)}`,
     kind: spec.kind,
     volatile: spec.volatile === true,
     label: localize(spec.label, locale),

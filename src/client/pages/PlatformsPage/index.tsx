@@ -42,13 +42,11 @@ export function PlatformsPage({
   };
   const refs = id => (definitions.defs ?? []).filter(def => def.platform === id).length;
   const crossRefs = id => {
-    const token = `$${id}.`;
-    const params = (definitions.platforms ?? [])
-      .filter(platform => platform.id !== id)
-      .flatMap(platform => platform.params ?? [])
-      .filter(param => typeof param.expression === 'string' && param.expression.includes(token));
-    const items = (definitions.defs ?? []).filter(def => def.platform !== id && JSON.stringify(def).includes(token));
-    return { params: params.length, items: items.length };
+    const refs = definitions?.dependencies?.platforms?.[id];
+    const ownParamOwners = new Set((definitions.platforms ?? []).find(platform => platform.id === id)?.params?.map(param => `${id}:${param.key}`) ?? []);
+    const params = (refs?.params ?? []).filter(owner => !ownParamOwners.has(owner)).length;
+    const items = (refs?.defs ?? []).filter(defId => (definitions.defs ?? []).find(def => def.id === defId)?.platform !== id).length;
+    return { params, items };
   };
   const removePlatform = async id => {
     try {

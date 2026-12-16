@@ -318,85 +318,6 @@ function hostInfo(ctx, fields: any = {}) {
   return textOf(facts[field])
 }
 
-const WEATHER_ENDPOINT = 'https://wttr.in'
-
-/** @param {unknown} value @returns {string|undefined} */
-function weatherText(value) {
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  if (typeof value === 'string' && value.trim() !== '') return value.trim()
-  return undefined
-}
-
-/** @param {Record<string, any>|undefined} day @returns {string|undefined} */
-function weatherRange(day) {
-  const low = weatherText(day?.mintempC)
-  const high = weatherText(day?.maxtempC)
-  if (low === undefined || high === undefined) return undefined
-  return `${low}–${high}°C`
-}
-
-/** @param {string} metric @param {Record<string, any>} current @param {Array<Record<string, any>>} days @returns {string|undefined} */
-function weatherValue(metric, current, days) {
-  if (metric === 'current-temp') {
-    const value = weatherText(current.temp_C)
-    return value === undefined ? undefined : `${value}°C`
-  }
-  if (metric === 'feels-like') {
-    const value = weatherText(current.FeelsLikeC)
-    return value === undefined ? undefined : `${value}°C`
-  }
-  if (metric === 'humidity') {
-    const value = weatherText(current.humidity)
-    return value === undefined ? undefined : `${value}%`
-  }
-  if (metric === 'wind') {
-    const speed = weatherText(current.windspeedKmph)
-    const direction = weatherText(current.winddir16Point)
-    if (speed === undefined) return undefined
-    return direction === undefined ? `${speed} km/h` : `${speed} km/h ${direction}`
-  }
-  if (metric === 'condition') {
-    const desc = current.weatherDesc
-    return Array.isArray(desc) ? weatherText(desc[0]?.value) : undefined
-  }
-  if (metric === 'today-range') return weatherRange(days[0])
-  if (metric === 'tomorrow-range') return weatherRange(days[1])
-  return undefined
-}
-
-/** @param {Record<string, any>} ctx @param {Record<string, any>} fields */
-async function weather(ctx, fields: any = {}) {
-  const metric = typeof fields.metric === 'string' && fields.metric !== '' ? fields.metric : 'current-temp'
-  let city = typeof fields.city === 'string' ? fields.city.trim() : ''
-  if (city === 'auto') city = await getLocation(ctx)
-  if (city === '') fail('missing-city', 'a city is required', true)
-  const cache = cacheOf(ctx)
-  const cacheKey = `weather:${city.toLowerCase()}`
-  let raw: any = cache.get(cacheKey)
-  if (raw === undefined) {
-    try {
-      raw = await safeFetchJson({
-        url: `${WEATHER_ENDPOINT}/${encodeURIComponent(city)}?format=j1`,
-        timeoutMs: ctx.env.fetchPolicy?.timeoutMs,
-        maxBytes: ctx.env.fetchPolicy?.maxResponseBytes,
-        allowHttp: ctx.env.fetchPolicy?.allowHttp,
-        allowTextJson: true,
-        signal: ctx.signal,
-        fetchImpl: ctx.env.fetchImpl,
-        lookupImpl: ctx.env.lookupImpl,
-      })
-      cache.set(cacheKey, raw)
-    } catch (error) {
-      fail(error.code ?? 'weather-failed', error.message ?? 'weather lookup failed')
-    }
-  }
-  const current = Array.isArray(raw?.current_condition) ? raw.current_condition[0] : undefined
-  const days = Array.isArray(raw?.weather) ? raw.weather : []
-  const value = current === undefined ? undefined : weatherValue(metric, current, days)
-  if (value === undefined) fail('invalid-weather-response', `no value for ${metric}`)
-  return value
-}
-
 /**
  * One signed `GetCodingPlanUsage` request, shared by the three window items.
  * @param {Record<string, any>} ctx
@@ -480,6 +401,5 @@ export const hostFunctions = {
   hostInfo,
   dshBalance,
   dshUsage,
-  weather,
   arkUsage,
 }

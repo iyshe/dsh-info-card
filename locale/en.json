@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Info card",
-    "description": "Turn anything you can query — built-in system details, DSH runtime info, DeepSeek balance, weather, token usage and quotas — into floating cards. Platforms are namespaces for parameters and metadata; an item reads through an expression ($function, $platform.parameter) or its own request, with request-level signers for auth. Built-in metadata stays read-only; build rows of cells, drag cards anywhere, pin them to layout regions, and choose the metadata and colors each card shows.",
+    "description": "Turn anything you can query — built-in system details, DSH runtime info, DeepSeek balance, weather, token usage and quotas — into floating cards. Platforms are namespaces for parameters and metadata; each item is a JavaScript function hosted in a sandbox with a ctx API, an optional color function, and whitelisted host functions and request helpers. Built-in metadata stays read-only; build rows of cells, drag cards anywhere, pin them to layout regions, and choose the metadata and colors each card shows.",
     "detail": "docs/DETAIL.md"
   }
 }

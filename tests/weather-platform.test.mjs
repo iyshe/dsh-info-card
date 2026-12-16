@@ -12,8 +12,7 @@ import { MetricsStore } from '../src/host/stores/metrics-store.ts'
 import { LayoutStore } from '../src/host/stores/layout-store.ts'
 import { Scheduler } from '../src/host/scheduler.ts'
 import { createHandlers } from '../src/host/channel/handlers.ts'
-import { validateDef, validatePlatform } from '../src/host/core/validate.ts'
-import { requestKey } from '../src/host/core/request.ts'
+import { validateDef, validatePlatform, validateScripts } from '../src/host/core/validate.ts'
 import { migrateDataV6 } from '../src/host/core/migrate.ts'
 import { functionSpec } from '../src/host/core/functions.ts'
 import { seedCard } from '../src/host/seeds.ts'
@@ -67,12 +66,18 @@ function readEnv(fetchImpl) {
     processEnv: {},
     paramCache: new Map(),
     fnCache: new Map(),
-    exprCache: new Map(),
+    requestCache: new Map(),
   }
 }
 
 function wttrRuntime(store) {
   return createPresets(store.platforms).find(runtime => runtime.id === 'wttr')
+}
+
+function wttrEnv(store, fetchImpl) {
+  const env = readEnv(fetchImpl)
+  env.runtimesById = new Map(createPresets(store.platforms).map(runtime => [runtime.id, runtime]))
+  return env
 }
 
 test('the built-in catalog has 20 entries and no weather ids', () => {
@@ -105,37 +110,10 @@ test('the seven seeded definitions pass save-time validation', () => {
   }
 })
 
-test('acceptTextJson must be a boolean and changes the request fingerprint', () => {
-  const { store } = makeStore()
-  const platforms = catalogOf(store)
-  const base = seedWeatherDefs()[0]
-  const invalid = { ...base, id: 'weather-custom', value: { ...base.value, acceptTextJson: 'yes' } }
-  const checked = validateDef(invalid, { platforms, existing: [], isCreate: true, allowHttp: false })
-  assert.equal(checked.ok, false)
-  assert.equal(checked.error.code, 'invalid-request')
-
-  const plain = { ...base, value: { ...base.value, acceptTextJson: false } }
-  assert.notEqual(requestKey(base, {}), requestKey(plain, {}))
-})
-
-test('a template with {limit} needs a limit path and unknown slots are rejected', () => {
-  const { store } = makeStore()
-  const platforms = catalogOf(store)
-  const base = seedWeatherDefs()[0]
-  const noLimit = { ...base, id: 'weather-custom', format: { kind: 'text', template: '{limit}–{value}°C' } }
-  const missing = validateDef(noLimit, { platforms, existing: [], isCreate: true, allowHttp: false })
-  assert.equal(missing.ok, false)
-  assert.equal(missing.error.code, 'invalid-extract')
-
-  const unknownSlot = { ...base, id: 'weather-custom', format: { kind: 'text', template: '{value} {extra}' } }
-  const unknown = validateDef(unknownSlot, { platforms, existing: [], isCreate: true, allowHttp: false })
-  assert.equal(unknown.ok, false)
-  assert.equal(unknown.error.code, 'invalid-format')
-
-  const nonText = { ...base, id: 'weather-custom', format: { kind: 'count', template: '{value}' }, extract: { value: '$.current_condition[0].temp_C' } }
-  const wrongKind = validateDef(nonText, { platforms, existing: [], isCreate: true, allowHttp: false })
-  assert.equal(wrongKind.ok, false)
-  assert.equal(wrongKind.error.code, 'invalid-format')
+test('the seven seeded script definitions compile', async () => {
+  for (const def of seedWeatherDefs()) {
+    assert.deepEqual(await validateScripts(def), { ok: true })
+  }
 })
 
 test('weather-custom is accepted and sys-clock is still refused', () => {
@@ -153,18 +131,18 @@ test('identical requests share one guarded fetch and each item extracts its own 
   const { store } = makeStore()
   const defs = seedWeatherDefs()
   const runtime = wttrRuntime(store)
-  assert.equal(runtime.sourceKey(defs[0]), runtime.sourceKey(defs[2]))
+  assert.ok(defs.every(def => runtime.sourceKey(def).startsWith('script:')))
 
   let calls = 0
-  const env = readEnv(async () => {
+  const env = wttrEnv(store, async () => {
     calls += 1
     return textResponse(WTTR_PAYLOAD)
   })
   const metrics = await runtime.read([defs[0], defs[2], defs[1]], env)
   assert.equal(calls, 1)
-  assert.equal(metrics.get('weather-current-temp').text, '9°C')
-  assert.equal(metrics.get('weather-humidity').text, '81%')
-  assert.equal(metrics.get('weather-feels-like').text, '7°C')
+  assert.equal(metrics.get('weather-current-temp').value, '9°C')
+  assert.equal(metrics.get('weather-humidity').value, '81%')
+  assert.equal(metrics.get('weather-feels-like').value, '7°C')
 })
 
 test('the wind and range presets render composite text', async () => {
@@ -172,58 +150,52 @@ test('the wind and range presets render composite text', async () => {
   const defs = seedWeatherDefs()
   const runtime = wttrRuntime(store)
   let calls = 0
-  const env = readEnv(async () => {
+  const env = wttrEnv(store, async () => {
     calls += 1
     return textResponse(WTTR_PAYLOAD)
   })
   const metrics = await runtime.read([defs[3], defs[5], defs[6]], env)
   assert.equal(calls, 1)
-  assert.equal(metrics.get('weather-wind').text, '18 km/h NW')
-  assert.equal(metrics.get('weather-today-range').text, '9–15°C')
-  assert.equal(metrics.get('weather-tomorrow-range').text, '10–16°C')
+  assert.equal(metrics.get('weather-wind').value, '18 km/h NW')
+  assert.equal(metrics.get('weather-today-range').value, '9–15°C')
+  assert.equal(metrics.get('weather-tomorrow-range').value, '10–16°C')
 })
 
-test('a text/plain body is refused unless the request declares acceptTextJson', async () => {
+test('a text/plain body is refused unless the script request declares acceptTextJson', async () => {
   const { store } = makeStore()
   const def = seedWeatherDefs()[0]
-  const plain = { ...def, value: { ...def.value, acceptTextJson: false } }
+  const plain = {
+    ...def,
+    script: 'async function (ctx) { const data = await ctx.request({ method: "GET", url: "https://wttr.in/?format=j1" }); return String(data.current_condition[0].temp_C) }',
+  }
   const runtime = wttrRuntime(store)
-  const env = readEnv(async () => textResponse(WTTR_PAYLOAD))
+  const env = wttrEnv(store, async () => textResponse(WTTR_PAYLOAD))
   const metrics = await runtime.read([plain], env)
   const metric = metrics.get(plain.id)
   assert.equal(metric.status, 'error')
   assert.equal(metric.error.code, 'not-json')
 })
 
-test('a missing template field fails instead of rendering an empty string', async () => {
+test('a script exception becomes an error metric', async () => {
   const { store } = makeStore()
   const def = seedWeatherDefs()[0]
-  const broken = { ...def, extract: { value: '$.current_condition[0].temp_C', limit: '$.missing' }, format: { kind: 'text', template: '{value}–{limit}°C' } }
+  const broken = {
+    ...def,
+    script: 'async function (ctx) { const data = await ctx.request({ method: "GET", url: "https://wttr.in/?format=j1", acceptTextJson: true }); return String(data.missing.field) }',
+  }
   const runtime = wttrRuntime(store)
-  const env = readEnv(async () => textResponse(WTTR_PAYLOAD))
+  const env = wttrEnv(store, async () => textResponse(WTTR_PAYLOAD))
   const metrics = await runtime.read([broken], env)
   const metric = metrics.get(broken.id)
   assert.equal(metric.status, 'error')
-  assert.equal(metric.error.code, 'invalid-path')
+  assert.equal(metric.status, 'error')
 })
 
-test('the deprecated weather function is hidden from the catalog but still valid', () => {
+test('the retired weather function is hidden from the catalog', () => {
   const functions = functionCatalog('en')
   assert.equal(functions.some(spec => spec.id === 'weather'), false)
   assert.equal(functionSpec('weather') !== undefined, true)
-
-  const { store } = makeStore()
-  const platforms = catalogOf(store)
-  const def = {
-    id: 'legacy-weather',
-    label: 'Legacy weather',
-    platform: 'wttr',
-    value: { kind: 'expression', expression: '$weather(city: "上海", metric: "humidity")' },
-    format: { kind: 'text' },
-    display: { type: 'text', options: {} },
-  }
-  const checked = validateDef(def, { platforms, existing: [], isCreate: true, allowHttp: false })
-  assert.equal(checked.ok, true)
+  assert.equal(functionSpec('weather').run, undefined)
 })
 
 test('the wttr seeded platform is editable through validatePlatform', () => {

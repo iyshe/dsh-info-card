@@ -69,7 +69,7 @@ const { CardView, CardMenu, CardRefreshButton } = await import('../src/client/co
 const { CardModal, IconButton } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
 const { PlatformModal, TemplateSummary, savePlatform } = await import('../src/client/components/PlatformModal/index.tsx')
-const { ExpressionInput } = await import('../src/client/components/ExpressionInput/index.tsx')
+const { ScriptEditor } = await import('../src/client/components/ScriptEditor/index.tsx')
 const { MetadataSelect } = await import('../src/client/components/MetadataSelect/index.tsx')
 const { DIALOG_CLASS, DialogSection, FieldGrid, Field, DialogFooter } = await import('../src/client/components/DialogSection/index.tsx')
 const { CardPreview } = await import('../src/client/components/CardPreview/index.tsx')
@@ -88,6 +88,7 @@ const { PanelPage } = await import('../src/client/pages/PanelPage/index.tsx')
 const { CardTile } = await import('../src/client/pages/CardsPage/index.tsx')
 const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/client/components/PageParts/index.tsx')
 const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
+const { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT } = await import('../src/client/app/script-defaults.ts')
 const { DOCK_INSET, EDGE_ZONE } = await import('../src/client/app/docking.ts')
 const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
 
@@ -151,8 +152,8 @@ globalThis.window = {
 }
 test.after(() => { delete globalThis.window })
 const metric = {
-  id: 'm1', label: 'Metric', status: 'ok', kind: 'text', text: '42',
-  display: { type: 'text' }, format: { kind: 'text' }, fetchedAt: now,
+  id: 'm1', label: 'Metric', status: 'ok', value: '42',
+  display: { type: 'text' }, fetchedAt: now,
 }
 const card = {
   id: 'c1', zone: 'top-right', rows: [{ cells: [{ metric: 'm1' }] }], label: 'Card',
@@ -163,12 +164,13 @@ const card = {
 const definitions = {
   defs: [{
     id: 'm1', label: 'Metric', platform: 'dsh',
-    value: { kind: 'expression', expression: '$dshBalance(includeBonus: true)' },
-    format: { kind: 'currency' }, display: { type: 'text' },
+    script: 'async function (ctx) { const result = await ctx.integration.dsh.balance(true); return ctx.util.format.currency(result.value, "¥") }',
+    display: { type: 'text' },
   }],
   platforms: [{ id: 'dsh', label: 'DeepSeek Harness', status: 'ready', builtin: true, params: [] }],
   functions: [{
     id: 'dshBalance', kind: 'host', label: 'Account balance', volatile: false,
+    path: 'ctx.integration.dsh.balance',
     inputs: [{ name: 'includeBonus', label: 'Bonus', type: 'boolean', default: true }],
     output: { type: 'record', fields: [{ name: 'value', type: 'number' }] },
   }],
@@ -260,27 +262,24 @@ test('metric renderers cover every status and display form', () => {
     { ...metric, status: 'loading' },
     { ...metric, status: 'unconfigured', reason: 'signed-out' },
     { ...metric, status: 'error', error: { message: 'boom' } },
-    { ...metric, status: 'link', link: { url: 'https://example.test/' } },
-    { ...metric, display: { type: 'bar', options: { showRemaining: true, showReset: true } }, percent: 62, value: 62, limit: 100, resetsAt: now + 60_000 },
-    { ...metric, display: { type: 'badge' }, percent: 90 },
+    { ...metric, display: { type: 'bar' }, value: 0.62 },
+    { ...metric, display: { type: 'badge' }, value: '90%' },
     { ...metric, display: { type: 'switch' }, value: true },
     { ...metric, display: { type: 'unknown' } },
-    { ...metric, format: { live: 'time' } },
+    { ...metric, live: 'time' },
   ]
   for (const variant of variants) {
     assert.equal(typeof MetricValue({ metric: variant, inline: false, t, now, card }), 'object')
   }
 })
 
-test('bar display uses Arco Progress with the semantic color and no built-in text', () => {
+test('bar display uses Arco Progress with the semantic color and a percentage readout', () => {
   const bar = MetricValue({
     metric: {
       ...metric,
-      display: { type: 'bar', options: { thresholds: [50, 80] } },
-      percent: 90,
-      value: 90,
-      limit: 100,
-      text: '90%',
+      display: { type: 'bar' },
+      value: 0.9,
+      color: 'danger',
     },
     inline: false, t, now, card,
   })
@@ -291,20 +290,22 @@ test('bar display uses Arco Progress with the semantic color and no built-in tex
   assert.equal(progress.props.color, 'var(--dsw-alias-state-error-primary)')
   assert.equal(progress.props.trailColor, 'var(--dsw-alias-border-l2)')
   assert.equal(progress.props.className, 'bar')
-  assert.equal(texts(bar).join(''), '90%', 'the readout text is not duplicated by the component')
+  assert.equal(texts(bar).join(''), '90%', 'the bar shows its percentage beside the progress track')
+  assert.equal(collect(bar, element => element.props?.className === 'barText')[0].props.style.color, 'var(--dsw-alias-state-error-primary)')
   assert.equal(collect(bar, element => element.props?.role === 'progressbar').length, 0, 'the hand-written progressbar span is gone')
 
   const clamped = MetricValue({
-    metric: { ...metric, display: { type: 'bar', options: {} }, percent: 150, text: '150%' },
+    metric: { ...metric, display: { type: 'bar' }, value: 1.5 },
     inline: false, t, now, card,
   })
   const clampedProgress = collect(clamped, element => element.props?.showText === false && element.props?.percent !== undefined)[0]
   assert.equal(clampedProgress.props.percent, 100)
+  assert.equal(texts(clamped).join(''), '100%')
 })
 
 test('a bar readout lets the progress bar take the remaining cell width', () => {
   const bar = MetricValue({
-    metric: { ...metric, display: { type: 'bar', options: {} }, percent: 62, text: '62%' },
+    metric: { ...metric, display: { type: 'bar' }, value: 0.62 },
     inline: false, t, now, card,
   })
   const readout = collect(bar, element => element.props?.['data-bar-readout'] !== undefined)[0]
@@ -318,9 +319,8 @@ test('prose values expose their data semantics for the interface font', () => {
   const prose = MetricValue({ metric, inline: false, t, now, card })
   const proseValue = collect(prose, element => element.props?.className === 'value' && element.props['data-kind'] !== undefined)[0]
   assert.equal(proseValue.props['data-kind'], 'text')
-  const numeric = MetricValue({ metric: { ...metric, kind: 'currency', text: '¥12.40' }, inline: false, t, now, card })
-  const numericValue = collect(numeric, element => element.props?.className === 'value')[0]
-  assert.equal(numericValue.props['data-kind'], 'currency')
+  const badge = MetricValue({ metric: { ...metric, display: { type: 'badge' }, value: '¥12.40' }, inline: false, t, now, card })
+  assert.equal(texts(badge).join(''), '¥12.40')
 })
 
 test('the live card and every preview resolve the same cell labels', () => {
@@ -415,17 +415,18 @@ test('the page head offers a forced refresh', () => {
   assert.deepEqual(calls, [true], 'the action asks for a forced refresh')
 })
 
-test('the metadata editor owns the refresh interval and renders the expression input', () => {
+test('the metadata editor owns the refresh interval and renders the script editor', () => {
   const normal = MetaModal({
     ctx, store, t, active: 'en', definitions, def: definitions.defs[0], onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const normalText = texts(expandLayout(normal)).join(' ')
   assert.match(normalText, /Refresh interval \(s\)/)
-  const normalValues = collect(expandLayout(normal), element => typeof element.props?.value === 'string').map(element => element.props.value)
-  assert.ok(normalValues.some(value => value.includes('$dshBalance(includeBonus: true)')), 'the expression value is editable')
+  const editor = collect(normal, element => element.type === ScriptEditor)[0]
+  assert.ok(editor, 'the value function is editable')
+  assert.match(editor.props.value, /ctx\.integration\.dsh\.balance/)
   const live = MetaModal({
     ctx, store, t, active: 'en', definitions,
-    def: { ...definitions.defs[0], format: { kind: 'text', live: 'time' } },
+    def: { ...definitions.defs[0], live: 'time' },
     onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   assert.doesNotMatch(texts(expandLayout(live)).join(' '), /Refresh interval/)
@@ -435,6 +436,16 @@ test('the metadata editor owns the refresh interval and renders the expression i
     onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   assert.match(texts(expandLayout(missing)).join(' '), /Platform is missing/)
+})
+
+test('new metadata and color scripts start with editable function stubs', () => {
+  const tree = MetaModal({
+    ctx, store, t, active: 'en', definitions, def: null,
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const editors = collect(tree, element => element.type === ScriptEditor)
+  assert.ok(editors.some(editor => editor.props.value === DEFAULT_VALUE_SCRIPT), 'the value function is prefilled')
+  assert.ok(editors.some(editor => editor.props.value === DEFAULT_COLOR_SCRIPT), 'the color function is prefilled')
 })
 
 test('the platform editor shows a namespace name and its parameters', () => {
@@ -457,7 +468,7 @@ test('the platform editor shows a namespace name and its parameters', () => {
   const builtinText = texts(expandLayout(builtin)).join(' ')
   assert.match(builtinText, /Built-in platforms are read-only/)
   assert.match(builtinText, /Metric/, 'the detail lists the metadata that reference this platform')
-  assert.match(builtinText, /DeepSeek Harness · Expression/, 'each item shows its source label')
+  assert.match(builtinText, /DeepSeek Harness · Function/, 'each item shows its source label')
 })
 
 test('the new platform dialog offers templates and hides the picker while editing', () => {
@@ -579,7 +590,7 @@ test('metadata rows carry status, source and a keyboard-activatable row button',
   assert.equal(rows.length, 1)
   const rowText = texts(rows[0]).join(' ')
   assert.match(rowText, /Metric/, 'row title')
-  assert.match(rowText, /DeepSeek Harness · Expression/, 'platform and value kind labels, not raw ids')
+  assert.match(rowText, /DeepSeek Harness · Function/, 'platform and script labels, not raw ids')
   assert.match(rowText, /OK/, 'status in words')
   assert.match(rowText, /1 cards/, 'cards referencing the item')
   const rowButton = collect(rows[0], element => element.props?.role === 'button')[0]
@@ -1126,19 +1137,13 @@ test('the card exposes a scoped refresh action beside the menu trigger', () => {
   refresh.props.onClick({ stopPropagation: noop })
   assert.deepEqual(calls, [['m1']], 'the action asks for this card metadata only')
 
-  const live = { ...metric, format: { kind: 'text', live: 'time' }, text: '12:00' }
+  const live = { ...metric, live: 'time' }
   const liveTree = CardView({
     card, metrics: [live], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
     onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
   })
   assert.equal(collect(liveTree, element => element.type === CardRefreshButton).length, 0, 'a live-only card has nothing to fetch')
 
-  const link = { ...metric, status: 'link', link: { url: 'https://example.test/' } }
-  const linkTree = CardView({
-    card, metrics: [link], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
-    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop,
-  })
-  assert.equal(collect(linkTree, element => element.type === CardRefreshButton).length, 0, 'a link-only card has nothing to fetch')
 })
 
 test('the refresh action renders its busy state', () => {
@@ -1207,18 +1212,18 @@ test('a corner stack keeps a card with stored left alignment at its corner', () 
   }
 })
 
-test('a direction tints the readout with the host semantic tokens', () => {
+test('a script color tints the readout with the host semantic tokens', () => {
   const colorOf = variant => {
     const tree = MetricValue({ metric: variant, inline: false, t, now, card })
     const styled = collect(tree, element => typeof element.props?.style?.color === 'string')
     return styled[0]?.props.style.color
   }
-  assert.equal(colorOf({ ...metric, direction: 'up' }), 'var(--dsw-alias-state-error-primary)')
-  assert.equal(colorOf({ ...metric, direction: 'down' }), 'var(--dsw-alias-state-success-primary)')
-  assert.equal(colorOf({ ...metric, direction: 'flat' }), 'var(--dsw-alias-label-secondary)')
-  assert.equal(colorOf(metric), undefined, 'no direction keeps the default styling')
-  const badge = colorOf({ ...metric, direction: 'up', display: { type: 'badge' }, percent: 90 })
-  assert.equal(badge, 'var(--dsw-alias-state-error-primary)')
+  assert.equal(colorOf({ ...metric, color: 'danger' }), 'var(--dsw-alias-state-error-primary)')
+  assert.equal(colorOf({ ...metric, color: 'success' }), 'var(--dsw-alias-state-success-primary)')
+  assert.equal(colorOf({ ...metric, color: '#123456' }), '#123456')
+  assert.equal(colorOf(metric), undefined, 'no color keeps the default styling')
+  const badge = colorOf({ ...metric, color: 'warn', display: { type: 'badge' }, value: '90%' })
+  assert.equal(badge, 'var(--dsw-alias-state-warn-primary)')
 })
 
 test('built-in metadata is a read-only group that opens on demand', () => {
@@ -1268,47 +1273,33 @@ test('the card editor groups metadata by origin', () => {
   assert.equal(picker.props.notFoundContent, 'No matching metadata')
 })
 
-test('an expression item hides extraction paths while a request item shows them', () => {
-  const weatherPlatform = { id: 'weather', label: 'Weather', status: 'ready', builtin: true, params: [] }
-  const weatherFunctions = [...definitions.functions, { id: 'weather', kind: 'host', label: 'Weather', volatile: false, inputs: [
-    { name: 'city', label: 'City', type: 'text', required: true },
-    { name: 'metric', label: 'Metric', type: 'text', options: ['current-temp', 'humidity'], default: 'current-temp' },
-  ], output: 'text' }]
-  const weatherDef = { id: 'w1', label: 'Weather', platform: 'weather', value: { kind: 'expression', expression: '$weather(city: "Shanghai", metric: "current-temp")' }, format: { kind: 'text' }, display: { type: 'text' } }
+test('the metadata editor edits a script and never shows request or extraction fields', () => {
+  const weatherDef = { id: 'w1', label: 'Weather', platform: 'dsh', script: 'async function (ctx) { return await ctx.util.md5("Shanghai") }', display: { type: 'text' } }
   const shapedTree = MetaModal({
     ctx, store, t, active: 'en',
-    definitions: { ...definitions, defs: [weatherDef], platforms: [weatherPlatform], functions: weatherFunctions },
+    definitions: { ...definitions, defs: [weatherDef] },
     def: weatherDef, onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const shapedText = texts(expandLayout(shapedTree)).join(' ')
-  const shapedValues = collect(expandLayout(shapedTree), element => typeof element.props?.value === 'string').map(element => element.props.value)
-  assert.ok(shapedValues.some(value => value.includes('$weather(city: "Shanghai"')), 'the expression value is editable')
+  const editor = collect(shapedTree, element => element.type === ScriptEditor)[0]
+  assert.match(editor.props.value, /ctx\.util\.md5\("Shanghai"/, 'the value function is editable')
   assert.doesNotMatch(shapedText, /Value path/)
   assert.doesNotMatch(shapedText, /Derivation/)
-
-  const requestDef = { id: 'r1', label: 'Request', platform: 'openrouter', value: { kind: 'request', method: 'GET', url: 'https://api.test/v1' }, extract: { value: '$.data' }, format: { kind: 'text' }, display: { type: 'text' } }
-  const plainTree = MetaModal({
-    ctx, store, t, active: 'en',
-    definitions: { ...definitions, defs: [requestDef], platforms: [...definitions.platforms, { id: 'openrouter', label: 'OpenRouter', builtin: false, params: [] }] },
-    def: requestDef, onClose: noop, onSaved: noop, onError: noop, error: null,
-  })
-  const plainText = texts(expandLayout(plainTree)).join(' ')
-  assert.match(plainText, /Value path/)
-  assert.match(plainText, /Signing scheme/)
+  assert.doesNotMatch(shapedText, /Signing scheme/)
+  assert.doesNotMatch(shapedText, /Method/)
 })
 
-test('data kind and display options use localized labels', () => {
+test('display form labels are localized and no data-kind control is shown', () => {
   const tree = MetaModal({
     ctx, store, t: makeT('zh'), active: 'zh', definitions, def: definitions.defs[0],
     onClose: noop, onSaved: noop, onError: noop, error: null,
   })
   const selects = collect(tree, element => Array.isArray(element.props?.options))
-  const kind = selects.find(element => element.props.options.some(option => option.value === 'currency'))
   const display = selects.find(element => element.props.options.some(option => option.value === 'badge'))
-  assert.equal(kind.props.options.find(option => option.value === 'currency').label, '金额')
-  assert.equal(kind.props.options.find(option => option.value === 'text').label, '文本')
+  assert.equal(selects.some(element => element.props.options.some(option => option.value === 'currency')), false)
   assert.equal(display.props.options.find(option => option.value === 'text').label, '文本')
   assert.equal(display.props.options.find(option => option.value === 'badge').label, '徽章')
+  assert.equal(display.props.options.length, 4)
 })
 
 test('the platforms page makes the create action and the read-only rule visible', () => {
@@ -1357,11 +1348,11 @@ test('the platform editor edits parameters, never a connection', () => {
   assert.doesNotMatch(text, /Platform type/)
 })
 
-test('the metadata editor renders an expression-valued Ark item', () => {
+test('the metadata editor renders a script-valued Ark item without legacy controls', () => {
   const def = {
     id: 'ark-session', label: '5 hours', platform: 'ark',
-    value: { kind: 'expression', expression: '$arkUsage(window: "session", measure: "used")' },
-    format: { kind: 'percent' }, display: { type: 'bar', options: { showReset: true } },
+    script: 'async function (ctx) { const usage = await ctx.integration.ark.codingPlanUsage("session", "used"); return usage.value / usage.limit }',
+    display: { type: 'bar' },
   }
   const tree = MetaModal({
     ctx, store, t, active: 'en',
@@ -1370,9 +1361,9 @@ test('the metadata editor renders an expression-valued Ark item', () => {
   })
   const expanded = expandLayout(tree)
   const text = texts(expanded).join(' ')
-  const values = collect(expanded, element => typeof element.props?.value === 'string').map(element => element.props.value)
-  assert.ok(values.some(value => value.includes('$arkUsage(window: "session"')), 'the expression value is editable')
-  assert.match(text, /Show countdown/)
+  const editor = collect(tree, element => element.type === ScriptEditor)[0]
+  assert.match(editor.props.value, /ctx\.integration\.ark\.codingPlanUsage\("session"/, 'the value function is editable')
+  assert.doesNotMatch(text, /Show countdown/)
   assert.doesNotMatch(text, /Value path/)
   assert.doesNotMatch(text, /Method/)
   assert.doesNotMatch(text, /Path/)
@@ -1389,38 +1380,28 @@ test('a new metadata item does not claim its platform is missing before one is p
   assert.doesNotMatch(text, /Platform is missing/)
 })
 
-test('the expression editor renders its input and output type badge', () => {
-  const functions = [{
-    id: 'sum', kind: 'pure', label: 'Sum', volatile: false,
-    inputs: [
-      { name: 'a', label: 'A', type: 'number', required: true },
-      { name: 'b', label: 'B', type: 'number', required: true },
-      { name: 'rest', label: 'More', type: 'number', rest: true },
-    ],
-    output: 'number',
-  }, {
-    id: 'randomInt', kind: 'pure', label: 'Random integer', volatile: true,
-    inputs: [{ name: 'min', label: 'Min', type: 'number', required: true }, { name: 'max', label: 'Max', type: 'number', required: true }],
-    output: 'number',
-  }]
-  const tree = ExpressionInput({ value: '$sum($randomInt(1, 10), $randomInt(1, 10))', onChange: noop, functions, platforms: [], t })
-  const textarea = collect(tree, element => element.type === Input && element.props.rows === 2)[0]
-  assert.equal(textarea.props.value, '$sum($randomInt(1, 10), $randomInt(1, 10))')
-  assert.match(texts(tree).join(' '), /→ number/)
+test('a script editor exposes a labelled host and wires the format action', async () => {
+  let requested = ''
+  const source = 'async function (ctx) { return 1 }'
+  const tree = ScriptEditor({ value: source, onChange: noop, model: { functions: [], platforms: [], scriptApi: {} }, label: 'Value function', t: key => key, onFormat: async value => { requested = value; return value } })
+  const host = collect(tree, element => element.props?.['data-script-editor'] !== undefined)[0]
+  assert.ok(host)
+  const formatButton = collect(tree, element => element.type === 'button' && element.props?.title === 'formatScript')[0]
+  assert.ok(formatButton, 'the editor offers a format action when a formatter is wired')
+  formatButton.props.onClick()
+  await Promise.resolve()
+  assert.equal(requested, source)
 })
 
-test('an unconfigured metric explains its reason and keeps the usage entry', () => {
+test('an unconfigured metric explains its reason without a link', () => {
   const tree = MetricValue({
     metric: {
       ...metric, status: 'unconfigured', reason: 'signed-out',
-      link: { url: 'https://platform.deepseek.com/usage' },
     },
     inline: false, t, now, card,
   })
   assert.match(texts(tree).join(' '), /Sign in to read/)
-  const link = collect(tree, element => element.type === 'a')[0]
-  assert.equal(link.props.href, 'https://platform.deepseek.com/usage')
-  assert.match(texts(link).join(' '), /Usage page/)
+  assert.equal(collect(tree, element => element.type === 'a').length, 0)
 })
 
 test('an Ark credential failure renders the check hint, not a generic unavailable', () => {

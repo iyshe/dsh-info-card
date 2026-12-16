@@ -115,3 +115,14 @@ test('the popup host is created once and carries the scope class', () => {
     assert.equal(created.length, 1)
   })
 })
+
+test('primary button ink follows the inverse host surface instead of fixed white', () => {
+  const css = readFileSync(new URL('../src/client/app/arco-theme.css', import.meta.url), 'utf8')
+  const rule = /\.dsh-ip-arco \.arco-btn-primary:not\(\.arco-btn-disabled\)[^{]*\{([^}]*)\}/s.exec(css)
+  assert.ok(rule, 'the primary button ink rule exists')
+  assert.match(rule[0], /color:var\(--dsw-alias-bg-base\)/)
+  assert.match(css, /\.arco-btn-primary:not\(\.arco-btn-disabled\):hover/)
+  assert.match(css, /\.arco-btn-primary:not\(\.arco-btn-disabled\):active/)
+  assert.match(css, /\.arco-btn-primary:not\(\.arco-btn-disabled\):focus-visible/)
+  assert.equal(/\.arco-btn-primary[^{]*\{[^}]*color:\s*#fff/i.test(css), false, 'no fixed white label')
+})

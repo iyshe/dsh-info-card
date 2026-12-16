@@ -5,12 +5,11 @@ import {
   materializeDefsFromTemplate,
   materializeTemplateDefs,
   prepareTemplatePlatform,
-  rewriteTemplateRefs,
   templateCatalog,
   templatePlatform,
 } from '../src/host/templates/index.ts'
 import { createPresets, presetCatalog } from '../src/host/presets/index.ts'
-import { validateDef, validatePlatform } from '../src/host/core/validate.ts'
+import { validateDef, validatePlatform, validateScripts } from '../src/host/core/validate.ts'
 
 test('template catalog exposes the weather and Ark templates with localized copy', () => {
   const en = templateCatalog('en')
@@ -64,32 +63,39 @@ test('template definitions acquire the selected platform and keep their ids when
   assert.equal(templatePlatform('wttr', 'zh').params[0].label, '城市（留空按 IP 定位）')
 })
 
-test('template self-references follow the final platform id', () => {
-  assert.equal(rewriteTemplateRefs('$demo.region', 'demo', 'custom'), '$custom.region')
-  assert.equal(rewriteTemplateRefs('$demo2.region', 'demo', 'custom'), '$demo2.region')
+test('template scripts read ctx.params and survive platform id changes without rewriting', () => {
   const template = {
     id: 'demo',
     platform: {
       id: 'demo',
       label: 'Demo',
-      params: [{ key: 'region', label: 'Region', type: 'expression', expression: '$demo.region' }],
+      params: [{ key: 'region', label: 'Region', type: 'script', script: 'async function (ctx) { return await ctx.params.region }' }],
     },
     defs: [{
       id: 'demo-usage',
       label: 'Usage',
-      value: { kind: 'expression', expression: '$demo.region' },
-      format: { kind: 'text' },
-      display: { type: 'text', options: {} },
+      script: 'async function (ctx) { return String(await ctx.params.region) }',
+      display: { type: 'text' },
     }],
   }
   const prepared = prepareTemplatePlatform(template, {
     id: 'custom',
     label: 'Custom',
-    params: [{ key: 'region', label: 'Region', type: 'expression', expression: '$demo.region' }],
+    params: [{ key: 'region', label: 'Region', type: 'script' }],
   }, 'en')
   assert.equal(prepared.ok, true)
-  assert.equal(prepared.platform.params[0].expression, '$custom.region')
-  assert.equal(materializeDefsFromTemplate(template, 'custom', 'en')[0].value.expression, '$custom.region')
+  assert.equal(prepared.platform.params[0].script, 'async function (ctx) { return await ctx.params.region }')
+  const defs = materializeDefsFromTemplate(template, 'custom', 'en')
+  assert.equal(defs[0].platform, 'custom')
+  assert.equal(defs[0].script, 'async function (ctx) { return String(await ctx.params.region) }')
+})
+
+test('materialized template definitions compile as scripts', async () => {
+  for (const id of ['wttr', 'ark']) {
+    for (const def of materializeTemplateDefs(id, id, 'en')) {
+      assert.deepEqual(await validateScripts(def), { ok: true })
+    }
+  }
 })
 
 test('template platforms regenerate secret references from the final platform id', () => {

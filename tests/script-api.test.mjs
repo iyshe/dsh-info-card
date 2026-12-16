@@ -1,0 +1,28 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { scriptApiCatalog } from '../src/host/core/script-api.ts'
+import { SYSTEM_FIELD_KEYS } from '../src/host/core/script-context.ts'
+
+test('the script API catalog documents ctx members, system fields, request options and formats', () => {
+  const en = scriptApiCatalog('en')
+  assert.deepEqual(en.members.map(member => member.name), [
+    'ctx.params', 'ctx.platforms', 'ctx.env', 'ctx.system', 'ctx.request', 'ctx.util', 'ctx.integration',
+    'ctx.util.format', 'ctx.util.error', 'ctx.util.maybeNumber', 'ctx.util.extract', 'ctx.util.requireParam',
+    'ctx.util.requireEnv', 'ctx.integration.ark', 'ctx.integration.dsh',
+  ])
+  assert.deepEqual(en.systemFields.map(field => field.name), SYSTEM_FIELD_KEYS)
+  assert.deepEqual(en.requestOptions.map(option => option.name), ['method', 'url', 'headers', 'query', 'body', 'acceptTextJson', 'sign'])
+  assert.deepEqual(en.formatHelpers.map(helper => helper.name), ['currency', 'compact', 'percent', 'template'])
+  assert.deepEqual(en.colors.map(color => color.name), ['default', 'primary', 'secondary', 'danger', 'warn', 'success'])
+})
+
+test('the script API catalog is localized and never carries values or secrets', () => {
+  const zh = scriptApiCatalog('zh-CN')
+  const en = scriptApiCatalog('en-US')
+  assert.match(zh.members.find(member => member.name === 'ctx.params').detail, /参数/)
+  assert.match(en.members.find(member => member.name === 'ctx.params').detail, /parameters/)
+  for (const entry of [...zh.members, ...zh.systemFields, ...zh.requestOptions, ...zh.formatHelpers, ...zh.colors]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(entry, 'value'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(entry, 'secret'), false)
+  }
+})

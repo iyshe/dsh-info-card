@@ -1,69 +1,46 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
-import { countdown, directionColor, remainingText, toneFor } from '../../app/format.ts';
+import { barPercentText, valueColor } from '../../app/format.ts';
 import { cellLabelText } from '../../app/cards.ts';
 import { errorLabel, reasonLabel } from '../../app/i18n.ts';
 import { Progress } from '../../ui/arco.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
+
+function liveText(live, now) {
+  const date = new Date(now);
+  if (live === 'date') return date.toLocaleDateString();
+  if (live === 'weekday') return date.toLocaleDateString(undefined, { weekday: 'long' });
+  if (live === 'time') return date.toLocaleTimeString([], { hour12: false });
+  return '';
+}
+
 export function MetricValue({
   metric,
   inline,
   t,
   now,
-  card
 }: any) {
-  const display = metric?.display ?? {
-    type: 'text'
-  };
-  const options = display.options ?? {};
-  if (metric === undefined) {
-    return <span className={css.muted}>{t('invalidMetric')}</span>;
-  }
+  if (metric === undefined) return <span className={css.muted}>{t('invalidMetric')}</span>;
   if (metric.status === 'loading') return <span className={css.muted}>…</span>;
   if (metric.status === 'unconfigured') {
-    const link = metric.link?.url;
-    return <span className={kit.inline}><span className={css.muted} title={metric.reason ?? ''}>{reasonLabel(t, metric.reason)}</span>{link ? <a className={kit.link} data-card-control="" href={link} target="_blank" rel="noopener noreferrer" onClick={event => {
-      if (inline) event.stopPropagation();
-    }}>{`${t('usage')} ↗`}</a> : null}</span>;
+    return <span className={kit.inline}><span className={css.muted} title={metric.reason ?? ''}>{reasonLabel(t, metric.reason)}</span></span>;
   }
   if (metric.status === 'error') {
     return <span className={css.muted} title={metric.error?.message ?? ''}>{errorLabel(t, metric.error?.code)}</span>;
   }
-  if (metric.status === 'link') {
-    const url = metric.link?.url;
-    return <a className={kit.link} data-card-control="" href={url} target="_blank" rel="noopener noreferrer" onClick={event => {
-      if (inline) event.stopPropagation();
-    }}>{`${t('usage')} ↗`}</a>;
-  }
   const staleDot = metric.stale === true ? <span className={kit.dot} title={metric.error?.message ?? t('stale')}></span> : null;
-  const direction = directionColor(metric.direction);
-  const directionStyle = direction === undefined ? undefined : {
-    color: direction
-  };
-  const live = metric.format?.live;
-  if (live === 'time' || live === 'date' || live === 'weekday') {
-    const date = new Date(now);
-    const text = live === 'date' ? date.toLocaleDateString() : live === 'weekday' ? date.toLocaleDateString(undefined, {
-      weekday: 'long'
-    }) : date.toLocaleTimeString([], {
-      hour12: false
-    });
-    return <span className={kit.inline}><span className={kit.value}>{text}</span>{staleDot}</span>;
+  const displayType = metric.display?.type ?? 'text';
+  if (metric.live !== undefined) {
+    return <span className={kit.inline}><span className={kit.value} data-live={metric.live}>{liveText(metric.live, now)}</span>{staleDot}</span>;
   }
-  if (display.type === 'bar') {
-    const percent = typeof metric.percent === 'number' ? metric.percent : 0;
-    const clamped = Math.max(0, Math.min(100, percent));
-    const tone = toneFor(percent, options, t);
-    return <span className={kit.inline} data-bar-readout=""><Progress className={css.bar} percent={clamped} showText={false} strokeWidth={4} color={tone} trailColor="var(--dsw-alias-border-l2)" /><span className={kit.value}>{metric.text ?? ''}</span>{options.showRemaining === true && remainingText(metric, t) !== undefined ? <span className={css.muted}>{`· ${remainingText(metric, t)}`}</span> : null}{options.showReset === true && countdown(metric.resetsAt, now, t) !== undefined ? <span className={css.muted}>{`· ${countdown(metric.resetsAt, now, t)}`}</span> : null}{staleDot}</span>;
+  const color = valueColor(metric.color, displayType);
+  if (displayType === 'bar') {
+    const ratio = typeof metric.value === 'number' && Number.isFinite(metric.value) ? Math.max(0, Math.min(1, metric.value)) : 0;
+    const percentText = barPercentText(metric.value);
+    return <span className={kit.inline} data-bar-readout=""><Progress className={css.bar} percent={ratio * 100} showText={false} strokeWidth={4} color={color ?? 'var(--dsw-alias-brand-primary)'} trailColor="var(--dsw-alias-border-l2)" />{percentText === '' ? null : <span className={css.barText} style={color === undefined ? undefined : { color }}>{percentText}</span>}{staleDot}</span>;
   }
-  if (display.type === 'badge') {
-    const tone = typeof metric.percent === 'number' ? toneFor(metric.percent, options, t) : 'var(--dsw-alias-label-primary)';
-    return <span className={css.badge} style={{
-      color: direction ?? tone
-    }}>{metric.text ?? ''}{staleDot}</span>;
-  }
-  if (display.type === 'switch') {
+  if (displayType === 'switch') {
     const checked = metric.value === true;
     return <span className={css.switch} role="switch" aria-checked={checked} aria-disabled="true" aria-readonly="true" tabIndex={0} title={t('readOnly')} onClick={event => event.stopPropagation()} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') {
@@ -71,13 +48,15 @@ export function MetricValue({
         event.stopPropagation();
       }
     }} style={{
-      cursor: 'default'
+      cursor: 'default',
+      ...(color === undefined ? {} : { '--switch-color': color } as any),
     }}><i></i><span className={kit.sr}>{t('readOnly')}</span></span>;
   }
-  if (display.type !== 'text') {
-    return <span className={kit.value} title={t('unknownDisplay')}>{metric.text ?? ''}</span>;
+  const text = typeof metric.value === 'string' ? metric.value : '';
+  if (displayType === 'badge') {
+    return <span className={css.badge} style={color === undefined ? undefined : { color }}>{text}{staleDot}</span>;
   }
-  return <span className={kit.inline}><span className={kit.value} data-kind={metric.kind} style={directionStyle}>{metric.text ?? ''}</span>{staleDot}</span>;
+  return <span className={kit.inline}><span className={kit.value} data-kind={displayType} style={color === undefined ? undefined : { color }}>{text}</span>{staleDot}</span>;
 }
 
 /** One cell: the label sits left, the readout right, even when a row shares several cells. */
@@ -87,9 +66,8 @@ export function MetricCell({
   prefix,
   t,
   now,
-  card
 }: any) {
-  return <span className={kit.cell} data-cell-layout={cell?.contentLayout === 'stacked' ? 'stacked' : undefined}><span className={kit.label} title={prefix}>{prefix}</span><MetricValue metric={metric} inline={false} t={t} now={now} card={card} /></span>;
+  return <span className={kit.cell} data-cell-layout={cell?.contentLayout === 'stacked' ? 'stacked' : undefined}><span className={kit.label} title={prefix}>{prefix}</span><MetricValue metric={metric} inline={false} t={t} now={now} /></span>;
 }
 
 /** One row of cells; cells in the same row share the available width equally. */
@@ -99,11 +77,11 @@ export function CellRow({
   card,
   t,
   now,
-  rowIndex = 0
+  rowIndex = 0,
 }: any) {
   return <span className={kit.rowgrid} data-cells={cells.length}>{cells.map((cell, index) => {
     const metric = metrics[index];
     const prefix = cellLabelText(cell, metric);
-    return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} card={card} />;
+    return <MetricCell key={`${rowIndex}:${index}`} cell={cell} metric={metric} prefix={prefix} t={t} now={now} />;
   })}</span>;
 }

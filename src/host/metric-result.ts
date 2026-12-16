@@ -1,65 +1,104 @@
-/** Platform-neutral metric result builders shared by every adapter. */
-import { finalizeMetric } from './core/extract.ts'
+/** Platform-neutral metric result builders shared by the script read pipeline. */
+
+const DISPLAY_TYPES = new Set(['text', 'badge', 'bar', 'switch'])
+const COLOR_NAMES = new Set(['default', 'primary', 'secondary', 'danger', 'warn', 'success'])
+const HEX_COLOR = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+
+export const UNCONFIGURED_CODES = new Set([
+  'missing-param',
+  'missing-env',
+  'missing-credential',
+  'missing-credentials',
+  'unknown-param',
+  'unknown-platform',
+  'unknown-arg',
+  'missing-arg',
+  'account-service-missing',
+])
+
+export function displayType(def) {
+  return DISPLAY_TYPES.has(def?.display?.type) ? def.display.type : 'text'
+}
+
+function invalidResult(message) {
+  const error: any = new Error(message)
+  error.code = 'invalid-result'
+  error.field = 'script'
+  return error
+}
+
+/** Validate the display value returned by a metadata value script. */
+export function validateDisplayValue(def, value) {
+  const type = displayType(def)
+  if (type === 'switch') {
+    if (typeof value === 'boolean') return value
+    throw invalidResult('a switch script must return a boolean')
+  }
+  if (type === 'bar') {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) return value
+    throw invalidResult('a bar script must return a finite number within 0..1')
+  }
+  if (typeof value === 'string') return value
+  throw invalidResult(`${type} scripts must return a string`)
+}
+
+/** Accept a semantic theme name or a hex color; anything else means default. */
+export function normalizeColor(value) {
+  if (typeof value !== 'string') return undefined
+  if (COLOR_NAMES.has(value)) return value
+  if (HEX_COLOR.test(value)) return value
+  return undefined
+}
+
+export function isUnconfiguredError(error) {
+  return error?.unconfigured === true || UNCONFIGURED_CODES.has(error?.code)
+}
 
 /**
- * A neutral metric carrying a status and no numeric value.
+ * A neutral metric carrying a status and no display value.
  * @param {Record<string, any>} def
  * @param {string} status
- * @param {number} at
+ * @param {number | null} at
  * @param {Record<string, any>} [extra]
  */
-export function blank(def: any, status: string, at: number, extra?: Record<string, any>) {
+export function blank(def: any, status: string, at: number | null, extra?: Record<string, any>) {
   return {
     id: def.id,
     label: def.label,
     platform: def.platform,
-    kind: def.format?.kind ?? 'text',
-    display: def.display ?? { type: 'text' },
-    format: def.format ?? {},
+    display: { type: displayType(def) },
     status,
-    text: status === 'link' ? 'link' : '—',
     fetchedAt: at,
+    ...(def?.live === undefined ? {} : { live: def.live }),
     ...extra,
   }
 }
 
-/**
- * Mark every definition unconfigured with a shared reason.
- * @param {Array<Record<string, any>>} defs
- * @param {string} reason
- * @param {number} at
- * @param {string} [link]
- */
-export function unconfigured(defs: any[], reason: string, at: number, link?: string) {
+/** Mark every definition unconfigured with a shared reason. */
+export function unconfigured(defs: any[], reason: string, at: number) {
   const map = new Map()
-  for (const def of defs) map.set(def.id, blank(def, 'unconfigured', at, { reason, link: link ? { url: link } : undefined }))
+  for (const def of defs) map.set(def.id, blank(def, 'unconfigured', at, { reason }))
   return map
 }
 
-/**
- * Mark every definition failed with the same error.
- * @param {Array<Record<string, any>>} defs
- * @param {{code?: string, message?: string}} error
- * @param {number} at
- */
+/** Mark every definition failed with the same error. */
 export function failed(defs: any[], error: { code?: string, message?: string }, at: number) {
   const map = new Map()
   for (const def of defs) {
-    map.set(def.id, blank(def, 'error', at, { error: { code: error.code ?? 'error', message: error.message ?? 'request failed' } }))
+    map.set(def.id, blank(def, 'error', at, { error: { code: error.code ?? 'error', message: error.message ?? 'script failed' } }))
   }
   return map
 }
 
-/**
- * Build link metrics for platforms that expose only a usage page.
- * @param {Array<Record<string, any>>} defs
- * @param {number} at
- * @param {string} fallback
- */
-export function linkMetrics(defs: any[], at: number, fallback: string) {
-  const map = new Map()
-  for (const def of defs) {
-    map.set(def.id, finalizeMetric(def, { link: def.link?.url ?? fallback }, at))
+/** A built-in live entry rendered by the client using local time. */
+export function liveMetric(def, at) {
+  return { ...blank(def, 'ok', at), live: def.live }
+}
+
+export function okMetric(def, value, color, at) {
+  return {
+    ...blank(def, 'ok', at),
+    value,
+    ...(color === undefined ? {} : { color }),
   }
-  return map
 }

@@ -6,7 +6,8 @@ import { createHandlers } from './host/channel/handlers.ts'
 import { registerInfoCardRoute } from './host/channel/route.ts'
 import { pruneBuiltinCollisions } from './host/catalog.ts'
 import { isCredentialRef } from './host/core/credential.ts'
-import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6, mergeDeepseekPlatform } from './host/core/migrate.ts'
+import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6, migrateDataV7, mergeDeepseekPlatform } from './host/core/migrate.ts'
+import { normalizeLegacyScripts } from './host/core/script-legacy.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createPresets } from './host/presets/index.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
@@ -35,6 +36,8 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
   migrateDataV5(dataDir.dir)
   // Version 6 retires the built-in weather platform and seeds the wttr user platform.
   migrateDataV6(dataDir.dir)
+  // Version 7 converts legacy expressions and requests into JS function scripts.
+  migrateDataV7(dataDir.dir)
 
   const store = new MetricsStore(dataDir.dir)
   const layout = new LayoutStore(dataDir.dir)
@@ -43,8 +46,12 @@ export function apply(ctx: any, config: { dataDir?: string } = {}) {
   // against the catalog. Idempotent: no collision means no write.
   pruneBuiltinCollisions(store)
   // The DeepSeek platform merged into DSH: stored references follow it.
-  mergeDeepseekPlatform(store)
-  store.seed(seedDefs())
+mergeDeepseekPlatform(store)
+// Older v7 builds copied a helper prelude and used top-level ctx function
+// paths; rewrite those scripts to the util/integration namespaces in place.
+// Idempotent.
+normalizeLegacyScripts(store)
+store.seed(seedDefs())
   layout.seed(seedCard())
   const presets = () => createPresets(store.platforms)
   const scheduler = new Scheduler()

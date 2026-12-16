@@ -1,39 +1,15 @@
-/** Save-time validation for platform descriptors, metadata definitions and layout. */
+/** Save-time structural validation for platform descriptors, definitions and layout. */
 import { isReservedId } from '../catalog.ts'
-import { parsePath, isRecord } from './path.ts'
-import { parseExpression, checkExpression, analyzeParamTypes, isAssignable, isRecordType, typeLabel } from './expression.ts'
-import { functionSpec, isKnownFunction, isKnownSigner } from './functions.ts'
+import { isRecord } from './path.ts'
+import { SCRIPT_LIMITS } from './script-limits.ts'
 
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
 export const EDGE_SIDES = ['left', 'right', 'top', 'bottom']
 export const SLOT_ZONES = ['shell.bottom', 'conversation.input.dock', 'conversation.composer.dock', 'sidebar.footer.action']
 export const SLOT_FALLBACKS = ['hide', 'float', 'bottom']
-export const KINDS = ['currency', 'percent', 'tokens', 'credits', 'count', 'boolean', 'text', 'link']
-export const DISPLAY_TYPES = ['text', 'bar', 'badge', 'switch', 'link']
-export const DISPLAY_BY_KIND = {
-  currency: ['text', 'badge', 'link'],
-  percent: ['text', 'bar', 'badge'],
-  tokens: ['text', 'badge', 'link'],
-  credits: ['text', 'badge', 'link'],
-  count: ['text', 'badge', 'link'],
-  boolean: ['badge', 'switch'],
-  text: ['text', 'badge'],
-  link: ['link'],
-}
-export const DERIVES_BY_KIND = {
-  currency: ['value', 'remaining', 'sum'],
-  tokens: ['value', 'remaining', 'sum'],
-  credits: ['value', 'remaining', 'sum'],
-  count: ['value', 'remaining', 'sum'],
-  percent: ['ratio', 'remainingPercent'],
-  boolean: ['value'],
-  text: ['value'],
-  link: ['value'],
-}
-export const PARAM_TYPES = ['text', 'boolean', 'select', 'secret', 'env', 'expression']
-export const MAX_PATHS = 6
-export const MAX_PATH_LENGTH = 256
+export const DISPLAY_TYPES = ['text', 'badge', 'bar', 'switch']
+export const PARAM_TYPES = ['text', 'boolean', 'select', 'secret', 'env', 'script']
 export const MAX_CARDS = 24
 export const MAX_METRICS_PER_CARD = 4
 export const MAX_ROWS_PER_CARD = 4
@@ -44,78 +20,14 @@ export const MAX_PARAMS = 24
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/
 const REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
-const HEADER_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/
-const TOKEN = /\{(param|env):([A-Za-z_][A-Za-z0-9_]*)\}/g
 
 export function fail(code, field, message) {
   return { ok: false, error: { code, field, message } }
 }
 
-/** @param {unknown} raw @param {boolean} allowHttp @returns {string|undefined} */
-export function urlProblem(raw, allowHttp) {
-  if (typeof raw !== 'string' || raw.trim() === '') return 'url is required'
-  let url
-  try {
-    url = new URL(raw)
-  } catch {
-    return 'url is not valid'
-  }
-  if (url.protocol !== 'https:' && !(allowHttp && url.protocol === 'http:')) return 'url must use https'
-  if (url.username !== '' || url.password !== '') return 'url must not embed credentials'
-  if (url.hash !== '') return 'url must not carry a fragment'
-  return undefined
-}
-
-function isTokenString(value) {
-  if (typeof value !== 'string') return false
-  return !value.replace(TOKEN, '').includes('{')
-}
-
-function expressionRefs(ast, out) {
-  if (ast === null || typeof ast !== 'object') return
-  if (ast.type === 'var') out.add(`${ast.platform}:${ast.key}`)
-  if (ast.type === 'call') for (const arg of ast.args ?? []) expressionRefs(arg.expr, out)
-  if (ast.type === 'member') expressionRefs(ast.target, out)
-}
-
-/** Find a parameter cycle reachable from one platform's parameters. */
-function findParamCycle(platforms, startPlatformId) {
-  const refs = new Map()
-  for (const platform of platforms) {
-    for (const param of platform?.params ?? []) {
-      if (param?.type !== 'expression' || typeof param.expression !== 'string') continue
-      const parsed = parseExpression(param.expression)
-      if (parsed.ok === false) continue
-      const out = new Set()
-      expressionRefs(parsed.ast, out)
-      refs.set(`${platform.id}:${param.key}`, [...out])
-    }
-  }
-  const visited = new Set()
-  const trail = new Set()
-  const visit = id => {
-    if (trail.has(id)) return id
-    if (visited.has(id)) return undefined
-    trail.add(id)
-    for (const next of refs.get(id) ?? []) {
-      if (!refs.has(next)) continue
-      const found = visit(next)
-      if (found !== undefined) return found
-    }
-    trail.delete(id)
-    visited.add(id)
-    return undefined
-  }
-  for (const key of refs.keys()) {
-    if (!key.startsWith(`${startPlatformId}:`)) continue
-    const found = visit(key)
-    if (found !== undefined) return found.split(':').pop()
-  }
-  return undefined
-}
-
 /**
  * Validate one platform descriptor: a namespace of named parameters.
+ * Script syntax is checked asynchronously by validatePlatformScripts.
  * @param {unknown} raw
  * @param {{existing?: Array<{id: string}>, builtin?: string[], allowHttp?: boolean, platforms?: Array<Record<string, any>>}} [options]
  */
@@ -148,13 +60,29 @@ export function validatePlatform(raw, { existing = [], builtin = [], platforms =
     if (typeof param.label !== 'string' || param.label.trim() === '') {
       return fail('invalid-params', `params.${param.key}.label`, 'param label is required')
     }
+    if (param.type === 'expression' || param.expression !== undefined) {
+      return fail('invalid-params', `params.${param.key}.expression`, 'expression parameters are no longer supported')
+    }
     if (!PARAM_TYPES.includes(param.type)) return fail('invalid-params', `params.${param.key}.type`, 'unknown parameter type')
+    if (param.type === 'script') {
+      if (param.script !== undefined && typeof param.script !== 'string') {
+        return fail('invalid-script', `params.${param.key}.script`, 'a script must be text')
+      }
+      if (typeof param.script !== 'string' || param.script.trim() === '') {
+        return fail('invalid-script', `params.${param.key}.script`, 'a script is required')
+      }
+      if (param.script.length > SCRIPT_LIMITS.maxSourceLength) {
+        return fail('invalid-script', `params.${param.key}.script`, `script exceeds ${SCRIPT_LIMITS.maxSourceLength} characters`)
+      }
+      continue
+    }
+    if (param.script !== undefined) {
+      return fail('invalid-params', `params.${param.key}.script`, 'only script parameters may carry a script')
+    }
     if (param.type === 'secret') {
       if (typeof param.ref !== 'string' || !REF_PATTERN.test(param.ref)) return fail('invalid-params', `params.${param.key}.ref`, 'secret parameters need a credential reference')
     } else if (param.type === 'env') {
       if (typeof param.env !== 'string' || !REF_PATTERN.test(param.env)) return fail('invalid-params', `params.${param.key}.env`, 'env parameters need a variable name')
-    } else if (param.type === 'expression') {
-      if (typeof param.expression !== 'string' || param.expression.trim() === '') return fail('invalid-expression', `params.${param.key}.expression`, 'an expression is required')
     } else {
       if (param.type === 'boolean' && param.value !== undefined && typeof param.value !== 'boolean') {
         return fail('invalid-params', `params.${param.key}.value`, 'boolean parameters need a boolean value')
@@ -170,50 +98,15 @@ export function validatePlatform(raw, { existing = [], builtin = [], platforms =
       }
     }
   }
-  const others = (platforms ?? []).filter(entry => entry?.id !== platform.id)
-  const all = [...others, platform]
-  const analysis = analyzeParamTypes(all, functionSpec)
-  for (const param of params) {
-    if (param.type !== 'expression') continue
-    const error = analysis.errors.get(`${platform.id}:${param.key}`)
-    if (error !== undefined) return fail(error.code, `params.${param.key}.expression`, error.message)
-  }
-  const cycle = findParamCycle(all, platform.id)
-  if (cycle !== undefined) return fail('param-cycle', `params.${cycle}`, 'parameter references form a cycle')
   if (existing.length >= MAX_PLATFORMS) return fail('too-many-platforms', 'platforms', 'platform limit reached')
+  void platforms
   void allowHttp
   return { ok: true, platform }
 }
 
-function recordField(type, name) {
-  if (!isRecordType(type)) return undefined
-  return (type.fields ?? []).find(field => field.name === name)
-}
-
-function formatProblem(kind, type) {
-  if (type === 'any') return undefined
-  if (isRecordType(type)) {
-    const value = recordField(type, 'value')
-    if (value === undefined) return 'a record output needs a value field'
-    if (kind === 'percent') {
-      const limit = recordField(type, 'limit')
-      if (limit === undefined) return 'percent needs a record output with a limit field'
-      if (!isAssignable(limit.type, 'number')) return 'the limit field must be a number'
-      if (!isAssignable(value.type, 'number')) return 'the value field must be a number'
-      return undefined
-    }
-    if (kind === 'boolean') return isAssignable(value.type, 'boolean') ? undefined : 'the value field must be a boolean'
-    if (kind === 'text') return ['text', 'number', 'boolean', 'time'].some(expected => isAssignable(value.type, expected)) ? undefined : 'the value field must be a scalar'
-    return isAssignable(value.type, 'number') ? undefined : 'the value field must be a number'
-  }
-  if (kind === 'text') return ['text', 'number', 'boolean', 'time'].includes(type) ? undefined : 'text format needs a scalar value'
-  if (kind === 'boolean') return isAssignable(type, 'boolean') ? undefined : 'boolean format needs a boolean value'
-  if (kind === 'percent') return 'percent needs a record output with value and limit'
-  return isAssignable(type, 'number') ? undefined : `${kind} format needs a number value`
-}
-
 /**
- * Validate one metadata definition.
+ * Validate one metadata definition structurally. Script syntax and runtime
+ * result types are checked separately.
  * @param {unknown} raw
  * @param {{platforms: Array<Record<string, any>>, existing?: Array<{id: string}>, isCreate?: boolean, allowHttp?: boolean}} options
  */
@@ -235,129 +128,61 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   const platform = platforms.find(entry => entry.id === def.platform)
   if (platform === undefined) return fail('unknown-platform', 'platform', 'unknown platform')
   if (isCreate && existing.some(entry => entry.id === def.id)) return fail('duplicate-id', 'id', 'id already exists')
-  if (def.fields !== undefined) return fail('invalid-fields', 'fields', 'metadata items no longer carry function fields')
-  if (def.interface !== undefined) return fail('invalid-interface', 'interface', 'metadata items no longer use readouts')
-
-  const format = def.format
-  if (format === null || typeof format !== 'object') return fail('invalid-format', 'format', 'format is required')
-  if (!KINDS.includes(format.kind)) return fail('invalid-kind', 'format.kind', 'unknown data semantics')
+  for (const key of ['fields', 'interface', 'value', 'format', 'extract', 'sign', 'link']) {
+    if (def[key] !== undefined) {
+      const code = key === 'value' ? 'invalid-value' : key === 'format' ? 'invalid-format' : key === 'extract' ? 'invalid-extract' : key === 'sign' ? 'invalid-sign' : key === 'link' ? 'invalid-link' : `invalid-${key}`
+      return fail(code, key, `${key} is no longer supported; use script`)
+    }
+  }
+  if (def.live !== undefined) return fail('invalid-display', 'live', 'live metadata is built in and read-only')
   if (def.display === null || typeof def.display !== 'object') return fail('invalid-display', 'display', 'display is required')
-  if (!DISPLAY_TYPES.includes(def.display.type)) return fail('invalid-display', 'display.type', 'unknown display form')
-  const allowed = DISPLAY_BY_KIND[format.kind] ?? []
-  if (!allowed.includes(def.display.type)) return fail('incompatible-display', 'display.type', `this data semantics does not support ${def.display.type}`)
-  const template = format.template
-  if (template !== undefined) {
-    if (format.kind !== 'text') return fail('invalid-format', 'format.template', 'only text metadata can carry a template')
-    if (typeof template !== 'string' || template.length === 0 || template.length > 64) {
-      return fail('invalid-format', 'format.template', 'template must be 1-64 characters')
+  if (!DISPLAY_TYPES.includes(def.display.type)) return fail('invalid-display', 'display.type', 'display.type must be text, badge, bar or switch')
+  if (def.display.options !== undefined) return fail('invalid-display', 'display.options', 'display.options is no longer supported')
+  if (typeof def.script !== 'string' || def.script.trim() === '') return fail('invalid-script', 'script', 'a script is required')
+  if (def.script.length > SCRIPT_LIMITS.maxSourceLength) return fail('invalid-script', 'script', `script exceeds ${SCRIPT_LIMITS.maxSourceLength} characters`)
+  if (def.colorScript !== undefined) {
+    if (typeof def.colorScript !== 'string' || def.colorScript.trim() === '') {
+      return fail('invalid-script', 'colorScript', 'a color script must be text')
     }
-    if (!template.includes('{value}')) return fail('invalid-format', 'format.template', 'template needs a {value} slot')
-    const leftover = template.replace(/\{value\}/g, '').replace(/\{limit\}/g, '')
-    if (leftover.includes('{') || leftover.includes('}')) {
-      return fail('invalid-format', 'format.template', 'template has an unknown placeholder')
+    if (def.colorScript.length > SCRIPT_LIMITS.maxSourceLength) {
+      return fail('invalid-script', 'colorScript', `script exceeds ${SCRIPT_LIMITS.maxSourceLength} characters`)
     }
   }
-
-  if (format.kind === 'link') {
-    if (def.value !== undefined) return fail('invalid-value', 'value', 'link metadata carries no value definition')
-    if (def.link === undefined || typeof def.link.url !== 'string') return fail('invalid-link', 'link.url', 'link metrics need a link.url')
-    const problem = urlProblem(def.link.url, allowHttp)
-    if (problem !== undefined) return fail('invalid-link', 'link.url', problem)
-    return { ok: true, def }
-  }
-
-  const value = def.value
-  if (!isRecord(value) || typeof value.kind !== 'string') return fail('invalid-value', 'value', 'a value definition is required')
-  if (!['expression', 'request'].includes(value.kind)) return fail('invalid-value', 'value.kind', 'unknown value kind')
-
-  if (value.kind === 'expression') {
-    if (def.extract !== undefined) return fail('invalid-extract', 'extract', 'expression values need no extraction paths')
-    if (def.sign !== undefined) return fail('invalid-sign', 'sign', 'only request values may sign')
-    if (typeof value.expression !== 'string' || value.expression.trim() === '') {
-      return fail('invalid-expression', 'value.expression', 'an expression is required')
-    }
-    const parsed = parseExpression(value.expression)
-    if (parsed.ok === false) return fail(parsed.error.code, 'value.expression', parsed.error.message)
-    const analysis = analyzeParamTypes(platforms, functionSpec)
-    const checked = checkExpression(parsed.ast, {
-      functionOf: functionSpec,
-      platformExists: id => platforms.some(entry => entry.id === id),
-      typeOfParam: (platformId, key) => {
-        const owner = platforms.find(entry => entry.id === platformId)
-        if (owner === undefined) return undefined
-        if (!(owner.params ?? []).some(param => param.key === key)) return undefined
-        if (analysis.errors.has(`${platformId}:${key}`)) return undefined
-        return analysis.types.get(`${platformId}:${key}`)
-      },
-    })
-    if (checked.ok === false) return fail(checked.error.code, 'value.expression', checked.error.message)
-    const problem = formatProblem(format.kind, checked.type)
-    if (problem !== undefined) return fail('incompatible-value', 'value.expression', problem)
-    return { ok: true, def }
-  }
-
-  // value.kind === 'request'
-  if (def.sign !== undefined) {
-    if (!isRecord(def.sign) || !isKnownSigner(def.sign.scheme)) return fail('invalid-sign', 'sign.scheme', 'unknown signing scheme')
-    const roles = def.sign.credentials ?? {}
-    if (!isRecord(roles)) return fail('invalid-sign', 'sign.credentials', 'credentials must be an object')
-    for (const [role, key] of Object.entries(roles)) {
-      if (!REF_PATTERN.test(role)) return fail('invalid-sign', `sign.credentials.${role}`, 'the role name is malformed')
-      if (typeof key !== 'string' || !(platform.params ?? []).some(param => param.key === key)) {
-        return fail('invalid-sign', `sign.credentials.${role}`, 'the role must name a platform parameter')
-      }
-    }
-    if (def.sign.options !== undefined && !isRecord(def.sign.options)) return fail('invalid-sign', 'sign.options', 'options must be an object')
-  }
-  if (!['GET', 'POST'].includes(value.method)) return fail('invalid-request', 'value.method', 'method must be GET or POST')
-  if (value.acceptTextJson !== undefined && typeof value.acceptTextJson !== 'boolean') {
-    return fail('invalid-request', 'value.acceptTextJson', 'acceptTextJson must be a boolean')
-  }
-  if (typeof value.url !== 'string' || value.url.trim() === '' || value.url.length > MAX_PATH_LENGTH * 4) {
-    return fail('invalid-request', 'value.url', 'a URL template is required')
-  }
-  if (!isTokenString(value.url)) return fail('invalid-request', 'value.url', 'the URL contains an unsupported placeholder')
-  if (value.url.startsWith('/')) return fail('invalid-request', 'value.url', 'the URL must be absolute')
-  if (!value.url.includes('{param:') && !value.url.includes('{env:')) {
-    const problem = urlProblem(value.url, allowHttp)
-    if (problem !== undefined) return fail('invalid-request', 'value.url', problem)
-  }
-  if (value.headers !== undefined) {
-    if (!isRecord(value.headers) || Object.keys(value.headers).length > 16) return fail('invalid-request', 'value.headers', 'headers must be an object with at most 16 entries')
-    for (const [name, entry] of Object.entries(value.headers)) {
-      if (!HEADER_PATTERN.test(name)) return fail('invalid-request', `value.headers.${name}`, 'header name is malformed')
-      if (typeof entry !== 'string' || entry.length > 512) return fail('invalid-request', `value.headers.${name}`, 'header values must be short strings')
-    }
-  }
-  if (value.query !== undefined) {
-    if (!isRecord(value.query) || Object.keys(value.query).length > 16) return fail('invalid-request', 'value.query', 'query must be an object with at most 16 entries')
-    for (const [name, entry] of Object.entries(value.query)) {
-      if (!HEADER_PATTERN.test(name)) return fail('invalid-request', `value.query.${name}`, 'query name is malformed')
-      if (typeof entry !== 'string' || entry.length > 256) return fail('invalid-request', `value.query.${name}`, 'query values must be short strings')
-    }
-  }
-  if (value.body !== undefined && JSON.stringify(value.body).length > 8192) return fail('invalid-request', 'value.body', 'the body is too large')
-  if (def.extract === undefined) return fail('invalid-extract', 'extract', 'extract is required for request values')
-  if (!isRecord(def.extract)) return fail('invalid-extract', 'extract', 'extract must be an object')
-  const derive = def.extract?.derive ?? 'value'
-  if (!DERIVES_BY_KIND[format.kind]?.includes(derive)) return fail('incompatible-derive', 'extract.derive', `derive ${derive} does not fit ${format.kind}`)
-  const paths = ['value', 'limit', 'currency', 'resetsAt', 'direction'].filter(key => def.extract[key] !== undefined)
-  if (paths.length > MAX_PATHS) return fail('invalid-extract', 'extract', 'too many paths')
-  if (def.extract.value === undefined) return fail('invalid-extract', 'extract.value', 'value path is required')
-  for (const key of paths) {
-    if (typeof def.extract[key] !== 'string' || def.extract[key].length > MAX_PATH_LENGTH) {
-      return fail('invalid-extract', `extract.${key}`, 'path must be a string within the length limit')
-    }
-    if (parsePath(def.extract[key]) === null) return fail('invalid-path', `extract.${key}`, 'path is malformed')
-  }
-  if (derive === 'ratio' || derive === 'remainingPercent') {
-    if (def.extract.limit === undefined) return fail('invalid-extract', 'extract.limit', 'a ratio needs a limit path')
-  }
-  if (format.template !== undefined && format.template.includes('{limit}') && def.extract.limit === undefined) {
-    return fail('invalid-extract', 'extract.limit', 'a template with {limit} needs a limit path')
-  }
-  void typeLabel
+  void allowHttp
   return { ok: true, def }
+}
+
+async function compileScript(source, field) {
+  try {
+    const { validateScriptSource } = await import('./script-runtime.ts')
+    await validateScriptSource(source)
+    return undefined
+  } catch (error) {
+    return fail(error?.code ?? 'invalid-script', field, error?.message ?? 'invalid script')
+  }
+}
+
+/** Async script compilation checks for one metadata definition. */
+export async function validateScripts(def) {
+  if (typeof def?.script === 'string') {
+    const problem = await compileScript(def.script, 'script')
+    if (problem !== undefined) return problem
+  }
+  if (def?.colorScript !== undefined) {
+    const problem = await compileScript(def.colorScript, 'colorScript')
+    if (problem !== undefined) return problem
+  }
+  return { ok: true }
+}
+
+/** Async script compilation checks for one platform's script parameters. */
+export async function validatePlatformScripts(platform) {
+  for (const param of Array.isArray(platform?.params) ? platform.params : []) {
+    if (param?.type !== 'script') continue
+    const problem = await compileScript(param.script, `params.${param.key}.script`)
+    if (problem !== undefined) return problem
+  }
+  return { ok: true }
 }
 
 export function validateLayout(raw) {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeT, DICT, errorLabel, reasonLabel, statusLabel } from '../src/client/app/i18n.ts'
-import { attentionDefs, compact, countdown, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, toneFor } from '../src/client/app/format.ts'
+import { attentionDefs, barPercentText, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, valueColor } from '../src/client/app/format.ts'
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale } from '../src/client/components/scale.ts'
@@ -23,6 +23,7 @@ import {
   secretRefForPattern,
   templateDraftOf,
 } from '../src/client/app/platform.ts'
+import { DEFAULT_COLOR_SCRIPT, DEFAULT_PARAM_SCRIPT, DEFAULT_VALUE_SCRIPT } from '../src/client/app/script-defaults.ts'
 
 test('i18n resolves both dictionaries and falls back to the key', () => {
   assert.equal(makeT('zh')( 'cards'), '卡片')
@@ -68,6 +69,13 @@ test('a new platform draft is just a label and parameters', () => {
   })
 })
 
+test('new script fields start with usable function stubs', () => {
+  assert.equal(defaultParam('script').script, DEFAULT_PARAM_SCRIPT)
+  assert.equal(defaultParam('text').script, '')
+  assert.match(DEFAULT_VALUE_SCRIPT, /^async function \(ctx\) \{\n  return "";\n\}$/)
+  assert.match(DEFAULT_COLOR_SCRIPT, /^async function \(value, ctx\) \{\n  return null;\n\}$/)
+})
+
 test('a stored platform round-trips through parameter drafts', () => {
   const draft = platformDraftOf({
     id: 'openrouter',
@@ -75,16 +83,16 @@ test('a stored platform round-trips through parameter drafts', () => {
     params: [
       { key: 'region', label: 'Region', type: 'select', options: ['cn', 'us'], value: 'cn' },
       { key: 'apiKey', label: 'Key', type: 'secret', ref: 'IC_OPENROUTER_KEY' },
-      { key: 'loc', label: 'Location', type: 'expression', expression: '$ipToLocation()' },
+      { key: 'loc', label: 'Location', type: 'script', script: 'async function (ctx) { return await ctx.util.ipToLocation() }' },
     ],
   }, 'en')
   assert.equal(draft.label, 'OpenRouter')
-  assert.deepEqual(draft.params.map(param => param.type), ['select', 'secret', 'expression'])
+  assert.deepEqual(draft.params.map(param => param.type), ['select', 'secret', 'script'])
   const built = buildPlatform(draft)
   assert.equal(built.params[0].options.length, 2, 'select options survive')
   assert.equal(built.params[1].ref, 'IC_OPENROUTER_KEY')
-  assert.equal(built.params[2].expression, '$ipToLocation()')
-  assert.equal(paramDraftOf(built.params[2]).expression, '$ipToLocation()')
+  assert.equal(built.params[2].script, 'async function (ctx) { return await ctx.util.ipToLocation() }')
+  assert.equal(paramDraftOf(built.params[2]).script, 'async function (ctx) { return await ctx.util.ipToLocation() }')
 })
 
 test('a template draft carries its suggested platform and parameter values', () => {
@@ -97,7 +105,7 @@ test('a template draft carries its suggested platform and parameter values', () 
       params: [
         { key: 'region', label: 'Region', type: 'select', options: ['cn', 'us'], value: 'cn' },
         { key: 'apiKey', label: 'Key', type: 'secret' },
-        { key: 'loc', label: 'Location', type: 'expression', expression: '$getIp()' },
+        { key: 'loc', label: 'Location', type: 'script', script: 'async function (ctx) { return await ctx.util.getIp() }' },
       ],
     },
   })
@@ -106,10 +114,10 @@ test('a template draft carries its suggested platform and parameter values', () 
   assert.deepEqual(draft.params.map(param => [param.key, param.type, param.value, param.ref]), [
     ['region', 'select', 'cn', ''],
     ['apiKey', 'secret', '', ''],
-    ['loc', 'expression', '', ''],
+    ['loc', 'script', '', ''],
   ])
   assert.equal(draft.params[0].optionsText, 'cn, us')
-  assert.equal(draft.params[2].expression, '$getIp()')
+  assert.equal(draft.params[2].script, 'async function (ctx) { return await ctx.util.getIp() }')
 })
 
 test('platform save requests carry the template and locale only for template creation', () => {
@@ -132,11 +140,10 @@ test('platform save requests carry the template and locale only for template cre
   })
 })
 
-test('the source label names the platform and the value kind', () => {
+test('the source label names the platform and function', () => {
   const platforms = [{ id: 'openrouter', label: 'OpenRouter' }]
-  assert.equal(metadataSourceOf({ platform: 'openrouter', value: { kind: 'request' }, format: { kind: 'text' } }, platforms, 'en'), 'OpenRouter · Request')
-  assert.equal(metadataSourceOf({ platform: 'openrouter', value: { kind: 'expression', expression: '$openrouter.orgId' }, format: { kind: 'text' } }, platforms, 'zh'), 'OpenRouter · 表达式')
-  assert.equal(metadataSourceOf({ platform: 'openrouter', format: { kind: 'link' } }, platforms, 'en'), 'OpenRouter · Link')
+  assert.equal(metadataSourceOf({ platform: 'openrouter' }, platforms, 'en'), 'OpenRouter · Function')
+  assert.equal(metadataSourceOf({ platform: 'openrouter' }, platforms, 'zh'), 'OpenRouter · 函数')
 })
 
 test('credential references stay shell identifiers', () => {
@@ -145,15 +152,12 @@ test('credential references stay shell identifiers', () => {
 })
 
 test('formatting helpers keep their existing output shape', () => {
-  assert.equal(compact(9999), '9999')
-  assert.equal(compact(12000), '12K')
-  assert.equal(compact(1200000), '1.2M')
   assert.equal(relative(makeT('en'), 1_000, 1_000 + 120_000), '2m ago')
-  assert.equal(countdown(1_000 + 90_000, 1_000, makeT('en')), '1m')
-  assert.equal(toneFor(10, { thresholds: [] }), 'var(--dsw-alias-brand-primary)')
-  assert.equal(toneFor(50, { thresholds: [80] }), 'var(--dsw-alias-brand-primary)')
-  assert.equal(toneFor(85, { thresholds: [80] }), 'var(--dsw-alias-state-warn-primary)')
-  assert.equal(toneFor(100, { thresholds: [80, 95] }), 'var(--dsw-alias-state-error-primary)')
+  assert.equal(valueColor('danger', 'text'), 'var(--dsw-alias-state-error-primary)')
+  assert.equal(valueColor('success', 'bar'), 'var(--dsw-alias-state-success-primary)')
+  assert.equal(valueColor('#123456', 'badge'), '#123456')
+  assert.equal(valueColor(undefined, 'bar'), 'var(--dsw-alias-brand-primary)')
+  assert.equal(valueColor(undefined, 'text'), undefined)
 })
 
 test('color validation only accepts authored hex values', () => {
@@ -164,6 +168,17 @@ test('color validation only accepts authored hex values', () => {
   for (const value of ['', '#12', 'red', 'ffffff', '#gggggg', null, undefined]) {
     assert.equal(colorValueOrEmpty(value), '')
   }
+})
+
+test('bar percentages are rounded for display and clamped to the valid range', () => {
+  assert.equal(barPercentText(0.2), '20%')
+  assert.equal(barPercentText(0.205), '20.5%')
+  assert.equal(barPercentText(0), '0%')
+  assert.equal(barPercentText(1), '100%')
+  assert.equal(barPercentText(1.2), '100%')
+  assert.equal(barPercentText(-0.2), '0%')
+  assert.equal(barPercentText(undefined), '')
+  assert.equal(barPercentText(Number.NaN), '')
 })
 
 test('card style maps custom colors into scoped variables', () => {
@@ -263,7 +278,6 @@ test('status labels translate every state in both languages', () => {
   assert.equal(statusLabel(makeT('en'), 'idle'), 'Not fetched')
   assert.equal(statusLabel(makeT('zh'), 'unknown-state'), '未取数')
   assert.equal(statusTone('ok'), 'ok')
-  assert.equal(statusTone('link'), 'ok')
   assert.equal(statusTone('unconfigured'), 'warn')
   assert.equal(statusTone('error'), 'error')
   assert.equal(statusTone(undefined), 'idle')

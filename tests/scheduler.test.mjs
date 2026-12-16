@@ -7,11 +7,9 @@ function metricOf(def) {
     id: def.id,
     label: def.label,
     platform: def.platform,
-    kind: 'text',
     display: { type: 'text' },
-    format: { kind: 'text' },
     status: 'ok',
-    text: 'v',
+    value: 'v',
     fetchedAt: Date.now(),
   }
 }
@@ -38,7 +36,6 @@ function defOf(id, patch = {}) {
     label: id,
     platform: 'p',
     sourceKey: 'group',
-    format: { kind: 'text' },
     display: { type: 'text' },
     ...patch,
   }
@@ -54,6 +51,22 @@ test('definitions with the same source key share one read', async () => {
   assert.equal(log.length, 1)
   assert.deepEqual(log[0], ['a', 'b'])
   assert.equal(result.metrics.every(metric => metric.status === 'ok'), true)
+})
+
+test('live definitions are synthesized in snapshots and never fetched', async () => {
+  const log = []
+  const runtime = runtimeFor('p', log)
+  const byId = new Map([['p', runtime]])
+  const defs = [defOf('clock', { live: 'time', display: { type: 'text' } })]
+  const scheduler = new Scheduler()
+  const result = await scheduler.refresh(defs, byId, {})
+  assert.equal(log.length, 0)
+  assert.equal(result.metrics.length, 1)
+  assert.equal(result.metrics[0].status, 'ok')
+  assert.equal(result.metrics[0].live, 'time')
+  const snapshot = scheduler.snapshot(defs, byId)
+  assert.equal(snapshot.metrics[0].live, 'time')
+  assert.equal(snapshot.metrics[0].status, 'ok')
 })
 
 test('the group interval is the fastest interval in the group', async () => {

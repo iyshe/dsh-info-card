@@ -1,4 +1,5 @@
 /** Per-source scheduling: single-flight, per-metadata interval, backoff, shared request results. */
+import { blank, liveMetric } from './metric-result.ts'
 
 const DEFAULT_BACKOFF = [60_000, 120_000, 240_000, 480_000, 900_000]
 const DEFAULT_INTERVAL_MS = 300_000
@@ -19,17 +20,7 @@ function minIntervalOf(defs) {
 }
 
 function blankLoading(def) {
-  return {
-    id: def.id,
-    label: def.label,
-    platform: def.platform,
-    kind: def.format?.kind ?? 'text',
-    display: def.display ?? { type: 'text' },
-    format: def.format ?? {},
-    status: 'loading',
-    text: '—',
-    fetchedAt: null,
-  }
+  return blank(def, 'loading', null)
 }
 
 export class Scheduler {
@@ -60,6 +51,7 @@ export class Scheduler {
   groups(defs, runtimesById) {
     const groups = new Map()
     for (const def of defs) {
+      if (def?.live !== undefined) continue
       const runtime = runtimesById.get(def.platform)
       if (runtime === undefined) continue
       let key
@@ -87,6 +79,10 @@ export class Scheduler {
   snapshot(defs, runtimesById) {
     const metrics = []
     for (const def of defs) {
+      if (def?.live !== undefined) {
+        metrics.push(liveMetric(def, this.now()))
+        continue
+      }
       const runtime = runtimesById.get(def.platform)
       if (runtime === undefined) {
         metrics.push({ ...blankLoading(def), status: 'error', error: { code: 'unknown-platform', message: 'unknown platform' } })

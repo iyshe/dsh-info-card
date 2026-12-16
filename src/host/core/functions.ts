@@ -268,7 +268,6 @@ const SPECS = {
       },
     ],
     output: TEXT,
-    run: (args, ctx) => hostFunctions.weather(ctx, args),
     cacheKey: args => `weather:${String(args.city ?? '').trim().toLowerCase()}`,
   },
   arkUsage: {

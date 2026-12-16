@@ -5,7 +5,7 @@ import { Alert, Button, Checkbox, Input, Modal, Select, Space } from '../../ui/a
 import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { CredentialField } from '../CredentialField/index.tsx';
-import { ExpressionInput } from '../ExpressionInput/index.tsx';
+import { ScriptEditor } from '../ScriptEditor/index.tsx';
 import {
   buildPlatform,
   defaultParam,
@@ -18,6 +18,8 @@ import {
   secretRefForParam,
   templateDraftOf,
 } from '../../app/platform.ts';
+import { buildScriptModel } from '../../app/script-ui.ts';
+import { DEFAULT_PARAM_SCRIPT } from '../../app/script-defaults.ts';
 import css from './index.module.css';
 
 const CLOSE = <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg>;
@@ -32,13 +34,13 @@ const TYPE_LABELS = {
   select: 'typeSelect',
   secret: 'typeSecret',
   env: 'typeEnv',
-  expression: 'typeExpression',
+  script: 'typeScript',
 };
 
 const NO_TEMPLATE = '__none__';
 
 function readOnlyValue(t, param) {
-  if (param.type === 'expression') return param.expression ?? '—';
+  if (param.type === 'script') return param.script ?? '—';
   if (param.type === 'env') return param.env ?? '—';
   if (param.type === 'secret') return param.key ? t('configured') : t('notConfigured');
   if (param.type === 'boolean') return param.value === true ? 'true' : 'false';
@@ -99,21 +101,26 @@ export function PlatformModal({
   });
   const removeParam = index => {
     const key = String(draft.params[index]?.key ?? '').trim();
-    const affected = key === '' ? [] : (definitions?.defs ?? []).filter(def => (
-      JSON.stringify(def).includes(`{param:${key}}`) || JSON.stringify(def).includes(`$${draft.id}.${key}`)
-    ));
-    const token = `$${draft.id}.${key}`;
-    const paramRefs = key === '' ? 0 : [
-      ...(definitions?.platforms ?? []).filter(entry => entry.id !== draft.id).flatMap(entry => entry.params ?? []),
-      ...draft.params.filter(param => param.key !== key).map(param => ({ expression: param.expression })),
-    ].filter(param => typeof param.expression === 'string' && param.expression.includes(token)).length;
-    if (affected.length === 0) {
+    if (key === '') {
+      set({ params: draft.params.filter((_item, position) => position !== index) });
+      return;
+    }
+    const refs = definitions?.dependencies?.params?.[`${draft.id}:${key}`];
+    const affected = new Set(refs?.defs ?? []);
+    const paramRefs = new Set((refs?.params ?? []).filter(owner => owner !== `${draft.id}:${key}`));
+    const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const keyPattern = new RegExp(`ctx\\.params\\s*\\.\\s*${escapedKey}\\b|ctx\\.params\\s*\\[\\s*["']${escapedKey}["']\\s*\\]`);
+    for (const param of draft.params) {
+      if (param.key === key || param.type !== 'script' || typeof param.script !== 'string') continue;
+      if (keyPattern.test(param.script)) paramRefs.add(`${draft.id}:${param.key}`);
+    }
+    if (affected.size === 0 && paramRefs.size === 0) {
       set({ params: draft.params.filter((_item, position) => position !== index) });
       return;
     }
     Modal.confirm({
       title: t('deleteParamTitle'),
-      content: `${t('deleteParamConfirm')} ${affected.length} ${t('summaryMetrics')} · ${paramRefs} ${t('platformParams')}`,
+      content: `${t('deleteParamConfirm')} ${affected.size} ${t('summaryMetrics')} · ${paramRefs.size} ${t('platformParams')}`,
       okText: t('remove'),
       cancelText: t('cancel'),
       onOk: () => set({ params: draft.params.filter((_item, position) => position !== index) }),
@@ -175,19 +182,11 @@ export function PlatformModal({
   }
 
   const typeOptions = Object.entries(TYPE_LABELS).map(([value, labelKey]) => ({ value, label: t(labelKey) }));
-  const completionPlatforms = [
-    ...(definitions?.platforms ?? []).filter(entry => entry.id !== draft.id),
-    {
-      id: draft.id,
-      label: draft.label || draft.id,
-      params: draft.params.filter(param => String(param.key ?? '').trim() !== '').map(param => ({
-        key: param.key,
-        label: param.label || param.key,
-        type: param.type,
-      })),
-    },
-  ];
-  const functions = definitions?.functions ?? [];
+  const scriptModel = buildScriptModel({ definitions, platformId: draft.id, draftPlatform: draft });
+  const formatScript = async source => {
+    const result = await store.call('script/format', { source });
+    return result.source;
+  };
 
   return <Modal visible title={title} className={DIALOG_CLASS} onCancel={onClose} maskClosable={false} alignCenter style={{
     width: 'min(760px, calc(100vw - 48px))',
@@ -214,7 +213,7 @@ export function PlatformModal({
           <div className={css.paramrow}>
             <Input size="small" value={param.key} disabled={templateSelected} onChange={value => setParam(index, { key: value })} placeholder={t('paramKey')} />
             <Input size="small" value={param.label} onChange={value => setParam(index, { label: value })} placeholder={t('paramLabel')} />
-            <Select size="small" value={param.type} disabled={templateSelected} onChange={value => setParam(index, { type: value })} options={typeOptions} />
+            <Select size="small" value={param.type} disabled={templateSelected} onChange={value => setParam(index, value === 'script' && String(param.script ?? '').trim() === '' ? { type: value, script: DEFAULT_PARAM_SCRIPT } : { type: value })} options={typeOptions} />
             {templateSelected ? null : <RemoveButton label={t('remove')} onClick={() => removeParam(index)} />}
           </div>
           <div className={css.paramvalue}>
@@ -223,10 +222,10 @@ export function PlatformModal({
             {param.type === 'select' && <><Input size="small" value={param.optionsText} onChange={value => setParam(index, { optionsText: value })} placeholder={t('paramOptions')} /><Select size="small" value={param.value} onChange={value => setParam(index, { value })} options={options.map(option => ({ value: option, label: option }))} placeholder={t('paramValue')} /></>}
             {param.type === 'secret' && <CredentialField store={store} refName={param.ref || secretRefForParam(draft.id, param.key)} t={t} />}
             {param.type === 'env' && <Input size="small" value={param.env} onChange={value => setParam(index, { env: value })} placeholder={t('paramEnvName')} />}
-            {param.type === 'expression' && <ExpressionInput value={param.expression ?? ''} onChange={value => setParam(index, { expression: value })} functions={functions} platforms={completionPlatforms} t={t} />}
+            {param.type === 'script' && <ScriptEditor value={param.script ?? ''} onChange={value => setParam(index, { script: value })} model={scriptModel} label={t('scriptLabel')} placeholder="async function (ctx) { ... }" t={t} onFormat={formatScript} />}
           </div>
           {param.type === 'secret' ? <div className={css.meta}>{`${t('paramRef')}: ${param.ref || secretRefForParam(draft.id, param.key)}`}</div> : null}
-          {param.type === 'expression' ? <div className={css.meta}>{t('helpParamFnArgs')}</div> : null}
+          {param.type === 'script' ? <div className={css.meta}>{t('helpParamScript')}</div> : null}
         </div>;
       })}
       {templateSelected ? null : <Button type="dashed" long className={css.addrow} onClick={addParam}>{`+ ${t('addParam')}`}</Button>}</div>

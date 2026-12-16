@@ -75,7 +75,11 @@ test('the client module loads and registers its three slots', () => {
     removeEventListener() {},
   }
   const tags = []
-  const eventTarget = () => ({ addEventListener() {}, removeEventListener() {} })
+  const eventTarget = () => ({
+    addEventListener() {},
+    removeEventListener() {},
+    style: { setProperty() {}, removeProperty() {} },
+  })
   globalThis.document = {
     visibilityState: 'visible',
     addEventListener() {},
