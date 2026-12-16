@@ -1,7 +1,7 @@
 /** Card editor dialog: content rows, appearance, size and a live preview. */
 import * as React from 'react';
 import { useRef, useState } from 'react';
-import { Button, ColorPicker, Input, InputNumber, Modal, Select, Space } from '../../ui/arco.tsx';
+import { Button, ColorPicker, Input, InputNumber, Modal, Select, Space, Switch } from '../../ui/arco.tsx';
 import { popupProps } from '../../ui/arco.tsx';
 import { DIALOG_CLASS, DialogFooter, DialogSection, Field, FieldGrid } from '../DialogSection/index.tsx';
 import { cardAnchor, effectiveAnchor, FLOATING_ZONES } from '../../app/constants.ts';
@@ -37,6 +37,8 @@ function draftOf(card) {
         background: '',
         text: ''
       },
+      bare: false,
+      compact: false,
       hidden: false,
       anchor: {
         kind: 'floating',
@@ -73,6 +75,8 @@ function draftOf(card) {
       background: '',
       text: ''
     },
+    bare: card.bare === true,
+    compact: card.compact === true,
     hidden: card.hidden === true,
     anchor: {
       kind: anchor.kind,
@@ -228,6 +232,8 @@ export function CardModal({
         background: colorValueOrEmpty(draft.colors?.background),
         text: colorValueOrEmpty(draft.colors?.text)
       },
+      bare: draft.bare === true,
+      compact: draft.compact === true,
       hidden: draft.hidden === true,
       anchor
     };
@@ -270,9 +276,13 @@ export function CardModal({
         const fallbackLabel = metricsById.get(cell.metric)?.label ?? defsById.get(cell.metric)?.label ?? cell.metric ?? '';
         const labelPlaceholder = fallbackLabel === '' ? t('cellLabelEmptyPlaceholder') : `${t('cellLabelFallback')}${fallbackLabel}`;
         return <span key={cellIndex} className={css.cellchip}><span className={css.cellhead}><span className={css.cellfield}><span className={css.cellfieldlabel}>{t('metrics')}</span><MetadataSelect size="small" value={cell.metric} defs={defs} platforms={definitions.platforms ?? definitions.presets ?? []} active={active} t={t} placeholder={t('chooseMetadata')} onChange={value => setCell(rowIndex, cellIndex, value)} /></span><IconButton label={layoutLabel} onClick={() => toggleCellLayout(rowIndex, cellIndex)}>{stacked ? LAYOUT_STACKED : LAYOUT_INLINE}</IconButton><IconButton label={t('removeCell')} onClick={() => handleRemoveCell(rowIndex, cellIndex)}>{CLOSE}</IconButton></span><span className={css.cellfield}><span className={css.cellfieldlabel}>{t('cellLabel')}</span><Input size="small" className={css.celllabel} value={cell.label ?? ''} maxLength={40} aria-label={t('cellLabel')} placeholder={labelPlaceholder} onChange={value => setCellLabelValue(rowIndex, cellIndex, value)} /></span></span>;
-      })}<Button type="dashed" size="mini" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</Button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<Button type="dashed" long className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</Button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" value={draft.colors.background || undefined} onChange={value => setColors({
+      })}<Button type="dashed" size="mini" className={css.addchip} disabled={row.cells.length >= MAX_CELLS_PER_ROW || cellCount >= MAX_CELLS} onClick={() => handleAddCell(rowIndex)}>{`+ ${t('addCell')}`}</Button></div><span className={css.rowtools}><IconButton label={t('moveRowUp')} disabled={rowIndex === 0} onClick={() => handleMoveRow(rowIndex, -1)}>{ARROW_UP}</IconButton><IconButton label={t('moveRowDown')} disabled={rowIndex === rows.length - 1} onClick={() => handleMoveRow(rowIndex, 1)}>{ARROW_DOWN}</IconButton><IconButton label={t('removeRow')} onClick={() => handleRemoveRow(rowIndex)}>{CLOSE}</IconButton></span></div>)}<Button type="dashed" long className={css.addrow} disabled={rows.length >= MAX_ROWS} onClick={handleAddRow}>{`+ ${t('addRow')}`}</Button>{incomplete ? <span className={css.incomplete}>{t('incompleteCells')}</span> : null}</div>}</DialogSection><DialogSection title={t('sectionAppearance')}><FieldGrid><Field label={t('hideBackground')} help={t('helpHideBackground')}><Switch size="small" aria-label={t('hideBackground')} checked={draft.bare === true} onChange={checked => set({
+        bare: checked === true
+      })} /></Field><Field label={t('compactMode')} help={t('helpCompactMode')}><Switch size="small" aria-label={t('compactMode')} checked={draft.compact === true} onChange={checked => set({
+        compact: checked === true
+      })} /></Field><Field label={t('background')} help={t('helpCardBackground')}><ColorPicker size="small" disabled={draft.bare === true} value={draft.colors.background || undefined} onChange={value => setColors({
         background: colorValueOrEmpty(value)
-      })} /><Button size="small" onClick={() => setColors({
+      })} /><Button size="small" disabled={draft.bare === true} onClick={() => setColors({
         background: ''
       })}>{t('followTheme')}</Button></Field><Field label={t('textColor')} help={t('helpCardTextColor')}><ColorPicker size="small" value={draft.colors.text || undefined} onChange={value => setColors({
         text: colorValueOrEmpty(value)

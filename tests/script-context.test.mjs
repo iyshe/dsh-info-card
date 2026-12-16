@@ -29,7 +29,11 @@ function fixture(options = {}) {
     paramCache: new Map(),
     fnCache: new Map(),
     requestCache: new Map(),
-    dsh: { version: '1.2.3' },
+    systemUsage: options.systemUsage ?? {
+      cpu: async () => 0.25,
+      memory: () => 0.5,
+    },
+    dsh: { version: '1.2.3', ...(options.dsh ?? {}) },
   }
   const resolver = createParamResolver(runtimes, env)
   const host = createScriptHost({ env, platform: runtimes.get('demo'), resolver, owner: 'test' })
@@ -53,12 +57,63 @@ test('ctx.params, ctx.platforms, env and system are lazy and awaitable', async (
         ctx.env.NOPE === undefined,
         await ctx.system.version,
         typeof await ctx.system.hostname,
+        await ctx.system.cpuUsage,
+        await ctx.system.memoryUsage,
       ]
     }`,
     kind: 'value',
     host,
   })
-  assert.deepEqual(result, ['cn', 's3cret', 'X', true, true, 'yes', true, '1.2.3', 'string'])
+  assert.deepEqual(result, ['cn', 's3cret', 'X', true, true, 'yes', true, '1.2.3', 'string', 0.25, 0.5])
+})
+
+test('whole-machine usage stays distinct from the DSH process memory text', async () => {
+  const { host } = fixture({ dsh: { memory: 5 * 1024 * 1024 } })
+  const result = await runScript({
+    source: `async function (ctx) {
+      return [
+        await ctx.system.memory,
+        await ctx.system.memoryUsage,
+        await ctx.system.cpuUsage,
+      ]
+    }`,
+    kind: 'value',
+    host,
+  })
+  assert.deepEqual(result, ['5 MB', 0.5, 0.25])
+})
+
+test('whole-machine usage failures keep their stable codes', async () => {
+  const { host } = fixture({
+    systemUsage: {
+      cpu: async () => {
+        const error = new Error('no CPU counters')
+        error.code = 'cpu-unavailable'
+        throw error
+      },
+      memory: () => {
+        const error = new Error('no memory total')
+        error.code = 'memory-unavailable'
+        throw error
+      },
+    },
+  })
+  await assert.rejects(
+    runScript({
+      source: 'async function (ctx) { return await ctx.system.cpuUsage }',
+      kind: 'value',
+      host,
+    }),
+    error => error.code === 'cpu-unavailable',
+  )
+  await assert.rejects(
+    runScript({
+      source: 'async function (ctx) { return await ctx.system.memoryUsage }',
+      kind: 'value',
+      host,
+    }),
+    error => error.code === 'memory-unavailable',
+  )
 })
 
 test('a missing secret rejects with the stable unconfigured host error', async () => {

@@ -20,7 +20,7 @@ import { LayoutStore, defaultZones } from '../src/host/stores/layout-store.ts'
 
 const EXPECTED = [
   'sys-clock', 'sys-date', 'sys-weekday', 'sys-ip', 'sys-hostname',
-  'sys-local-ip', 'sys-os', 'sys-timezone', 'sys-location',
+  'sys-local-ip', 'sys-os', 'sys-timezone', 'sys-location', 'sys-cpu-usage', 'sys-memory-usage',
   'dsh-version', 'dsh-profile', 'dsh-home', 'dsh-uptime', 'dsh-memory',
   'dsh-node', 'dsh-electron', 'ds-balance',
   'dsh-ds-today-cost', 'dsh-ds-today-tokens',
@@ -81,6 +81,24 @@ test('the location entry references the system parameter and refreshes hourly', 
   assert.match(def.script, /ctx\.system\.location/)
   assert.equal(def.refresh.intervalSec, 3600)
   assert.equal(catalogDefs('zh-CN').find(entry => entry.id === 'sys-location').label, '位置')
+})
+
+test('whole-machine usage entries are five-second gauges backed by ctx.system', () => {
+  for (const [id, helper, en, zh] of [
+    ['sys-cpu-usage', 'cpuUsage', 'CPU usage', 'CPU 使用率'],
+    ['sys-memory-usage', 'memoryUsage', 'Memory usage', '内存使用率'],
+  ]) {
+    const def = catalogDefs('en').find(entry => entry.id === id)
+    assert.notEqual(def, undefined)
+    assert.equal(def.platform, 'system')
+    assert.equal(def.display.type, 'gauge')
+    assert.equal(def.display.size, 'small')
+    assert.equal(def.refresh.intervalSec, 5)
+    assert.equal(def.locked, true)
+    assert.equal(def.label, en)
+    assert.match(def.script, new RegExp(`ctx\\.system\\.${helper}`))
+    assert.equal(catalogDefs('zh-CN').find(entry => entry.id === id).label, zh)
+  }
 })
 
 test('live entries are the three clock faces', () => {
@@ -150,6 +168,22 @@ test('built-in color overrides persist separately from the catalog definitions',
   const reloaded = new MetricsStore(dir)
   assert.equal(reloaded.builtinColors['sys-clock'], colorScript)
   assert.equal(mergedDefs(reloaded, 'en').find(def => def.id === 'sys-clock').colorScript, colorScript)
+})
+
+test('built-in gauge sizes default to small and persist as per-id overrides', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'info-card-catalog-gauge-size-'))
+  const store = new MetricsStore(dir)
+  store.setBuiltinGaugeSize('sys-cpu-usage', 'large')
+  const cpu = mergedDefs(store, 'en').find(def => def.id === 'sys-cpu-usage')
+  const memory = mergedDefs(store, 'en').find(def => def.id === 'sys-memory-usage')
+  assert.equal(cpu.display.size, 'large')
+  assert.equal(memory.display.size, 'small')
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8')).defs, [])
+  const reloaded = new MetricsStore(dir)
+  assert.equal(reloaded.builtinGaugeSizes['sys-cpu-usage'], 'large')
+  assert.equal(mergedDefs(reloaded, 'en').find(def => def.id === 'sys-cpu-usage').display.size, 'large')
+  assert.equal(catalogDefs('en', undefined, { 'sys-memory-usage': 'mini' }).find(def => def.id === 'sys-memory-usage').display.size, 'mini')
+  assert.equal(catalogDefs('en', undefined, { 'sys-memory-usage': 'huge' }).find(def => def.id === 'sys-memory-usage').display.size, 'small')
 })
 
 test('prune keeps a colliding stored color function as a built-in override', () => {

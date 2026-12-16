@@ -1,5 +1,6 @@
 /** Save-time structural validation for platform descriptors, definitions and layout. */
 import { isReservedId } from '../catalog.ts'
+import { DISPLAY_TYPES, isGaugeSize } from './display.ts'
 import { isRecord } from './path.ts'
 import { SCRIPT_LIMITS } from './script-limits.ts'
 
@@ -8,7 +9,6 @@ export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-r
 export const EDGE_SIDES = ['left', 'right', 'top', 'bottom']
 export const SLOT_ZONES = ['shell.bottom', 'conversation.input.dock', 'conversation.composer.dock', 'sidebar.footer.action']
 export const SLOT_FALLBACKS = ['hide', 'float', 'bottom']
-export const DISPLAY_TYPES = ['text', 'badge', 'bar', 'switch']
 export const PARAM_TYPES = ['text', 'boolean', 'select', 'secret', 'env', 'script']
 export const MAX_CARDS = 24
 export const MAX_METRICS_PER_CARD = 4
@@ -136,8 +136,13 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   }
   if (def.live !== undefined) return fail('invalid-display', 'live', 'live metadata is built in and read-only')
   if (def.display === null || typeof def.display !== 'object') return fail('invalid-display', 'display', 'display is required')
-  if (!DISPLAY_TYPES.includes(def.display.type)) return fail('invalid-display', 'display.type', 'display.type must be text, badge, bar or switch')
+  if (!DISPLAY_TYPES.includes(def.display.type)) return fail('invalid-display', 'display.type', 'display.type must be text, badge, bar, gauge or switch')
   if (def.display.options !== undefined) return fail('invalid-display', 'display.options', 'display.options is no longer supported')
+  if (def.display.type === 'gauge') {
+    if (def.display.size !== undefined && !isGaugeSize(def.display.size)) return fail('invalid-display', 'display.size', 'display.size must be mini, small, default or large')
+  } else if (def.display.size !== undefined) {
+    return fail('invalid-display', 'display.size', 'display.size is only supported for gauge')
+  }
   if (typeof def.script !== 'string' || def.script.trim() === '') return fail('invalid-script', 'script', 'a script is required')
   if (def.script.length > SCRIPT_LIMITS.maxSourceLength) return fail('invalid-script', 'script', `script exceeds ${SCRIPT_LIMITS.maxSourceLength} characters`)
   if (def.colorScript !== undefined) {
@@ -246,6 +251,8 @@ export function validateLayout(raw) {
       return fail('invalid-layout', 'cards.label', 'label must be null or at most 40 characters')
     }
     if (card.hidden !== undefined && typeof card.hidden !== 'boolean') return fail('invalid-layout', 'cards.hidden', 'hidden must be a boolean')
+    if (card.bare !== undefined && typeof card.bare !== 'boolean') return fail('invalid-layout', 'cards.bare', 'bare must be a boolean')
+    if (card.compact !== undefined && typeof card.compact !== 'boolean') return fail('invalid-layout', 'cards.compact', 'compact must be a boolean')
     if (card.width !== undefined) {
       if (!isRecord(card.width) || !['auto', 'px', '%'].includes(card.width.unit)) return fail('invalid-layout', 'cards.width', 'width unit must be auto, px or %')
       if (card.width.unit !== 'auto') {

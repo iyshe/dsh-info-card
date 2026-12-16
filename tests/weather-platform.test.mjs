@@ -80,9 +80,9 @@ function wttrEnv(store, fetchImpl) {
   return env
 }
 
-test('the built-in catalog has 21 entries and no weather ids', () => {
+test('the built-in catalog has 23 entries and no weather ids', () => {
   const catalog = catalogDefs('en')
-  assert.equal(catalog.length, 21)
+  assert.equal(catalog.length, 23)
   assert.equal(catalog.filter(def => def.id.startsWith('weather-')).length, 0)
   assert.deepEqual(BUILTIN_PLATFORMS.map(platform => platform.id), ['system', 'dsh'])
 })

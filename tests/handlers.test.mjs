@@ -471,6 +471,64 @@ test('built-in metadata only allows editing the color function', async () => {
   assert.equal(store.builtinColors['sys-ip'], undefined)
 })
 
+test('built-in gauges allow editing the gauge size while keeping other fields read-only', async () => {
+  const { handler, store } = harness()
+  const colorScript = 'async function (value, ctx) { return "success" }'
+  const colored = await handler('update', {
+    id: 'sys-cpu-usage',
+    def: { id: 'sys-cpu-usage', colorScript },
+  }, undefined)
+  assert.equal(colored.ok, true)
+
+  const sized = await handler('update', {
+    id: 'sys-cpu-usage',
+    def: { id: 'sys-cpu-usage', display: { size: 'large' } },
+  }, undefined)
+  assert.equal(sized.ok, true)
+  assert.equal(sized.value.def.display.type, 'gauge')
+  assert.equal(sized.value.def.display.size, 'large')
+  assert.equal(sized.value.def.colorScript, colorScript, 'a size-only update keeps the color override')
+  assert.equal(store.builtinGaugeSizes['sys-cpu-usage'], 'large')
+  assert.equal(store.builtinColors['sys-cpu-usage'], colorScript)
+
+  const definitions = await handler('definitions', {}, undefined)
+  assert.equal(definitions.value.defs.find(def => def.id === 'sys-cpu-usage').display.size, 'large')
+  assert.equal(definitions.value.defs.find(def => def.id === 'sys-memory-usage').display.size, 'small')
+  assert.equal(definitions.value.builtinGaugeSizes['sys-cpu-usage'], 'large')
+
+  const refreshed = await handler('refresh', { force: true, metrics: ['sys-cpu-usage'] }, undefined)
+  assert.equal(refreshed.ok, true)
+  assert.equal(refreshed.value.metrics.find(metric => metric.id === 'sys-cpu-usage').display.size, 'large')
+
+  const badSize = await handler('update', {
+    id: 'sys-memory-usage',
+    def: { id: 'sys-memory-usage', display: { size: 'huge' } },
+  }, undefined)
+  assert.equal(badSize.ok, false)
+  assert.equal(badSize.error.code, 'invalid-display')
+
+  const changedType = await handler('update', {
+    id: 'sys-cpu-usage',
+    def: { id: 'sys-cpu-usage', display: { type: 'text' } },
+  }, undefined)
+  assert.equal(changedType.ok, false)
+  assert.equal(changedType.error.code, 'builtin-readonly')
+
+  const wrongBuiltin = await handler('update', {
+    id: 'sys-ip',
+    def: { id: 'sys-ip', display: { size: 'large' } },
+  }, undefined)
+  assert.equal(wrongBuiltin.ok, false)
+  assert.equal(wrongBuiltin.error.code, 'builtin-readonly')
+
+  const tested = await handler('test', {
+    def: { id: 'sys-memory-usage', display: { size: 'mini' } },
+  }, undefined)
+  assert.equal(tested.ok, true)
+  assert.equal(tested.value.values[0].display, 'gauge')
+  assert.equal(tested.value.values[0].size, 'mini')
+})
+
 test('built-in metadata testing accepts only a color draft', async () => {
   const { handler } = harness({
     fetchImpl: async () => new Response(JSON.stringify({ ip: '203.0.113.5' }), {

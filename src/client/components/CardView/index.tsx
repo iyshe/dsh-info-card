@@ -159,7 +159,7 @@ export function CardView({
     };
   }, [menuOpen]);
   let offset = 0;
-  return <div ref={cardRef} className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onPointerDown={(event: any) => {
+  return <div ref={cardRef} className={kit.card} data-bare={card.bare === true ? 'true' : undefined} data-compact={card.compact === true ? 'true' : undefined} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-sort-placeholder={sortPlaceholder ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} data-info-card={card.id} style={rootStyle} role="group" aria-label={`${label} ${t('details')}`} tabIndex={0} onPointerDown={(event: any) => {
     if (event.button !== undefined && event.button !== 0) return;
     if (event.target.closest?.('[data-card-control], a, input, select, textarea')) return;
     onDragStart(event, card, index);

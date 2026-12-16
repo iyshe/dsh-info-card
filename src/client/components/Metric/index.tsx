@@ -1,9 +1,9 @@
 /** Metric value renderer, one cell and one row of cells. */
 import * as React from 'react';
-import { barPercentText, valueColor } from '../../app/format.ts';
+import { barPercentText, GAUGE_SIZE_PX, gaugeSizeOf, valueColor } from '../../app/format.ts';
 import { cellLabelText } from '../../app/cards.ts';
 import { errorLabel, reasonLabel } from '../../app/i18n.ts';
-import { Progress } from '../../ui/arco.tsx';
+import { ArcoProvider, Progress } from '../../ui/arco.tsx';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 
@@ -22,6 +22,17 @@ export function MetricValue({
   now,
 }: any) {
   if (metric === undefined) return <span className={css.muted}>{t('invalidMetric')}</span>;
+  const displayType = metric.display?.type ?? 'text';
+  const gaugeSize = gaugeSizeOf(metric.display);
+  const gaugePx = GAUGE_SIZE_PX[gaugeSize];
+  const gaugeReadout = node => <span className={kit.inline} data-gauge-readout="" data-gauge-size={gaugeSize} style={{ '--dsh-ip-gauge-size': `${gaugePx}px` } as any}>{node}</span>;
+  const gaugeState = node => gaugeReadout(<span className={css.gaugeState}>{node}</span>);
+  if (displayType === 'gauge') {
+    if (metric.status === 'loading') return gaugeState(<span className={css.muted}>…</span>);
+    if (metric.status === 'unconfigured') return gaugeState(<span className={css.muted} title={metric.reason ?? ''}>{reasonLabel(t, metric.reason)}</span>);
+    if (metric.status === 'error') return gaugeState(<span className={css.muted} title={metric.error?.message ?? ''}>{errorLabel(t, metric.error?.code)}</span>);
+    if (metric.stale === true) return gaugeState(<span className={css.muted} title={metric.error?.message ?? t('stale')}>{errorLabel(t, metric.error?.code)}</span>);
+  }
   if (metric.status === 'loading') return <span className={css.muted}>…</span>;
   if (metric.status === 'unconfigured') {
     return <span className={kit.inline}><span className={css.muted} title={metric.reason ?? ''}>{reasonLabel(t, metric.reason)}</span></span>;
@@ -30,7 +41,6 @@ export function MetricValue({
     return <span className={css.muted} title={metric.error?.message ?? ''}>{errorLabel(t, metric.error?.code)}</span>;
   }
   const staleDot = metric.stale === true ? <span className={kit.dot} title={metric.error?.message ?? t('stale')}></span> : null;
-  const displayType = metric.display?.type ?? 'text';
   if (metric.live !== undefined) {
     return <span className={kit.inline}><span className={kit.value} data-live={metric.live}>{liveText(metric.live, now)}</span>{staleDot}</span>;
   }
@@ -39,6 +49,11 @@ export function MetricValue({
     const ratio = typeof metric.value === 'number' && Number.isFinite(metric.value) ? Math.max(0, Math.min(1, metric.value)) : 0;
     const percentText = barPercentText(metric.value);
     return <span className={kit.inline} data-bar-readout=""><Progress className={css.bar} percent={ratio * 100} showText={false} strokeWidth={4} color={color ?? 'var(--dsw-alias-brand-primary)'} trailColor="var(--dsw-alias-border-l2)" />{percentText === '' ? null : <span className={css.barText} style={color === undefined ? undefined : { color }}>{percentText}</span>}{staleDot}</span>;
+  }
+  if (displayType === 'gauge') {
+    const ratio = typeof metric.value === 'number' && Number.isFinite(metric.value) ? Math.max(0, Math.min(1, metric.value)) : 0;
+    const percentText = barPercentText(metric.value);
+    return gaugeReadout(<ArcoProvider><Progress className={css.gauge} type="circle" size={gaugeSize} percent={ratio * 100} strokeWidth={4} showText formatText={() => percentText} color={color ?? 'var(--dsw-alias-brand-primary)'} trailColor="var(--dsw-alias-border-l2)" /></ArcoProvider>);
   }
   if (displayType === 'switch') {
     const checked = metric.value === true;

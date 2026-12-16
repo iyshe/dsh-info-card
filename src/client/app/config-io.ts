@@ -1,4 +1,5 @@
 /** Configuration JSON export/import helpers; built-ins are never redefined. */
+import { DEFAULT_GAUGE_SIZE, isGaugeSize } from './format.ts'
 
 function builtinPlatformIdsOf(definitions) {
   const ids = new Set()
@@ -21,6 +22,25 @@ function builtinColorsOf(definitions) {
   return colors !== null && typeof colors === 'object' && !Array.isArray(colors) ? colors : {}
 }
 
+function gaugeBuiltinIdsOf(definitions) {
+  const ids = new Set()
+  for (const def of definitions?.defs ?? []) {
+    if (def?.locked === true && def?.display?.type === 'gauge' && typeof def.id === 'string') ids.add(def.id)
+  }
+  return ids
+}
+
+function builtinGaugeSizesOf(definitions) {
+  const sizes = definitions?.builtinGaugeSizes
+  if (sizes === null || typeof sizes !== 'object' || Array.isArray(sizes)) return {}
+  const gaugeIds = gaugeBuiltinIdsOf(definitions)
+  const result = {}
+  for (const [id, size] of Object.entries(sizes)) {
+    if (gaugeIds.has(id) && isGaugeSize(size)) result[id] = size
+  }
+  return result
+}
+
 function isBuiltinPlatform(platform, builtinIds) {
   return platform?.builtin === true || (typeof platform?.id === 'string' && builtinIds.has(platform.id))
 }
@@ -36,31 +56,41 @@ export function exportConfig(definitions, state) {
   const platforms = (definitions?.platforms ?? []).filter(platform => platform?.builtin !== true)
   const defs = (definitions?.defs ?? []).filter(def => def?.locked !== true)
   const builtinColors = builtinColorsOf(definitions)
+  const builtinGaugeSizes = builtinGaugeSizesOf(definitions)
   return {
     version: 2,
     platforms,
     defs,
     ...(Object.keys(builtinColors).length === 0 ? {} : { builtinColors }),
+    ...(Object.keys(builtinGaugeSizes).length === 0 ? {} : { builtinGaugeSizes }),
     layout: state?.layout,
   }
 }
 
 /**
  * Split an imported JSON document into user platforms/defs and built-in color
- * overrides. Old exports that still carry built-in platforms or metadata are
+ * and gauge-size overrides. Old exports that still carry built-in metadata are
  * accepted: those entries are skipped instead of being sent back as user data.
  */
 export function planImport(parsed, definitions) {
   const platformIds = builtinPlatformIdsOf(definitions)
   const defIds = builtinDefIdsOf(definitions)
+  const gaugeIds = gaugeBuiltinIdsOf(definitions)
   const platforms = (Array.isArray(parsed?.platforms) ? parsed.platforms : [])
     .filter(platform => platform !== null && typeof platform === 'object' && !Array.isArray(platform))
     .filter(platform => !isBuiltinPlatform(platform, platformIds))
   const defs = []
   const colors = new Map()
+  const sizes = new Map()
   for (const [id, colorScript] of Object.entries(builtinColorsOf(parsed))) {
     if (typeof colorScript === 'string' && colorScript.trim() !== '' && defIds.has(id)) {
       colors.set(id, colorScript)
+    }
+  }
+  const importedSizes = parsed?.builtinGaugeSizes
+  if (importedSizes !== null && typeof importedSizes === 'object' && !Array.isArray(importedSizes)) {
+    for (const [id, size] of Object.entries(importedSizes)) {
+      if (gaugeIds.has(id) && isGaugeSize(size)) sizes.set(id, size)
     }
   }
   for (const def of Array.isArray(parsed?.defs) ? parsed.defs : []) {
@@ -68,6 +98,9 @@ export function planImport(parsed, definitions) {
     if (isBuiltinDef(def, defIds)) {
       if (typeof def.colorScript === 'string' && def.colorScript.trim() !== '' && defIds.has(def.id)) {
         colors.set(def.id, def.colorScript)
+      }
+      if (gaugeIds.has(def.id) && isGaugeSize(def.display?.size) && def.display.size !== DEFAULT_GAUGE_SIZE) {
+        sizes.set(def.id, def.display.size)
       }
       continue
     }
@@ -77,6 +110,7 @@ export function planImport(parsed, definitions) {
     platforms,
     defs,
     builtinColors: [...colors.entries()].map(([id, colorScript]) => ({ id, colorScript })),
+    builtinGaugeSizes: [...sizes.entries()].map(([id, size]) => ({ id, size })),
   }
 }
 
@@ -101,6 +135,9 @@ export async function applyImport(store, parsed, { definitions, state }) {
   }
   for (const { id, colorScript } of plan.builtinColors) {
     await store.call('update', { id, def: { id, colorScript } })
+  }
+  for (const { id, size } of plan.builtinGaugeSizes) {
+    await store.call('update', { id, def: { id, display: { size } } })
   }
   if (parsed.layout !== undefined) {
     await store.call('layout/save', { revision: state.revision, layout: parsed.layout })

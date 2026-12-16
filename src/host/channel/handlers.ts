@@ -1,5 +1,6 @@
 /** Private panel channel handlers: definitions, platforms, layout, settings, snapshot, test. */
 import { mergedDefs } from '../catalog.ts'
+import { DEFAULT_GAUGE_SIZE, isGaugeSize } from '../core/display.ts'
 import { validateDef, validateLayout, validatePlatform, validatePlatformScripts, validateScripts } from '../core/validate.ts'
 import { isRecord } from '../core/path.ts'
 import { isCredentialRef } from '../core/credential.ts'
@@ -51,9 +52,11 @@ function localize(result, defs) {
 
 function probeValue(metric) {
   if (metric === undefined) return []
+  const display = metric.display?.type ?? 'text'
   return [{
     label: metric.label ?? '',
-    display: metric.display?.type ?? 'text',
+    display,
+    ...(display === 'gauge' ? { size: metric.display?.size ?? DEFAULT_GAUGE_SIZE } : {}),
     value: metric.value ?? null,
     color: metric.color ?? null,
   }]
@@ -93,20 +96,39 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
         })
       }
 
-      const validateBuiltinColor = async (def) => {
-        const extra = Object.keys(def).filter(key => key !== 'id' && key !== 'colorScript')
+      const validateBuiltinPatch = async (builtin, def) => {
+        const gauge = builtin?.display?.type === 'gauge'
+        const extra = Object.keys(def).filter(key => key !== 'id' && key !== 'colorScript' && !(gauge && key === 'display'))
         if (extra.length > 0) {
-          return failure('builtin-readonly', extra[0], 'built-in metadata only allows editing the color function')
+          return failure('builtin-readonly', extra[0], 'built-in metadata only allows editing the color function and gauge size')
         }
-        if (def.colorScript !== undefined && typeof def.colorScript !== 'string') {
-          return failure('invalid-script', 'colorScript', 'a color script must be text')
+        let colorScript
+        if (def.colorScript !== undefined) {
+          if (typeof def.colorScript !== 'string') {
+            return failure('invalid-script', 'colorScript', 'a color script must be text')
+          }
+          colorScript = def.colorScript.trim()
+          if (colorScript !== '') {
+            const scripts: any = await validateScripts({ colorScript })
+            if (!scripts.ok) return validationFailure(scripts.error)
+          }
         }
-        const colorScript = typeof def.colorScript === 'string' ? def.colorScript.trim() : ''
-        if (colorScript !== '') {
-          const scripts: any = await validateScripts({ colorScript })
-          if (!scripts.ok) return validationFailure(scripts.error)
+        let gaugeSize
+        if (gauge && def.display !== undefined) {
+          if (!isRecord(def.display)) return failure('invalid-display', 'display', 'display must be an object')
+          const extraDisplay = Object.keys(def.display).filter(key => key !== 'size')
+          if (extraDisplay.length > 0) {
+            return failure('builtin-readonly', `display.${extraDisplay[0]}`, 'built-in metadata only allows editing the gauge size')
+          }
+          if (!isGaugeSize(def.display.size)) {
+            return failure('invalid-display', 'display.size', 'display.size must be mini, small, default or large')
+          }
+          gaugeSize = def.display.size
         }
-        return { colorScript }
+        return {
+          ...(colorScript === undefined ? {} : { colorScript }),
+          ...(gaugeSize === undefined ? {} : { gaugeSize }),
+        }
       }
 
       switch (endpoint) {
@@ -160,6 +182,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             defs,
             settings: store.settings,
             builtinColors: store.builtinColors ?? {},
+            builtinGaugeSizes: store.builtinGaugeSizes ?? {},
             secretRefs: store.load().secretRefs,
             dataDir,
             corrupt: { metrics: store.corruptPath ?? null, layout: layout.corruptPath ?? null },
@@ -185,9 +208,14 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (def.id !== payload.id) return failure('id-mismatch', 'id', 'definition id must match the target id')
           const builtin = defs.find(entry => entry.id === payload.id && entry.locked === true)
           if (builtin !== undefined) {
-            const checkedColor: any = await validateBuiltinColor(def)
-            if (checkedColor.ok === false) return checkedColor
-            store.setBuiltinColor(payload.id, checkedColor.colorScript)
+            const checkedBuiltin: any = await validateBuiltinPatch(builtin, def)
+            if (checkedBuiltin.ok === false) return checkedBuiltin
+            if (Object.prototype.hasOwnProperty.call(checkedBuiltin, 'colorScript')) {
+              store.setBuiltinColor(payload.id, checkedBuiltin.colorScript)
+            }
+            if (checkedBuiltin.gaugeSize !== undefined) {
+              store.setBuiltinGaugeSize(payload.id, checkedBuiltin.gaugeSize)
+            }
             forgetObservedDependencies(`def:${payload.id}`)
             const updated = mergedDefs(store, locale).find(entry => entry.id === payload.id)
             return ok({ def: updated })
@@ -406,11 +434,16 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           let candidate
           const builtin = defs.find(entry => entry.id === testId && entry.locked === true)
           if (builtin !== undefined) {
-            const checkedColor: any = await validateBuiltinColor(payload.def)
-            if (checkedColor.ok === false) return checkedColor
+            const checkedBuiltin: any = await validateBuiltinPatch(builtin, payload.def)
+            if (checkedBuiltin.ok === false) return checkedBuiltin
             candidate = { ...builtin }
-            if (checkedColor.colorScript === '') delete candidate.colorScript
-            else candidate.colorScript = checkedColor.colorScript
+            if (Object.prototype.hasOwnProperty.call(checkedBuiltin, 'colorScript')) {
+              if (checkedBuiltin.colorScript === '') delete candidate.colorScript
+              else candidate.colorScript = checkedBuiltin.colorScript
+            }
+            if (checkedBuiltin.gaugeSize !== undefined) {
+              candidate.display = { ...candidate.display, size: checkedBuiltin.gaugeSize }
+            }
           } else {
             const checked: any = validateDef(payload.def, {
               platforms: catalog,

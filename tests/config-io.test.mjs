@@ -12,6 +12,8 @@ const definitions = {
   defs: [
     { id: 'sys-clock', label: 'Time', locked: true, platform: 'system', live: 'time' },
     { id: 'sys-ip', label: 'IP', locked: true, platform: 'system', script: 'async function (ctx) { return "ip" }' },
+    { id: 'sys-cpu-usage', label: 'CPU usage', locked: true, platform: 'system', script: 'async function (ctx) { return 0.5 }', display: { type: 'gauge', size: 'small' } },
+    { id: 'sys-memory-usage', label: 'Memory usage', locked: true, platform: 'system', script: 'async function (ctx) { return 0.5 }', display: { type: 'gauge', size: 'small' } },
     { id: 'ds-balance', label: 'DeepSeek 余额', locked: true, platform: 'dsh', script: 'async function (ctx) { return "1" }' },
     { id: 'mine', label: 'Mine', platform: 'demo', display: { type: 'text' }, script: 'async function (ctx) { return "ok" }' },
   ],
@@ -24,6 +26,17 @@ test('configuration export keeps user entries and built-in color overrides only'
   assert.deepEqual(exported.defs.map(def => def.id), ['mine'])
   assert.deepEqual(exported.builtinColors, { 'sys-clock': colorScript })
   assert.equal(exported.layout.version, 2)
+})
+
+test('configuration export keeps built-in gauge size overrides without exporting built-in definitions', () => {
+  const withSizes = {
+    ...definitions,
+    builtinGaugeSizes: { 'sys-cpu-usage': 'large', 'sys-memory-usage': 'default', 'sys-clock': 'large' },
+  }
+  const exported = exportConfig(withSizes, { layout: { version: 2, revision: 1, cards: [] } })
+  assert.deepEqual(exported.builtinGaugeSizes, { 'sys-cpu-usage': 'large', 'sys-memory-usage': 'default' })
+  assert.equal(exported.defs.some(def => def.id === 'sys-cpu-usage' || def.id === 'sys-memory-usage'), false)
+  assert.equal(Object.prototype.hasOwnProperty.call(exportConfig(definitions, {}), 'builtinGaugeSizes'), false)
 })
 
 test('import planning skips built-ins from old exports but accepts their color overrides', () => {
@@ -40,6 +53,25 @@ test('import planning skips built-ins from old exports but accepts their color o
     { id: 'sys-clock', colorScript },
     { id: 'sys-ip', colorScript },
   ])
+})
+
+test('import planning accepts gauge size overrides from the map and from interim built-in definitions', () => {
+  const fromMap = planImport({
+    version: 2,
+    defs: [],
+    builtinGaugeSizes: { 'sys-cpu-usage': 'large', 'sys-memory-usage': 'huge', 'sys-ip': 'mini' },
+  }, definitions)
+  assert.deepEqual(fromMap.builtinGaugeSizes, [{ id: 'sys-cpu-usage', size: 'large' }])
+
+  const fromDef = planImport({
+    version: 2,
+    defs: [
+      { id: 'sys-memory-usage', locked: true, display: { type: 'gauge', size: 'mini' } },
+      { id: 'mine', label: 'Mine', platform: 'demo', display: { type: 'text' }, script: 'async function (ctx) { return "ok" }' },
+    ],
+  }, definitions)
+  assert.deepEqual(fromDef.builtinGaugeSizes, [{ id: 'sys-memory-usage', size: 'mini' }])
+  assert.deepEqual(fromDef.defs.map(def => def.id), ['mine'], 'built-in gauge definitions are never sent back as user data')
 })
 
 test('importing an old export never redefines built-in platforms or metadata', async () => {
@@ -65,5 +97,20 @@ test('importing an old export never redefines built-in platforms or metadata', a
   assert.deepEqual(calls.filter(([endpoint]) => endpoint === 'define').map(([, payload]) => payload.def.id), ['mine'])
   assert.deepEqual(calls.filter(([endpoint]) => endpoint === 'update').map(([, payload]) => payload.id), ['sys-clock'])
   assert.ok(calls.some(([endpoint, payload]) => endpoint === 'layout/save' && payload.revision === 7))
+  assert.ok(calls.some(([endpoint, payload]) => endpoint === 'loadSnapshot' && payload === 'snapshot'))
+})
+
+test('applying an export sends gauge size overrides as display-only built-in updates', async () => {
+  const calls = []
+  const store = {
+    async call(endpoint, payload) { calls.push([endpoint, payload]); return {} },
+    async loadDefinitions() {},
+    async loadSnapshot(endpoint) { calls.push(['loadSnapshot', endpoint]) },
+  }
+  await applyImport(store, { version: 2, builtinGaugeSizes: { 'sys-cpu-usage': 'large' } }, { definitions, state: { revision: 1 } })
+  assert.deepEqual(calls.filter(([endpoint]) => endpoint === 'update'), [
+    ['update', { id: 'sys-cpu-usage', def: { id: 'sys-cpu-usage', display: { size: 'large' } } }],
+  ])
+  assert.equal(calls.some(([endpoint]) => endpoint === 'define'), false)
   assert.ok(calls.some(([endpoint, payload]) => endpoint === 'loadSnapshot' && payload === 'snapshot'))
 })

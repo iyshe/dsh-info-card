@@ -34,7 +34,7 @@ export function CardPreview({
     single: true
   });
   const total = rows.reduce((count, row) => count + row.cells.length, 0);
-  return <div className={kit.card} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} style={{
+  return <div className={kit.card} data-bare={card.bare === true ? 'true' : undefined} data-compact={card.compact === true ? 'true' : undefined} data-explicit-width={resolved.explicitWidth ? 'true' : undefined} data-explicit-height={resolved.explicitHeight ? 'true' : undefined} data-label-rail={rail === undefined ? undefined : 'true'} style={{
     pointerEvents: 'none',
     cursor: 'default',
     ...(resolved.width === undefined ? {} : {

@@ -25,14 +25,31 @@ test('valid script definitions pass structural validation', () => {
   assert.equal(checked.ok, true, checked.error?.message)
   const withColor = validateDef({ ...validDef, colorScript: 'async function (value, ctx) { return "success" }' }, { platforms })
   assert.equal(withColor.ok, true)
-  for (const type of ['text', 'badge', 'bar', 'switch']) {
+  for (const type of ['text', 'badge', 'bar', 'gauge', 'switch']) {
     assert.equal(validateDef({ ...validDef, display: { type } }, { platforms }).ok, true)
   }
+})
+
+test('gauge size accepts the four Arco sizes and only applies to gauge', () => {
+  for (const size of ['mini', 'small', 'default', 'large']) {
+    assert.equal(validateDef({ ...validDef, display: { type: 'gauge', size } }, { platforms }).ok, true, size)
+  }
+  assert.equal(validateDef({ ...validDef, display: { type: 'gauge' } }, { platforms }).ok, true, 'gauge size is optional and defaults to small')
+  const bad = validateDef({ ...validDef, display: { type: 'gauge', size: 'huge' } }, { platforms })
+  assert.equal(bad.ok, false)
+  assert.equal(bad.error.code, 'invalid-display')
+  assert.equal(bad.error.field, 'display.size')
+  const wrongType = validateDef({ ...validDef, display: { type: 'bar', size: 'large' } }, { platforms })
+  assert.equal(wrongType.ok, false)
+  assert.equal(wrongType.error.code, 'invalid-display')
+  assert.equal(wrongType.error.field, 'display.size')
+  assert.equal(validateDef({ ...validDef, display: { type: 'gauge-mini' } }, { platforms }).ok, false, 'gauge-mini is not a display form')
 })
 
 test('refresh is optional and bounded', () => {
   assert.equal(validateDef(validDef, { platforms }).ok, true)
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 30 } }, { platforms }).ok, true)
+  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 5 } }, { platforms }).error.code, 'invalid-refresh')
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 29 } }, { platforms }).error.code, 'invalid-refresh')
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 86401 } }, { platforms }).error.code, 'invalid-refresh')
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 60.5 } }, { platforms }).error.code, 'invalid-refresh')
@@ -149,4 +166,37 @@ test('cell display labels are optional strings of at most 40 characters', () => 
   assert.equal(check('x'.repeat(40)).ok, true)
   assert.equal(check(42).ok, false)
   assert.equal(check('x'.repeat(41)).ok, false)
+})
+
+test('cards accept an optional boolean bare field', () => {
+  const card = bare => ({
+    id: 'c1',
+    zone: 'top-right',
+    rows: [{ cells: [{ metric: 'm1' }] }],
+    ...(bare === undefined ? {} : { bare }),
+  })
+  const check = bare => validateLayout({ version: 2, revision: 1, zones: {}, cards: [card(bare)] })
+  assert.equal(check(undefined).ok, true)
+  assert.equal(check(false).ok, true)
+  assert.equal(check(true).ok, true)
+  assert.equal(check('yes').ok, false)
+  assert.equal(check(1).ok, false)
+  assert.equal(check({}).ok, false)
+})
+
+test('cards accept an optional boolean compact field independently of bare', () => {
+  const card = compact => ({
+    id: 'c1',
+    zone: 'top-right',
+    rows: [{ cells: [{ metric: 'm1' }] }],
+    bare: true,
+    ...(compact === undefined ? {} : { compact }),
+  })
+  const check = compact => validateLayout({ version: 2, revision: 1, zones: {}, cards: [card(compact)] })
+  assert.equal(check(undefined).ok, true)
+  assert.equal(check(false).ok, true)
+  assert.equal(check(true).ok, true)
+  assert.equal(check('yes').ok, false)
+  assert.equal(check(1).ok, false)
+  assert.equal(check({}).ok, false)
 })

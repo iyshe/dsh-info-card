@@ -1,6 +1,7 @@
 /** Durable metric definitions and runtime settings. */
 import { join } from 'node:path'
 import { quarantine, readJsonFile, writeJsonFile } from '../core/atomic.ts'
+import { isGaugeSize } from '../core/display.ts'
 
 export const DEFAULT_SETTINGS = {
   timeoutMs: 8000,
@@ -21,7 +22,7 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], builtinColors: {}, secretRefs: [], seeded: false, platformSeeded: false, balanceMigrated: false }
+  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], builtinColors: {}, builtinGaugeSizes: {}, secretRefs: [], seeded: false, platformSeeded: false, balanceMigrated: false }
 }
 
 function normalizeState(raw) {
@@ -32,12 +33,24 @@ function normalizeState(raw) {
       if (raw.settings[key] !== undefined) settings[key] = raw.settings[key]
     }
   }
-  const defs = Array.isArray(raw.defs) ? raw.defs.filter(def => def !== null && typeof def === 'object' && !Array.isArray(def)) : []
+  const defs = Array.isArray(raw.defs)
+    ? raw.defs
+      .filter(def => def !== null && typeof def === 'object' && !Array.isArray(def))
+      .map(def => def?.display?.type === 'gauge-mini'
+        ? { ...def, display: { ...def.display, type: 'gauge', size: 'mini' } }
+        : def)
+    : []
   const platforms = Array.isArray(raw.platforms) ? raw.platforms.filter(entry => entry !== null && typeof entry === 'object' && !Array.isArray(entry)) : []
   const builtinColors = {}
   if (raw.builtinColors !== null && typeof raw.builtinColors === 'object' && !Array.isArray(raw.builtinColors)) {
     for (const [id, value] of Object.entries(raw.builtinColors)) {
       if (typeof value === 'string' && value.trim() !== '') builtinColors[id] = value
+    }
+  }
+  const builtinGaugeSizes = {}
+  if (raw.builtinGaugeSizes !== null && typeof raw.builtinGaugeSizes === 'object' && !Array.isArray(raw.builtinGaugeSizes)) {
+    for (const [id, value] of Object.entries(raw.builtinGaugeSizes)) {
+      if (isGaugeSize(value)) builtinGaugeSizes[id] = value
     }
   }
   const state = {
@@ -46,6 +59,7 @@ function normalizeState(raw) {
     platforms,
     defs,
     builtinColors,
+    builtinGaugeSizes,
     secretRefs: [],
     seeded: raw.seeded === true,
     platformSeeded: raw.platformSeeded === true,
@@ -142,6 +156,10 @@ export class MetricsStore {
 
   get builtinColors() {
     return this.load().builtinColors
+  }
+
+  get builtinGaugeSizes() {
+    return this.load().builtinGaugeSizes
   }
 
   get balanceMigrated() {
@@ -246,6 +264,31 @@ export class MetricsStore {
     return undefined
   }
 
+  /**
+   * Store, change or clear the gauge-size override for one built-in metadata
+   * id. Undefined removes the override; the built-in default remains small.
+   * @param {string} id
+   * @param {string|undefined} size
+   * @returns {string|undefined}
+   */
+  setBuiltinGaugeSize(id, size) {
+    const state = this.load()
+    const current = state.builtinGaugeSizes[id]
+    if (size === undefined) {
+      if (current !== undefined) {
+        delete state.builtinGaugeSizes[id]
+        this.persist()
+      }
+      return undefined
+    }
+    if (!isGaugeSize(size)) throw new StoreError('invalid-display', 'display.size', 'display.size must be mini, small, default or large')
+    if (current !== size) {
+      state.builtinGaugeSizes[id] = size
+      this.persist()
+    }
+    return size
+  }
+
   /** Mark the one-time built-in balance metadata migration as done. */
   markBalanceMigrated() {
     const state = this.load()
@@ -327,6 +370,6 @@ export class MetricsStore {
 
   toJSON() {
     const state = this.load()
-    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, builtinColors: state.builtinColors, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded, balanceMigrated: state.balanceMigrated }
+    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, builtinColors: state.builtinColors, builtinGaugeSizes: state.builtinGaugeSizes, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded, balanceMigrated: state.balanceMigrated }
   }
 }

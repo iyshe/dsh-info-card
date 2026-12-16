@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeT, DICT, errorLabel, reasonLabel, statusLabel } from '../src/client/app/i18n.ts'
-import { attentionDefs, barPercentText, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, valueColor } from '../src/client/app/format.ts'
+import { attentionDefs, barPercentText, DEFAULT_GAUGE_SIZE, GAUGE_SIZE_PX, GAUGE_SIZES, gaugeSizeOf, isGaugeSize, isRowActivation, nextRefreshDelay, relative, settingsDirty, statusTone, summarize, valueColor } from '../src/client/app/format.ts'
 import { ALIGN_X, cardCustomStyle, colorValueOrEmpty, HEX_COLOR } from '../src/client/components/style.ts'
 import { PLACEMENT_PRESETS, resolveCardBox } from '../src/client/app/placement-presets.ts'
 import { previewScale } from '../src/client/components/scale.ts'
@@ -157,7 +157,23 @@ test('formatting helpers keep their existing output shape', () => {
   assert.equal(valueColor('success', 'bar'), 'var(--dsw-alias-state-success-primary)')
   assert.equal(valueColor('#123456', 'badge'), '#123456')
   assert.equal(valueColor(undefined, 'bar'), 'var(--dsw-alias-brand-primary)')
+  assert.equal(valueColor(undefined, 'gauge'), 'var(--dsw-alias-brand-primary)')
+  assert.equal(valueColor('success', 'gauge'), 'var(--dsw-alias-state-success-primary)')
   assert.equal(valueColor(undefined, 'text'), undefined)
+})
+
+test('gauge sizes expose the four Arco sizes and default to small', () => {
+  assert.deepEqual([...GAUGE_SIZES], ['mini', 'small', 'default', 'large'])
+  assert.equal(DEFAULT_GAUGE_SIZE, 'small')
+  assert.deepEqual(GAUGE_SIZE_PX, { mini: 16, small: 48, default: 64, large: 80 })
+  assert.equal(gaugeSizeOf(undefined), 'small')
+  assert.equal(gaugeSizeOf({}), 'small')
+  for (const size of GAUGE_SIZES) {
+    assert.equal(isGaugeSize(size), true)
+    assert.equal(gaugeSizeOf({ type: 'gauge', size }), size)
+  }
+  assert.equal(isGaugeSize('huge'), false)
+  assert.equal(gaugeSizeOf({ type: 'gauge', size: 'huge' }), 'small')
 })
 
 test('color validation only accepts authored hex values', () => {
@@ -463,6 +479,7 @@ test('the client refresh delay is clamped to five through sixty seconds', () => 
   assert.equal(nextRefreshDelay(undefined, 1000), 30_000)
   assert.equal(nextRefreshDelay(Number.NaN, 1000), 30_000)
   assert.equal(nextRefreshDelay(1000, 1000), 5_000)
+  assert.equal(nextRefreshDelay(1000 + 5_000, 1000), 5_000)
   assert.equal(nextRefreshDelay(1000 + 20_000, 1000), 20_000)
   assert.equal(nextRefreshDelay(1000 + 600_000, 1000), 60_000)
 })

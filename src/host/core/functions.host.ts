@@ -1,6 +1,6 @@
 /** Host functions: local facts, account session reads and curated HTTP capabilities. */
 import { readFileSync } from 'node:fs'
-import { hostname, networkInterfaces } from 'node:os'
+import { cpus, freemem, hostname, networkInterfaces, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { aggregateCost, aggregateTokens, parseUsageEnvelope, usageWindow } from './deepseek-usage.ts'
 import { parseArkUsage } from './ark-usage.ts'
@@ -322,6 +322,168 @@ function hostInfo(ctx, fields: any = {}) {
   return textOf(facts[field])
 }
 
+const CPU_SAMPLE_WINDOW_MS = 200
+const CPU_MIN_WINDOW_MS = 1000
+const CPU_MAX_WINDOW_MS = 60_000
+
+function usageError(code, message) {
+  const error: any = new Error(message)
+  error.code = code
+  return error
+}
+
+function abortedCpuSample(signal) {
+  const error = usageError('cpu-sample-aborted', 'CPU usage sampling was cancelled')
+  if (signal?.reason !== undefined) error.cause = signal.reason
+  return error
+}
+
+function readCpuTimes() {
+  const list = cpus()
+  if (!Array.isArray(list) || list.length === 0) throw usageError('cpu-unavailable', 'no CPU counters are available')
+  let idle = 0
+  let total = 0
+  for (const entry of list) {
+    const times = entry?.times
+    if (times === null || times === undefined || typeof times !== 'object') {
+      throw usageError('cpu-unavailable', 'CPU counters are unavailable')
+    }
+    let entryTotal = 0
+    for (const key of ['user', 'nice', 'sys', 'idle', 'irq']) {
+      const value = times[key]
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        throw usageError('cpu-unavailable', 'CPU counters are invalid')
+      }
+      entryTotal += value
+    }
+    idle += times.idle
+    total += entryTotal
+  }
+  if (!Number.isFinite(idle) || !Number.isFinite(total) || total <= 0) {
+    throw usageError('cpu-unavailable', 'CPU counters are unavailable')
+  }
+  return { idle, total }
+}
+
+function readMemoryFacts() {
+  const total = totalmem()
+  const free = freemem()
+  if (typeof total !== 'number' || !Number.isFinite(total) || total <= 0) {
+    throw usageError('memory-unavailable', 'system memory total is unavailable')
+  }
+  if (typeof free !== 'number' || !Number.isFinite(free) || free < 0) {
+    throw usageError('memory-unavailable', 'system free memory is unavailable')
+  }
+  return { total, free }
+}
+
+function cpuUsageBetween(before, after) {
+  const total = after.total - before.total
+  const idle = after.idle - before.idle
+  if (!Number.isFinite(total) || !Number.isFinite(idle) || total <= 0) {
+    throw usageError('cpu-sample-unavailable', 'CPU counters did not advance')
+  }
+  const usage = 1 - idle / total
+  if (!Number.isFinite(usage)) throw usageError('cpu-sample-unavailable', 'CPU usage could not be computed')
+  return Math.max(0, Math.min(1, usage))
+}
+
+function memoryUsageOf(facts) {
+  const total = facts?.total
+  const free = facts?.free
+  if (typeof total !== 'number' || !Number.isFinite(total) || total <= 0) {
+    throw usageError('memory-unavailable', 'system memory total is unavailable')
+  }
+  if (typeof free !== 'number' || !Number.isFinite(free) || free < 0) {
+    throw usageError('memory-unavailable', 'system free memory is unavailable')
+  }
+  return Math.max(0, Math.min(1, (total - Math.min(total, free)) / total))
+}
+
+function waitForCpuSample(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted === true) {
+      reject(abortedCpuSample(signal))
+      return
+    }
+    let timer: ReturnType<typeof setTimeout>
+    function cleanup() {
+      clearTimeout(timer)
+      signal?.removeEventListener?.('abort', onAbort)
+    }
+    function onAbort() {
+      cleanup()
+      reject(abortedCpuSample(signal))
+    }
+    timer = setTimeout(() => {
+      cleanup()
+      resolve(undefined)
+    }, ms)
+    signal?.addEventListener?.('abort', onAbort, { once: true })
+  })
+}
+
+/**
+ * Sample whole-machine usage ratios. Normal calls reuse the previous CPU
+ * counters so a five-second refresh reports the average over that interval;
+ * the first call and abnormal gaps use a short window instead.
+ */
+export function createSystemUsageSampler(options: any = {}) {
+  const readCpu = options.readCpuTimes ?? readCpuTimes
+  const readMemory = options.readMemory ?? readMemoryFacts
+  const now = options.now ?? (() => Date.now())
+  const wait = options.wait ?? waitForCpuSample
+  const sampleWindowMs = options.sampleWindowMs ?? CPU_SAMPLE_WINDOW_MS
+  const minWindowMs = options.minWindowMs ?? CPU_MIN_WINDOW_MS
+  const maxWindowMs = options.maxWindowMs ?? CPU_MAX_WINDOW_MS
+  let baseline: { idle: number, total: number, at: number } | null = null
+  let pending: Promise<number> | null = null
+
+  async function sampleCpu(signal) {
+    if (signal?.aborted === true) throw abortedCpuSample(signal)
+    const before = readCpu()
+    const at = now()
+    if (baseline !== null) {
+      const elapsed = at - baseline.at
+      if (elapsed >= minWindowMs && elapsed <= maxWindowMs) {
+        const usage = cpuUsageBetween(baseline, before)
+        baseline = { ...before, at }
+        return usage
+      }
+    }
+    await wait(sampleWindowMs, signal)
+    const after = readCpu()
+    const usage = cpuUsageBetween(before, after)
+    baseline = { ...after, at: now() }
+    return usage
+  }
+
+  return {
+    async cpu(signal) {
+      if (pending !== null) return await pending
+      pending = sampleCpu(signal).finally(() => { pending = null })
+      return await pending
+    },
+    memory() {
+      return memoryUsageOf(readMemory())
+    },
+  }
+}
+
+let fallbackUsageSampler: ReturnType<typeof createSystemUsageSampler> | undefined
+
+function usageSamplerOf(env) {
+  if (env?.systemUsage !== undefined && env.systemUsage !== null) return env.systemUsage
+  if (fallbackUsageSampler === undefined) fallbackUsageSampler = createSystemUsageSampler()
+  return fallbackUsageSampler
+}
+
+async function systemUsage(ctx, fields: any = {}) {
+  const sampler = usageSamplerOf(ctx.env)
+  if (fields.field === 'memory') return sampler.memory()
+  return await sampler.cpu(ctx.signal)
+}
+
 /**
  * One signed `GetCodingPlanUsage` request, shared by the three window items.
  * @param {Record<string, any>} ctx
@@ -504,6 +666,7 @@ export const hostFunctions = {
   getIp: getPublicIp,
   ipToLocation: getLocation,
   hostInfo,
+  systemUsage,
   dshBalance,
   dshUsage,
   arkUsage,

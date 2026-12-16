@@ -9,11 +9,12 @@ import { ScriptEditor } from '../ScriptEditor/index.tsx';
 import { localized } from '../../app/platform.ts';
 import { buildScriptModel } from '../../app/script-ui.ts';
 import { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT } from '../../app/script-defaults.ts';
+import { DEFAULT_GAUGE_SIZE, GAUGE_SIZES, gaugeSizeOf } from '../../app/format.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
 
-const DISPLAY_LABELS = { text: 'displayText', badge: 'displayBadge', bar: 'displayBar', switch: 'displaySwitch' };
-const DISPLAY_TYPES = ['text', 'badge', 'bar', 'switch'];
+const DISPLAY_LABELS = { text: 'displayText', badge: 'displayBadge', bar: 'displayBar', gauge: 'displayGauge', switch: 'displaySwitch' };
+const DISPLAY_TYPES = ['text', 'badge', 'bar', 'gauge', 'switch'];
 
 function blankDef() {
   return {
@@ -30,12 +31,13 @@ function blankDef() {
 function draftOf(def) {
   const base = blankDef();
   if (def === undefined || def === null) return base;
+  const type = DISPLAY_TYPES.includes(def.display?.type) ? def.display.type : 'text';
   return {
     ...base,
     id: def.id,
     label: def.label,
     platform: def.platform ?? '',
-    display: { type: DISPLAY_TYPES.includes(def.display?.type) ? def.display.type : 'text' },
+    display: type === 'gauge' ? { type, size: gaugeSizeOf(def.display) } : { type },
     script: typeof def.script === 'string' && def.script.trim() !== '' ? def.script : DEFAULT_VALUE_SCRIPT,
     colorScript: typeof def.colorScript === 'string' && def.colorScript.trim() !== '' ? def.colorScript : DEFAULT_COLOR_SCRIPT,
     refresh: { ...(def.refresh ?? { intervalSec: 300 }) },
@@ -88,15 +90,18 @@ export function MetaModal({
 
   const payloadOf = base => {
     const colorScript = String(base.colorScript ?? '').trim();
+    const gauge = base.display.type === 'gauge';
+    const display = gauge ? { type: 'gauge', size: gaugeSizeOf(base.display) } : { type: base.display.type };
     if (builtin) return {
       id: base.id,
-      colorScript
+      colorScript,
+      ...(gauge ? { display: { size: display.size } } : {}),
     };
     return {
       id: base.id,
       label: base.label,
       platform: base.platform,
-      display: { type: base.display.type },
+      display,
       script: String(base.script ?? '').trim(),
       ...(colorScript === '' ? {} : { colorScript }),
       refresh: base.refresh ?? { intervalSec: 300 },
@@ -132,12 +137,15 @@ export function MetaModal({
   const platformOptions = platforms.map(platform => ({ value: platform.id, label: localized(platform.label, active) || platform.id }));
   const errorText = error ? `${error.code ?? ''} ${error.field ?? ''} ${error.message ?? ''}`.trim() : '';
   const firstResult = testResult?.values?.[0];
+  const testDisplayType = firstResult?.display ?? draft.display.type;
   const testMetric = testResult ? {
     id: draft.id,
     label: draft.label,
     platform: draft.platform,
     status: testResult.status,
-    display: { type: firstResult?.display ?? draft.display.type },
+    display: testDisplayType === 'gauge'
+      ? { type: 'gauge', size: firstResult?.size ?? gaugeSizeOf(draft.display) }
+      : { type: testDisplayType },
     value: firstResult?.value ?? undefined,
     color: firstResult?.color ?? undefined,
     error: testResult.error ?? undefined,
@@ -152,7 +160,7 @@ export function MetaModal({
   return <Modal visible title={draft.label.trim() === '' ? title : `${title} · ${draft.label.trim()}`} className={DIALOG_CLASS} onCancel={requestClose} maskClosable={false} alignCenter style={{
     width: 'min(760px, calc(100vw - 48px))',
   }} footer={<DialogFooter actions={<Space size={8}><Button size="small" onClick={requestClose}>{t('cancel')}</Button><Button size="small" type="primary" onClick={saveDraft}>{t('save')}</Button></Space>}><Button size="small" onClick={testDraft}>{t('test')}</Button></DialogFooter>} {...popupProps()}><div className={css.dialog}>
-    <DialogSection title={t('sectionBasic')} hint={builtin ? t('builtinColorOnlyHint') : undefined}><FieldGrid columns={1}>
+    <DialogSection title={t('sectionBasic')} hint={builtin ? t(draft.display.type === 'gauge' ? 'builtinGaugeHint' : 'builtinColorOnlyHint') : undefined}><FieldGrid columns={1}>
       <Field label={t('label')} help={t('helpMetaName')}><Input size="small" value={draft.label} maxLength={40} disabled={builtin} onChange={value => set({ label: value })} /></Field>
     </FieldGrid></DialogSection>
     <DialogSection title={t('sectionSource')}>
@@ -169,8 +177,11 @@ export function MetaModal({
     <DialogSection title={t('sectionValue')}>
       <FieldGrid>
         <Field label={t('displayType')} help={t('helpDisplayType')}>
-          <Select size="small" value={draft.display.type} disabled={builtin} onChange={value => set({ display: { type: value } })} options={DISPLAY_TYPES.map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} />
+          <Select size="small" value={draft.display.type} disabled={builtin} onChange={value => set({ display: value === 'gauge' ? { type: value, size: DEFAULT_GAUGE_SIZE } : { type: value } })} options={DISPLAY_TYPES.map(value => ({ value, label: t(DISPLAY_LABELS[value]) }))} />
         </Field>
+        {draft.display.type === 'gauge' ? <Field label={t('gaugeSize')} help={t('helpGaugeSize')}>
+          <Select size="small" value={gaugeSizeOf(draft.display)} onChange={value => set({ display: { type: 'gauge', size: value } })} options={GAUGE_SIZES.map(value => ({ value, label: value }))} />
+        </Field> : null}
         <Field label={t('colorScriptLabel')} wide help={t('helpColorScriptLabel')}>
           <ScriptEditor value={draft.colorScript} onChange={value => set({ colorScript: value })} model={model} label={t('colorScriptLabel')} placeholder="async function (value, ctx) { return &quot;success&quot; }" t={t} onFormat={formatScript} />
         </Field>

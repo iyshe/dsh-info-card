@@ -41,6 +41,8 @@ const COPY = {
     home: { en: 'Install directory', zh: '安装目录' },
     uptime: { en: 'Process uptime', zh: '进程运行时长' },
     memory: { en: 'Process memory usage', zh: '进程内存占用' },
+    cpuUsage: { en: 'Whole-machine CPU usage ratio (0..1)', zh: '整机 CPU 使用率（0..1）' },
+    memoryUsage: { en: 'Whole-machine used memory / total memory ratio (0..1)', zh: '整机已用内存占总内存的比例（0..1）' },
     node: { en: 'Node.js version', zh: 'Node 版本' },
     electron: { en: 'Electron version', zh: 'Electron 版本' },
     locale: { en: 'Interface locale', zh: '界面语言' },

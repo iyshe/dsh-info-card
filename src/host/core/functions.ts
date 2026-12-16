@@ -226,6 +226,22 @@ const SPECS = {
     run: (args, ctx) => hostFunctions.hostInfo(ctx, args),
     cacheKey: args => `hostInfo:${args.field ?? 'version'}`,
   },
+  systemUsage: {
+    id: 'systemUsage',
+    kind: 'host',
+    volatile: false,
+    label: { en: 'System usage', zh: '系统使用率' },
+    inputs: [{
+      name: 'field',
+      label: { en: 'Field', zh: '字段' },
+      type: 'text',
+      options: ['cpu', 'memory'],
+      default: 'cpu',
+    }],
+    output: NUMBER,
+    run: (args, ctx) => hostFunctions.systemUsage(ctx, args),
+    cacheKey: args => `systemUsage:${args.field ?? 'cpu'}`,
+  },
   dshBalance: {
     id: 'dshBalance',
     kind: 'host',

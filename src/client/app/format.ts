@@ -17,13 +17,26 @@ const VALUE_COLORS = {
   success: 'var(--dsw-alias-state-success-primary)',
 }
 
+export const GAUGE_SIZES = ['mini', 'small', 'default', 'large'] as const
+export const DEFAULT_GAUGE_SIZE = 'small'
+export const GAUGE_SIZE_PX = { mini: 16, small: 48, default: 64, large: 80 } as const
+
+export function isGaugeSize(value: unknown): value is typeof GAUGE_SIZES[number] {
+  return typeof value === 'string' && (GAUGE_SIZES as readonly string[]).includes(value)
+}
+
+/** Effective gauge size: an absent or unknown size means the small default. */
+export function gaugeSizeOf(display: any) {
+  return isGaugeSize(display?.size) ? display.size : DEFAULT_GAUGE_SIZE
+}
+
 /** Map a script color (theme name or hex) to the actual client color. */
 export function valueColor(color: unknown, displayType: string): string | undefined {
   if (typeof color === 'string' && color.startsWith('#')) return color
   if (typeof color === 'string' && Object.prototype.hasOwnProperty.call(VALUE_COLORS, color)) {
     return VALUE_COLORS[color]
   }
-  if (displayType === 'bar') return 'var(--dsw-alias-brand-primary)'
+  if (displayType === 'bar' || displayType === 'gauge') return 'var(--dsw-alias-brand-primary)'
   return undefined
 }
 

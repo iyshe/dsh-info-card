@@ -65,6 +65,7 @@ registerHooks({
 
 const { makeT } = await import('../src/client/app/i18n.ts')
 const { MetricValue, MetricCell, CellRow } = await import('../src/client/components/Metric/index.tsx')
+const { ArcoProvider } = await import('../src/client/ui/arco.tsx')
 const { CardView, CardMenu, CardRefreshButton } = await import('../src/client/components/CardView/index.tsx')
 const { CardModal, IconButton } = await import('../src/client/components/CardModal/index.tsx')
 const { MetaModal } = await import('../src/client/components/MetaModal/index.tsx')
@@ -90,7 +91,7 @@ const { SegmentedTabs, RowMenu, StateDot, nextTabKey } = await import('../src/cl
 const { PLACEMENT_PRESETS, resolveCardBox } = await import('../src/client/app/placement-presets.ts')
 const { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT } = await import('../src/client/app/script-defaults.ts')
 const { DOCK_INSET, EDGE_ZONE } = await import('../src/client/app/docking.ts')
-const { Alert, Button, Dropdown, Empty, Form, Grid, Input, List, Select, Skeleton, Space, Tabs, Typography } = await import('./arco-stub.mjs')
+const { Alert, Button, ColorPicker, Dropdown, Empty, Form, Grid, Input, InputNumber, List, Select, Skeleton, Space, Switch, Tabs, Typography } = await import('./arco-stub.mjs')
 
 /** Walk the stub element tree: element types, their children and their prop children. */
 function walk(node, visit) {
@@ -263,6 +264,8 @@ test('metric renderers cover every status and display form', () => {
     { ...metric, status: 'unconfigured', reason: 'signed-out' },
     { ...metric, status: 'error', error: { message: 'boom' } },
     { ...metric, display: { type: 'bar' }, value: 0.62 },
+    { ...metric, display: { type: 'gauge' }, value: 0.62 },
+    { ...metric, display: { type: 'gauge', size: 'mini' }, value: 0.62 },
     { ...metric, display: { type: 'badge' }, value: '90%' },
     { ...metric, display: { type: 'switch' }, value: true },
     { ...metric, display: { type: 'unknown' } },
@@ -315,6 +318,117 @@ test('a bar readout lets the progress bar take the remaining cell width', () => 
   assert.equal(texts(bar).join(''), '62%')
 })
 
+test('gauge display uses Arco circle progress at its selected size and keeps its layout marker', () => {
+  const gauge = MetricValue({
+    metric: { ...metric, display: { type: 'gauge' }, value: 0.62, color: 'danger' },
+    inline: false, t, now, card,
+  })
+  const progress = collect(gauge, element => element.props?.type === 'circle' && element.props?.percent !== undefined)[0]
+  assert.ok(progress, 'the gauge is rendered by a circle Progress component')
+  assert.equal(progress.props.percent, 62)
+  assert.equal(progress.props.size, 'small', 'a gauge without an explicit size defaults to small')
+  assert.equal(progress.props.width, undefined, 'the circle diameter comes from the Arco size')
+  assert.equal(progress.props.strokeWidth, 4)
+  assert.equal(progress.props.showText, true)
+  assert.equal(progress.props.formatText(62), '62%')
+  assert.equal(progress.props.color, 'var(--dsw-alias-state-error-primary)')
+  assert.equal(progress.props.trailColor, 'var(--dsw-alias-border-l2)')
+  assert.equal(progress.props.className, 'gauge')
+  assert.equal(collect(gauge, element => element.type === ArcoProvider).length, 1, 'the gauge scopes its mini-size tooltip through the shared Arco provider')
+  const readout = collect(gauge, element => element.props?.['data-gauge-readout'] !== undefined)
+  assert.equal(readout.length, 1, 'the gauge readout carries the layout marker')
+  assert.equal(readout[0].props['data-gauge-size'], 'small')
+  assert.equal(readout[0].props.style['--dsh-ip-gauge-size'], '48px')
+  assert.equal(collect(gauge, element => element.props?.['data-bar-readout'] !== undefined).length, 0)
+  assert.equal(collect(gauge, element => element.props?.className === 'barText').length, 0)
+  assert.equal(texts(gauge).join(''), '', 'the percentage belongs to the circle component, not an extra text node')
+
+  const defaultGauge = MetricValue({
+    metric: { ...metric, display: { type: 'gauge' }, value: 0.5 },
+    inline: false, t, now, card,
+  })
+  const defaultProgress = collect(defaultGauge, element => element.props?.type === 'circle' && element.props?.percent !== undefined)[0]
+  assert.equal(defaultProgress.props.color, 'var(--dsw-alias-brand-primary)')
+
+  const clamped = MetricValue({
+    metric: { ...metric, display: { type: 'gauge' }, value: 1.5 },
+    inline: false, t, now, card,
+  })
+  const clampedProgress = collect(clamped, element => element.props?.type === 'circle' && element.props?.percent !== undefined)[0]
+  assert.equal(clampedProgress.props.percent, 100)
+  assert.equal(clampedProgress.props.formatText(100), '100%')
+
+  const rounded = MetricValue({
+    metric: { ...metric, display: { type: 'gauge' }, value: 0.205 },
+    inline: false, t, now, card,
+  })
+  const roundedProgress = collect(rounded, element => element.props?.type === 'circle' && element.props?.percent !== undefined)[0]
+  assert.equal(roundedProgress.props.formatText(20.5), '20.5%')
+})
+
+test('gauge size uses mini, small, default and large from the metric display', () => {
+  const sizes = { mini: 16, small: 48, default: 64, large: 80 }
+  for (const [size, pixels] of Object.entries(sizes)) {
+    const gauge = MetricValue({
+      metric: { ...metric, display: { type: 'gauge', size }, value: 0.62 },
+      inline: false, t, now, card,
+    })
+    const progress = collect(gauge, element => element.props?.type === 'circle' && element.props?.percent !== undefined)[0]
+    assert.equal(progress.props.size, size)
+    assert.equal(progress.props.width, undefined, 'no custom width overrides the Arco size')
+    assert.equal(progress.props.showText, true)
+    assert.equal(progress.props.formatText(62), '62%')
+    assert.equal(progress.props.className, 'gauge')
+    assert.equal(collect(gauge, element => element.type === ArcoProvider).length, 1)
+    const readout = collect(gauge, element => element.props?.['data-gauge-readout'] !== undefined)[0]
+    assert.equal(readout.props['data-gauge-size'], size)
+    assert.equal(readout.props.style['--dsh-ip-gauge-size'], `${pixels}px`)
+    assert.equal(texts(gauge).join(''), '', 'mini size relies on the Arco tooltip; other sizes use the center text')
+  }
+})
+
+test('gauges show a size-matched unavailable placeholder when loading, failed or stale', () => {
+  const sizes = { mini: 16, small: 48, default: 64, large: 80 }
+  for (const [size, pixels] of Object.entries(sizes)) {
+    const variants = [
+      { ...metric, display: { type: 'gauge', size }, value: 0.62, status: 'loading' },
+      { ...metric, display: { type: 'gauge', size }, value: 0.62, status: 'unconfigured', reason: 'signed-out' },
+      { ...metric, display: { type: 'gauge', size }, value: 0.62, status: 'error', error: { code: 'script-timeout', message: 'timeout' } },
+      { ...metric, display: { type: 'gauge', size }, value: 0.62, stale: true, error: { code: 'script-timeout', message: 'timeout' } },
+    ]
+    for (const variant of variants) {
+      const tree = MetricValue({ metric: variant, inline: false, t, now, card })
+      assert.equal(collect(tree, element => element.props?.type === 'circle' && element.props?.percent !== undefined).length, 0, 'no ring is shown for an unavailable gauge')
+      const readout = collect(tree, element => element.props?.['data-gauge-readout'] !== undefined)[0]
+      assert.ok(readout, 'the unavailable gauge keeps the gauge readout marker')
+      assert.equal(readout.props['data-gauge-size'], size)
+      assert.equal(readout.props.style['--dsh-ip-gauge-size'], `${pixels}px`)
+      assert.equal(collect(tree, element => element.props?.className === 'gaugeState').length, 1, 'the unavailable gauge uses the size-matched placeholder class')
+      assert.doesNotMatch(texts(tree).join(' '), /62%/, 'the old percentage is not displayed')
+    }
+    const stale = MetricValue({
+      metric: { ...metric, display: { type: 'gauge', size }, value: 0.62, stale: true, error: { code: 'script-timeout', message: 'timeout' } },
+      inline: false, t, now, card,
+    })
+    assert.match(texts(stale).join(' '), /Unavailable/)
+  }
+})
+
+test('the card popover shows gauge values and treats a stale gauge as unavailable', () => {
+  const popover = current => CardPopover({
+    card, metrics: [current], anchor: { left: 0, top: 0, right: 100, bottom: 50 },
+    store, t, now, onClose: noop, onEdit: noop,
+  })
+  assert.match(texts(popover({ ...metric, display: { type: 'gauge' }, value: 0.62 })).join(' '), /62%/)
+  const stale = popover({ ...metric, display: { type: 'gauge' }, value: 0.62, stale: true, error: { code: 'script-timeout', message: 'timeout' } })
+  assert.doesNotMatch(texts(stale).join(' '), /62%/)
+  assert.match(texts(stale).join(' '), /Unavailable/)
+  assert.match(texts(popover({ ...metric, display: { type: 'gauge', size: 'mini' }, value: 0.62 })).join(' '), /62%/)
+  const staleMini = popover({ ...metric, display: { type: 'gauge', size: 'mini' }, value: 0.62, stale: true, error: { code: 'script-timeout', message: 'timeout' } })
+  assert.doesNotMatch(texts(staleMini).join(' '), /62%/)
+  assert.match(texts(staleMini).join(' '), /Unavailable/)
+})
+
 test('prose values expose their data semantics for the interface font', () => {
   const prose = MetricValue({ metric, inline: false, t, now, card })
   const proseValue = collect(prose, element => element.props?.className === 'value' && element.props['data-kind'] !== undefined)[0]
@@ -338,6 +452,47 @@ test('the live card and every preview resolve the same cell labels', () => {
     .map(element => texts(element).join(''))
   assert.deepEqual(labelsOf(view), ['Metric', '可用余额'], 'a custom display name wins over the metadata name')
   assert.deepEqual(labelsOf(preview), labelsOf(view), 'the preview resolves the same labels as the live card')
+})
+
+test('bare cards mark both the live renderer and the shared preview', () => {
+  const bareCard = { ...card, bare: true }
+  const box = resolveCardBox(bareCard, PLACEMENT_PRESETS['top-right'])
+  const view = CardView({
+    card: bareCard, metrics: [metric], box, store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
+  })
+  const preview = CardPreview({ card: bareCard, metrics: [metric], t, now })
+  assert.equal(view.props['data-bare'], 'true')
+  assert.equal(preview.props['data-bare'], 'true')
+  const normalView = CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
+  })
+  const normalPreview = CardPreview({ card, metrics: [metric], t, now })
+  assert.equal(normalView.props['data-bare'], undefined)
+  assert.equal(normalPreview.props['data-bare'], undefined)
+})
+
+test('compact cards mark both the live renderer and the shared preview', () => {
+  const compactCard = { ...card, compact: true }
+  const box = resolveCardBox(compactCard, PLACEMENT_PRESETS['top-right'])
+  const view = CardView({
+    card: compactCard, metrics: [metric], box, store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
+  })
+  const preview = CardPreview({ card: compactCard, metrics: [metric], t, now })
+  assert.equal(view.props['data-compact'], 'true')
+  assert.equal(preview.props['data-compact'], 'true')
+  const normalView = CardView({
+    card, metrics: [metric], box: resolveCardBox(card, PLACEMENT_PRESETS['top-right']), store, t, now, index: 0, count: 1,
+    onMove: noop, onDelete: noop, onEdit: noop, onDragStart: noop, cardRef: noop,
+  })
+  const normalPreview = CardPreview({ card, metrics: [metric], t, now })
+  assert.equal(normalView.props['data-compact'], undefined)
+  assert.equal(normalPreview.props['data-compact'], undefined)
+  const both = CardPreview({ card: { ...card, bare: true, compact: true }, metrics: [metric], t, now })
+  assert.equal(both.props['data-bare'], 'true')
+  assert.equal(both.props['data-compact'], 'true')
 })
 
 test('editor dialogs use the shared form layout while cards never use Form', () => {
@@ -424,6 +579,8 @@ test('the metadata editor owns the refresh interval and renders the script edito
   const editor = collect(normal, element => element.type === ScriptEditor)[0]
   assert.ok(editor, 'the value function is editable')
   assert.match(editor.props.value, /ctx\.integration\.dsh\.balance/)
+  const interval = collect(normal, element => element.type === InputNumber && element.props?.min === 30)[0]
+  assert.ok(interval, 'the metadata editor keeps the 30-second minimum for user intervals')
   const live = MetaModal({
     ctx, store, t, active: 'en', definitions,
     def: { ...definitions.defs[0], live: 'time' },
@@ -869,6 +1026,83 @@ test('the card editor offers rows, cells and the incomplete hint', () => {
   assert.equal(save.length, 1, 'saving an incomplete card is disabled')
 })
 
+test('the card editor exposes the hide-background switch and keeps the colors', () => {
+  const bareCard = { ...card, bare: true }
+  const tree = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card: bareCard, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const field = collect(tree, element => element.type === Field && element.props?.label === 'Hide background')[0]
+  assert.ok(field, 'the appearance section has a hide-background field')
+  const toggle = collect(field, element => element.type === Switch)[0]
+  assert.ok(toggle, 'the field uses a Switch')
+  assert.equal(toggle.props.checked, true, 'an existing bare card opens with the switch on')
+  assert.equal(toggle.props['aria-label'], 'Hide background', 'the switch has an accessible name')
+  assert.equal(typeof toggle.props.onChange, 'function')
+  const pickers = collect(tree, element => element.type === ColorPicker)
+  assert.equal(pickers.length, 2)
+  assert.equal(pickers[0].props.disabled, true, 'the background picker is disabled while the background is hidden')
+  assert.equal(pickers[0].props.value, '#112233', 'the stored background color stays in the draft')
+  assert.notEqual(pickers[1].props.disabled, true, 'the text color stays editable')
+  const follow = collect(tree, element => element.type === Button && texts(element).join('') === 'Follow theme')
+  assert.equal(follow[0].props.disabled, true, 'the background follow-theme button is disabled')
+  assert.notEqual(follow[1].props.disabled, true, 'the text follow-theme button stays enabled')
+  const preview = collect(tree, element => element.type === CardPreview)[0]
+  assert.equal(preview.props.card.bare, true, 'the live preview receives the bare draft')
+
+  const saved = []
+  const captureStore = { ...store, mutateLayout: update => saved.push(update(state.layout)) }
+  const saving = CardModal({
+    ctx, store: captureStore, definitions, state, t, active: 'en', card: bareCard,
+    onClose: noop, onSaved: noop, onError: noop,
+  })
+  const modal = collect(saving, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+  const save = collect(expandLayout(modal.props.footer), element => element.props?.children === 'Save' && typeof element.props?.onClick === 'function')[0]
+  save.props.onClick()
+  assert.equal(saved[0].cards[0].bare, true)
+  assert.deepEqual(saved[0].cards[0].colors, { background: '#112233', text: '#ffffff' })
+
+  const legacy = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const legacyToggle = collect(legacy, element => element.type === Switch)[0]
+  assert.equal(legacyToggle.props.checked, false, 'a legacy card starts with the switch off')
+})
+
+test('the card editor exposes the compact-mode switch and saves it', () => {
+  const compactCard = { ...card, compact: true }
+  const tree = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card: compactCard, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const field = collect(tree, element => element.type === Field && element.props?.label === 'Compact mode')[0]
+  assert.ok(field, 'the appearance section has a compact-mode field')
+  const toggle = collect(field, element => element.type === Switch)[0]
+  assert.ok(toggle, 'the compact-mode field uses a Switch')
+  assert.equal(toggle.props.checked, true, 'an existing compact card opens with the switch on')
+  assert.equal(toggle.props['aria-label'], 'Compact mode', 'the compact switch has an accessible name')
+  assert.equal(typeof toggle.props.onChange, 'function')
+  const preview = collect(tree, element => element.type === CardPreview)[0]
+  assert.equal(preview.props.card.compact, true, 'the live preview receives the compact draft')
+
+  const saved = []
+  const captureStore = { ...store, mutateLayout: update => saved.push(update(state.layout)) }
+  const saving = CardModal({
+    ctx, store: captureStore, definitions, state, t, active: 'en', card: compactCard,
+    onClose: noop, onSaved: noop, onError: noop,
+  })
+  const modal = collect(saving, element => element.props?.visible === true && element.props?.footer !== undefined)[0]
+  const save = collect(expandLayout(modal.props.footer), element => element.props?.children === 'Save' && typeof element.props?.onClick === 'function')[0]
+  save.props.onClick()
+  assert.equal(saved[0].cards[0].compact, true)
+  assert.equal(saved[0].cards[0].bare, false, 'compact mode does not change the background setting')
+  assert.deepEqual(saved[0].cards[0].colors, { background: '#112233', text: '#ffffff' })
+
+  const legacy = CardModal({
+    ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
+  })
+  const legacyToggle = collect(collect(legacy, element => element.type === Field && element.props?.label === 'Compact mode')[0], element => element.type === Switch)[0]
+  assert.equal(legacyToggle.props.checked, false, 'a legacy card starts with compact mode off')
+})
+
 test('the card editor labels the title field, previews a blank title and saves it as null', () => {
   const filled = CardModal({
     ctx, store, definitions, state, t, active: 'en', card, onClose: noop, onSaved: noop, onError: noop,
@@ -1247,7 +1481,7 @@ test('built-in metadata is a group that opens on demand and advertises color edi
   const collapsed = BuiltinGroup({ defs, attention: 0, open: false, onToggle: noop, t, renderRow })
   const collapsedText = texts(collapsed).join(' ')
   assert.match(collapsedText, /Built-in/)
-  assert.match(collapsedText, /Color editable/)
+  assert.match(collapsedText, /Color and gauge size editable/)
   assert.doesNotMatch(collapsedText, /Time/, 'a collapsed group hides its rows')
 
   const expanded = BuiltinGroup({ defs, attention: 1, open: true, onToggle: noop, t, renderRow })
@@ -1277,6 +1511,93 @@ test('the metadata editor unlocks only the color function for built-in items', (
   assert.equal(editors.length, 2)
   assert.equal(editors[0].props.readOnly, true, 'the value function is read-only')
   assert.notEqual(editors[1].props.readOnly, true, 'the color function stays editable')
+})
+
+test('the metadata editor offers the four gauge sizes only for gauge definitions', () => {
+  const gaugeDef = { ...definitions.defs[0], id: 'gauge-default', display: { type: 'gauge' } }
+  const gaugeTree = MetaModal({
+    ctx, store, t, active: 'en', definitions: { ...definitions, defs: [gaugeDef] },
+    def: gaugeDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.match(texts(expandLayout(gaugeTree)).join(' '), /Gauge size/)
+  const isSizeSelect = element => Array.isArray(element.props?.options)
+    && element.props.options.length === 4
+    && element.props.options.every(option => ['mini', 'small', 'default', 'large'].includes(option.value))
+  const sizeSelect = collect(gaugeTree, isSizeSelect)[0]
+  assert.ok(sizeSelect, 'a gauge editor renders a size select')
+  assert.equal(sizeSelect.props.value, 'small', 'a missing size defaults to small')
+  assert.deepEqual(sizeSelect.props.options.map(option => option.value), ['mini', 'small', 'default', 'large'])
+  assert.notEqual(sizeSelect.props.disabled, true, 'user gauge sizes are editable')
+
+  const largeDef = { ...gaugeDef, display: { type: 'gauge', size: 'large' } }
+  const largeTree = MetaModal({
+    ctx, store, t, active: 'en', definitions: { ...definitions, defs: [largeDef] },
+    def: largeDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.equal(collect(largeTree, isSizeSelect)[0].props.value, 'large', 'an explicit gauge size round-trips into the editor')
+
+  const textTree = MetaModal({
+    ctx, store, t, active: 'en', definitions, def: definitions.defs[0],
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  assert.equal(collect(textTree, isSizeSelect).length, 0, 'non-gauge definitions do not get a gauge size control')
+})
+
+test('the metadata editor lets built-in gauges change their gauge size', () => {
+  const builtinGaugeDef = {
+    id: 'sys-cpu-usage', label: 'CPU usage', platform: 'system',
+    script: 'async function (ctx) { return await ctx.system.cpuUsage }',
+    display: { type: 'gauge', size: 'large' }, locked: true,
+  }
+  const tree = MetaModal({
+    ctx, store, t, active: 'en',
+    definitions: { ...definitions, defs: [...definitions.defs, builtinGaugeDef] },
+    def: builtinGaugeDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const expanded = expandLayout(tree)
+  assert.match(texts(expanded).join(' '), /editing the color function and gauge size/)
+  const selects = collect(expanded, element => element.type === Select && Array.isArray(element.props.options))
+  const displaySelect = selects.find(element => element.props.options.some(option => option.value === 'gauge'))
+  assert.equal(displaySelect.props.disabled, true, 'the built-in display form stays fixed')
+  const sizeSelect = selects.find(element => element.props.options.length === 4 && element.props.options.every(option => ['mini', 'small', 'default', 'large'].includes(option.value)))
+  assert.ok(sizeSelect, 'built-in gauges expose the size select')
+  assert.equal(sizeSelect.props.value, 'large')
+  assert.notEqual(sizeSelect.props.disabled, true, 'the built-in gauge size remains editable')
+  const editors = collect(tree, element => element.type === ScriptEditor)
+  assert.equal(editors.length, 2)
+  assert.equal(editors[0].props.readOnly, true, 'the value function is read-only')
+  assert.notEqual(editors[1].props.readOnly, true, 'the color function stays editable')
+})
+
+test('saving a built-in gauge sends its size in the built-in update payload', async () => {
+  const builtinGaugeDef = {
+    id: 'sys-memory-usage', label: 'Memory usage', platform: 'system',
+    script: 'async function (ctx) { return await ctx.system.memoryUsage }',
+    display: { type: 'gauge', size: 'large' }, locked: true,
+  }
+  const calls = []
+  const captureStore = {
+    ...store,
+    async call(endpoint, payload) { calls.push([endpoint, payload]); return {} },
+    async loadDefinitions() {},
+    async refreshMetrics() {},
+    async loadSnapshot() {},
+  }
+  const tree = MetaModal({
+    ctx, store: captureStore, t, active: 'en',
+    definitions: { ...definitions, defs: [...definitions.defs, builtinGaugeDef] },
+    def: builtinGaugeDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const footer = expandLayout(tree.props.footer)
+  const save = collect(footer, element => texts(element).join('') === 'Save' && typeof element.props?.onClick === 'function')[0]
+  assert.ok(save, 'the metadata dialog exposes its Save button')
+  await save.props.onClick()
+  const update = calls.find(([endpoint]) => endpoint === 'update')
+  assert.ok(update, 'saving a built-in gauge calls the update endpoint')
+  assert.equal(update[1].id, 'sys-memory-usage')
+  assert.deepEqual(update[1].def.display, { size: 'large' })
+  assert.equal(Object.prototype.hasOwnProperty.call(update[1].def, 'label'), false, 'other built-in fields are not sent for editing')
+  assert.equal(typeof update[1].def.colorScript, 'string')
 })
 
 test('the metadata page keeps built-in rows out of the user list', () => {
@@ -1336,9 +1657,18 @@ test('display form labels are localized and no data-kind control is shown', () =
   const selects = collect(tree, element => Array.isArray(element.props?.options))
   const display = selects.find(element => element.props.options.some(option => option.value === 'badge'))
   assert.equal(selects.some(element => element.props.options.some(option => option.value === 'currency')), false)
-  assert.equal(display.props.options.find(option => option.value === 'text').label, '文本')
+    assert.equal(display.props.options.find(option => option.value === 'text').label, '文本')
   assert.equal(display.props.options.find(option => option.value === 'badge').label, '徽章')
-  assert.equal(display.props.options.length, 4)
+  assert.equal(display.props.options.find(option => option.value === 'gauge').label, '仪表盘')
+  assert.equal(display.props.options.length, 5)
+  const enTree = MetaModal({
+    ctx, store, t: makeT('en'), active: 'en', definitions, def: definitions.defs[0],
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const enDisplay = collect(enTree, element => Array.isArray(element.props?.options))
+    .find(element => element.props.options.some(option => option.value === 'gauge'))
+  assert.equal(enDisplay.props.options.find(option => option.value === 'gauge').label, 'Gauge')
+  assert.equal(enDisplay.props.options.length, 5)
 })
 
 test('the platforms page makes the create action and the read-only rule visible', () => {

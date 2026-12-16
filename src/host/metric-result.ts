@@ -1,6 +1,7 @@
 /** Platform-neutral metric result builders shared by the script read pipeline. */
+import { DEFAULT_GAUGE_SIZE, isGaugeSize } from './core/display.ts'
 
-const DISPLAY_TYPES = new Set(['text', 'badge', 'bar', 'switch'])
+const DISPLAY_TYPES = new Set(['text', 'badge', 'bar', 'gauge', 'switch'])
 const COLOR_NAMES = new Set(['default', 'primary', 'secondary', 'danger', 'warn', 'success'])
 const COLOR_ALIASES: Record<string, string> = {
   error: 'danger',
@@ -24,6 +25,15 @@ export function displayType(def) {
   return DISPLAY_TYPES.has(def?.display?.type) ? def.display.type : 'text'
 }
 
+export function gaugeSizeOf(def) {
+  return isGaugeSize(def?.display?.size) ? def.display.size : DEFAULT_GAUGE_SIZE
+}
+
+export function displayOf(def) {
+  const type = displayType(def)
+  return type === 'gauge' ? { type, size: gaugeSizeOf(def) } : { type }
+}
+
 function invalidResult(message) {
   const error: any = new Error(message)
   error.code = 'invalid-result'
@@ -38,9 +48,9 @@ export function validateDisplayValue(def, value) {
     if (typeof value === 'boolean') return value
     throw invalidResult('a switch script must return a boolean')
   }
-  if (type === 'bar') {
+  if (type === 'bar' || type === 'gauge') {
     if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1) return value
-    throw invalidResult('a bar script must return a finite number within 0..1')
+    throw invalidResult(`a ${type} script must return a finite number within 0..1`)
   }
   if (typeof value === 'string') return value
   throw invalidResult(`${type} scripts must return a string`)
@@ -71,7 +81,7 @@ export function blank(def: any, status: string, at: number | null, extra?: Recor
     id: def.id,
     label: def.label,
     platform: def.platform,
-    display: { type: displayType(def) },
+    display: displayOf(def),
     status,
     fetchedAt: at,
     ...(def?.live === undefined ? {} : { live: def.live }),

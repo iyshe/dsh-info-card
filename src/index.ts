@@ -9,6 +9,7 @@ import { isCredentialRef } from './host/core/credential.ts'
 import { migrateDataV2, migrateDataV3, migrateDataV4, migrateDataV5, migrateDataV6, migrateDataV7, mergeDeepseekPlatform } from './host/core/migrate.ts'
 import { normalizeLegacyScripts } from './host/core/script-legacy.ts'
 import { resolveDataDir } from './host/core/paths.ts'
+import { createSystemUsageSampler } from './host/core/functions.host.ts'
 import { createPresets } from './host/presets/index.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
 import { Scheduler } from './host/scheduler.ts'
@@ -74,9 +75,11 @@ store.seed(seedDefs())
     }
   }
 
+  const systemUsage = createSystemUsageSampler()
   const buildEnv = (locale: string) => ({
     locale,
     version: pkg.version,
+    systemUsage,
     getAccount: account,
     getPlatformSession: () => account()?.getPlatformSession?.(),
     resolveCredential: async (ref: string) => {

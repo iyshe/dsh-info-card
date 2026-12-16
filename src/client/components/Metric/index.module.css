@@ -4,6 +4,12 @@
 
 .bar{width:auto;flex:1 1 0;min-width:48px;align-self:center}
 
+.gauge{flex:none}
+
+.gaugeState{display:inline-flex;align-items:center;justify-content:center;min-width:var(--dsh-ip-gauge-size,48px);min-height:var(--dsh-ip-gauge-size,48px);box-sizing:border-box;text-align:center;white-space:normal}
+
+.gauge :global(.arco-progress-circle-text){color:var(--dsw-alias-label-primary);font-family:var(--ds-font-family-code,var(--dsw-font-mono,ui-monospace,monospace));font-variant-numeric:tabular-nums;font-weight:600}
+
 .barText{flex:none;font-family:var(--ds-font-family-code,var(--dsw-font-mono,ui-monospace,monospace));font-variant-numeric:tabular-nums;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary);white-space:nowrap}
 
 [data-bar-readout]>:not(.bar){flex-shrink:0}
@@ -20,4 +26,5 @@
 
 @media (prefers-reduced-motion: reduce){
   .switch>i{transition:none!important}
+  .gauge :global(.arco-progress-circle-path){transition:none!important}
 }

@@ -83,6 +83,25 @@ test('the group interval is the fastest interval in the group', async () => {
   assert.equal(log.length, 2)
 })
 
+test('a five-second built-in group is due after five seconds without pulling slower groups early', async () => {
+  const log = []
+  const runtime = runtimeFor('p', log)
+  const byId = new Map([['p', runtime]])
+  let clock = 1_000_000
+  const scheduler = new Scheduler({ now: () => clock })
+  const defs = [
+    defOf('usage', { sourceKey: 'usage', refresh: { intervalSec: 5 }, locked: true }),
+    defOf('slow', { sourceKey: 'slow', refresh: { intervalSec: 60 }, locked: true }),
+  ]
+  await scheduler.refresh(defs, byId, {})
+  assert.equal(scheduler.nextDueAt(defs, byId), clock + 5_000)
+  const initialReads = log.length
+  clock += 5_000
+  await scheduler.refresh(defs, byId, {})
+  assert.equal(log.length, initialReads + 1, 'only the due fast group is read')
+  assert.deepEqual(log.at(-1), ['usage'])
+})
+
 test('force bypasses the interval and a scoped refresh only reads targets', async () => {
   const log = []
   const runtime = runtimeFor('p', log)

@@ -60,7 +60,11 @@ const definitions = {
       { name: 'ctx.util.requireParam', kind: 'function', detail: 'requireParam(name) → required parameter value' },
       { name: 'ctx.integration.dsh', kind: 'property', detail: 'DSH account integration helpers' },
     ],
-    systemFields: [{ name: 'hostname', detail: 'Host name' }],
+    systemFields: [
+      { name: 'hostname', detail: 'Host name' },
+      { name: 'cpuUsage', detail: 'Whole-machine CPU usage ratio (0..1)' },
+      { name: 'memoryUsage', detail: 'Whole-machine memory usage ratio (0..1)' },
+    ],
     requestOptions: [
       { name: 'method', detail: 'HTTP method' },
       { name: 'url', detail: 'Request URL' },
@@ -98,7 +102,7 @@ test('ctx completions cover members, functions and nested context paths', () => 
   assert.deepEqual(completion('async function (ctx) { ctx.platforms.').items.map(item => item.label), ['demo', 'other'])
   assert.deepEqual(completion('async function (ctx) { ctx.platforms["other"].params.').items.map(item => item.label), ['limit'])
   assert.deepEqual(completion('async function (ctx) { ctx.env.').items.map(item => item.label), ['CITY'])
-  assert.deepEqual(completion('async function (ctx) { ctx.system.').items.map(item => item.label), ['hostname'])
+  assert.deepEqual(completion('async function (ctx) { ctx.system.').items.map(item => item.label), ['hostname', 'cpuUsage', 'memoryUsage'])
   assert.deepEqual(completion('async function (ctx) { ctx.util.format.').items.map(item => item.label), ['currency', 'percent'])
   assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'sum' && item.kind === 'function'))
   assert.ok(completion('async function (ctx) { ctx.util.').items.some(item => item.label === 'error' && item.kind === 'function'))
@@ -148,6 +152,10 @@ test('hover documentation resolves functions, parameters and system members', ()
 
   const systemText = 'async function (ctx) { return await ctx.system.hostname }'
   assert.equal(hoverAt(systemText, systemText.indexOf('hostname'), model).docs, 'Host name')
+  const cpuText = 'async function (ctx) { return await ctx.system.cpuUsage }'
+  assert.match(hoverAt(cpuText, cpuText.indexOf('cpuUsage'), model).docs, /0\.\.1/)
+  const memoryText = 'async function (ctx) { return await ctx.system.memoryUsage }'
+  assert.match(hoverAt(memoryText, memoryText.indexOf('memoryUsage'), model).docs, /0\.\.1/)
   const legacyText = 'async function (ctx) { return ctx.util.error("x", "y") }'
   const legacyDoc = hoverAt(legacyText, legacyText.indexOf('error'), model)
   assert.match(legacyDoc.title, /ctx\.util\.error/)

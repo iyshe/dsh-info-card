@@ -14,7 +14,7 @@ export const DICT = {
 
  authRef: '凭证引用',
 
- displayType: '展示形式',
+    displayType: '展示形式', gaugeSize: '仪表盘尺寸',
 
  test: '试取',
     testResult: '试取结果', credentials: '凭证', configured: '已配置',
@@ -44,15 +44,16 @@ export const DICT = {
     presetSidebarRail: '侧栏底部 · 窄栏',
     alignment: '对齐', alignLeft: '居左', alignCenter: '居中', alignRight: '居右',
     alignTop: '居上', alignMiddle: '垂直居中', alignBottom: '居下',
-    background: '背景色', textColor: '文字色', followTheme: '跟随主题',
+    background: '背景色', textColor: '文字色', followTheme: '跟随主题', hideBackground: '隐藏背景', compactMode: '紧凑模式',
     cardCount: '张卡片', shownMetrics: '展示元信息', cardStyle: '卡片外观',
     emptyCardHint: '选择元信息后保存。',
     layout: '排布', cardNoMetrics: '未选择元信息', deleteCardConfirm: '删除这张卡片？',
     contentLayout: '内容布局', contentLayoutInline: '左右', contentLayoutStacked: '上下',
     refreshCard: '刷新卡片',
     summaryMetrics: '项元信息', summaryCards: '张卡片', summaryAttention: '项异常',
-    builtinGroup: '内置', mineGroup: '我的', lockedHint: '仅颜色可编辑',
+    builtinGroup: '内置', mineGroup: '我的', lockedHint: '颜色与仪表盘尺寸可编辑',
     builtinColorOnlyHint: '内置元信息只能编辑颜色函数，其余内容由插件固定。',
+    builtinGaugeHint: '内置元信息只能编辑颜色函数与仪表盘尺寸，其余内容由插件固定。',
     noMetadataMatch: '没有匹配的元信息',
     referencePlaceholder: '输入固定值，或从下拉选择元信息',
     referenceHint: '输入任意文本作为固定值；从下拉选择一条元信息即保存为引用。',
@@ -61,7 +62,7 @@ export const DICT = {
     summaryRefs: '引用', affectedRefs: '被引用的元信息',
 
 
-    displayText: '文本', displayBar: '进度条', displayBadge: '徽章', displaySwitch: '开关',
+    displayText: '文本', displayBar: '进度条', displayBadge: '徽章', displayGauge: '仪表盘', displaySwitch: '开关',
     builtinPlatformHint: '内置平台只读；新建平台后，到元信息页新建元信息并定义它的取值函数。',
     tabsLabel: '页签', rowActions: '更多操作',
     statusOk: '正常', statusUnconfigured: '未配置', statusError: '取数失败', statusIdle: '未取数',
@@ -100,7 +101,8 @@ export const DICT = {
 
     helpMetaRefresh: '多久重新取一次数；同一刷新波次内的相同请求只取一次。',
 
-    helpDisplayType: '文本、徽章、进度条或开关。',
+    helpDisplayType: '文本、徽章、进度条、仪表盘或开关。',
+    helpGaugeSize: '仅在展示形式为仪表盘时显示，可选 mini、small、default、large，默认 small。',
 
 
 
@@ -115,6 +117,8 @@ export const DICT = {
 
     helpCardTitle: '显示在卡片顶部；留空则不显示，也不占位。',
     helpCardBackground: '卡片背景色；留空跟随宿主主题。',
+    helpHideBackground: '开启后隐藏卡片背景、边框与毛玻璃；颜色值会保留，关闭后恢复。',
+    helpCompactMode: '开启后隐藏槽位条的滚动条，并将卡片和内容区的内边距设为 0；仍可滚动。',
     helpCardTextColor: '卡片文字色；留空跟随宿主主题。',
     helpCardWidth: '自动按位置预设；像素/百分比为固定宽度，不会被槽位收缩。',
     helpCardHeight: '自动按内容高度；固定像素会让卡片从顶部裁剪超出内容。',
@@ -173,7 +177,7 @@ export const DICT = {
 
  authRef: 'Credential reference',
 
- displayType: 'Display form',
+    displayType: 'Display form', gaugeSize: 'Gauge size',
 
  test: 'Test',
     testResult: 'Test result', credentials: 'Credential', configured: 'Configured',
@@ -203,15 +207,16 @@ export const DICT = {
     presetSidebarRail: 'Sidebar foot · rail',
     alignment: 'Alignment', alignLeft: 'Left', alignCenter: 'Center', alignRight: 'Right',
     alignTop: 'Top', alignMiddle: 'Middle', alignBottom: 'Bottom',
-    background: 'Background', textColor: 'Text color', followTheme: 'Follow theme',
+    background: 'Background', textColor: 'Text color', followTheme: 'Follow theme', hideBackground: 'Hide background', compactMode: 'Compact mode',
     cardCount: 'cards', shownMetrics: 'Shown metadata', cardStyle: 'Card appearance',
     emptyCardHint: 'Pick metadata items, then save.',
     layout: 'Layout', cardNoMetrics: 'No metadata selected', deleteCardConfirm: 'Delete this card?',
     contentLayout: 'Content layout', contentLayoutInline: 'Side by side', contentLayoutStacked: 'Stacked',
     refreshCard: 'Refresh card',
     summaryMetrics: 'metadata items', summaryCards: 'cards', summaryAttention: 'need attention',
-    builtinGroup: 'Built-in', mineGroup: 'Mine', lockedHint: 'Color editable',
+    builtinGroup: 'Built-in', mineGroup: 'Mine', lockedHint: 'Color and gauge size editable',
     builtinColorOnlyHint: 'Built-in metadata only allows editing the color function; the rest is fixed by the plugin.',
+    builtinGaugeHint: 'Built-in metadata only allows editing the color function and gauge size; the rest is fixed by the plugin.',
     noMetadataMatch: 'No matching metadata',
     referencePlaceholder: 'Type a fixed value, or pick metadata',
     referenceHint: 'Type any text to use a fixed value; pick a metadata item to store a reference.',
@@ -220,7 +225,7 @@ export const DICT = {
     summaryRefs: 'refs', affectedRefs: 'Referenced by',
 
 
-    displayText: 'Text', displayBar: 'Bar', displayBadge: 'Badge', displaySwitch: 'Switch',
+    displayText: 'Text', displayBar: 'Bar', displayBadge: 'Badge', displayGauge: 'Gauge', displaySwitch: 'Switch',
     builtinPlatformHint: 'Built-in platforms are read-only. After creating a platform, add a metadata item on the Metadata tab and define its value function.',
     tabsLabel: 'Tabs', rowActions: 'More actions',
     statusOk: 'OK', statusUnconfigured: 'Not configured', statusError: 'Fetch failed', statusIdle: 'Not fetched',
@@ -259,7 +264,8 @@ export const DICT = {
 
     helpMetaRefresh: 'How often to refresh; identical requests in the same refresh wave are fetched once.',
 
-    helpDisplayType: 'Text, badge, bar or switch.',
+    helpDisplayType: 'Text, badge, bar, gauge or switch.',
+    helpGaugeSize: 'Shown only for the gauge display: mini, small, default or large; the default is small.',
 
 
 
@@ -274,6 +280,8 @@ export const DICT = {
 
     helpCardTitle: 'Shown at the top of the card; leave blank to hide it without taking up space.',
     helpCardBackground: 'Card background; empty follows the host theme.',
+    helpHideBackground: 'Hides the card background, border and blur; the colours are kept and return when this is turned off.',
+    helpCompactMode: 'Hides the slot strip scrollbar and removes the padding from the card and its content area; scrolling still works.',
     helpCardTextColor: 'Card text colour; empty follows the host theme.',
     helpCardWidth: 'Auto follows the placement preset; px/% are fixed and never shrunk by a slot.',
     helpCardHeight: 'Auto follows the content height; a fixed px height clips content from the top.',

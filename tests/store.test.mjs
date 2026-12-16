@@ -81,6 +81,35 @@ test('built-in color overrides survive a reload and can be cleared', () => {
   assert.deepEqual(cleared.builtinColors, {})
 })
 
+test('built-in gauge size overrides survive a reload, can be cleared and invalid stored values are ignored', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  store.setBuiltinGaugeSize('sys-cpu-usage', 'large')
+  const reloaded = new MetricsStore(dir)
+  assert.equal(reloaded.builtinGaugeSizes['sys-cpu-usage'], 'large')
+  assert.equal(reloaded.toJSON().builtinGaugeSizes['sys-cpu-usage'], 'large')
+  reloaded.setBuiltinGaugeSize('sys-cpu-usage', undefined)
+  assert.deepEqual(new MetricsStore(dir).builtinGaugeSizes, {})
+
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
+    version: 7,
+    defs: [],
+    builtinGaugeSizes: { 'sys-cpu-usage': 'huge', 'sys-memory-usage': 'mini' },
+  }))
+  assert.deepEqual(new MetricsStore(dir).builtinGaugeSizes, { 'sys-memory-usage': 'mini' })
+  assert.throws(() => new MetricsStore(dir).setBuiltinGaugeSize('sys-cpu-usage', 'huge'), error => error?.code === 'invalid-display')
+})
+
+test('an interim gauge-mini definition loads as gauge with size mini', () => {
+  const dir = tempDir()
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
+    version: 7,
+    defs: [{ id: 'legacy-gauge', label: 'Legacy', platform: 'demo', script: 'async function (ctx) { return 0.5 }', display: { type: 'gauge-mini' } }],
+  }))
+  const store = new MetricsStore(dir)
+  assert.deepEqual(store.defs[0].display, { type: 'gauge', size: 'mini' })
+})
+
 test('the retired global refresh interval is ignored, not migrated', () => {
   const dir = tempDir()
   writeFileSync(join(dir, 'metrics.json'), JSON.stringify({

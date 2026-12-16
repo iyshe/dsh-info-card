@@ -4,9 +4,11 @@
  * These definitions are supplied by code and never persisted: a fresh install,
  * an emptied data directory and an upgraded install all see the same entries.
  * Their values are JS function scripts; live clock entries are rendered by the
- * client and are the only built-in exception. Only a user-edited color function
- * is persisted, in the store's `builtinColors` map.
+ * client and are the only built-in exception. Only user-edited color functions
+ * and gauge sizes are persisted, in the store's `builtinColors` and
+ * `builtinGaugeSizes` maps.
  */
+import { DEFAULT_GAUGE_SIZE, isGaugeSize } from './core/display.ts'
 import { localize } from './presets/index.ts'
 
 const RESERVED_ID = /^(sys|dsh)-/
@@ -25,15 +27,23 @@ function picker(locale) {
   return { t: (en, zh) => localize({ en, zh }, locale ?? 'en') }
 }
 
-/** @param {string} [locale] @param {Record<string, string>} [builtinColors] */
-export function catalogDefs(locale = 'en', builtinColors = undefined) {
+/** @param {string} [locale] @param {Record<string, string>} [builtinColors] @param {Record<string, string>} [builtinGaugeSizes] */
+export function catalogDefs(locale = 'en', builtinColors = undefined, builtinGaugeSizes = undefined) {
   const { t } = picker(locale)
   const def = input => {
     const colorScript = builtinColors?.[input.id]
+    const display = input.display?.type === 'gauge'
+      ? {
+        type: 'gauge',
+        size: isGaugeSize(builtinGaugeSizes?.[input.id])
+          ? builtinGaugeSizes[input.id]
+          : isGaugeSize(input.display.size) ? input.display.size : DEFAULT_GAUGE_SIZE,
+      }
+      : (input.display ?? TEXT)
     return {
       platform: input.platform,
       ...(input.live === undefined ? { script: input.script } : { live: input.live }),
-      display: input.display ?? TEXT,
+      display,
       ...(input.refresh === undefined ? {} : { refresh: { intervalSec: input.refresh } }),
       ...(typeof colorScript === 'string' && colorScript.trim() !== '' ? { colorScript } : {}),
       locked: true,
@@ -52,6 +62,8 @@ export function catalogDefs(locale = 'en', builtinColors = undefined) {
     def({ id: 'sys-os', label: t('System', '系统'), platform: 'system', script: 'async function (ctx) { return await ctx.system.os }', refresh: 300 }),
     def({ id: 'sys-timezone', label: t('Timezone', '时区'), platform: 'system', script: 'async function (ctx) { return await ctx.system.timezone }', refresh: 300 }),
     def({ id: 'sys-location', label: t('Location', '位置'), platform: 'system', script: 'async function (ctx) { return await ctx.system.location }', refresh: 3600 }),
+    def({ id: 'sys-cpu-usage', label: t('CPU usage', 'CPU 使用率'), platform: 'system', script: 'async function (ctx) { return await ctx.system.cpuUsage }', display: { type: 'gauge', size: 'small' }, refresh: 5 }),
+    def({ id: 'sys-memory-usage', label: t('Memory usage', '内存使用率'), platform: 'system', script: 'async function (ctx) { return await ctx.system.memoryUsage }', display: { type: 'gauge', size: 'small' }, refresh: 5 }),
 
     def({ id: 'dsh-version', label: t('DSH version', 'DSH 版本'), platform: 'dsh', script: 'async function (ctx) { return await ctx.system.version }', refresh: 600 }),
     def({ id: 'dsh-profile', label: t('Runtime profile', '运行 profile'), platform: 'dsh', script: 'async function (ctx) { return await ctx.system.profile }', refresh: 600 }),
@@ -78,7 +90,7 @@ export function catalogIds() {
  * @param {string} locale
  */
 export function mergedDefs(store, locale) {
-  return [...catalogDefs(locale, store?.builtinColors), ...(store?.defs ?? [])]
+  return [...catalogDefs(locale, store?.builtinColors, store?.builtinGaugeSizes), ...(store?.defs ?? [])]
 }
 
 /**

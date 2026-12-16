@@ -3,7 +3,7 @@ import { blank, liveMetric } from './metric-result.ts'
 
 const DEFAULT_BACKOFF = [60_000, 120_000, 240_000, 480_000, 900_000]
 const DEFAULT_INTERVAL_MS = 300_000
-const MIN_INTERVAL_MS = 30_000
+const MIN_INTERVAL_MS = 5_000
 const MAX_INTERVAL_MS = 86_400_000
 
 function intervalMsOf(def) {

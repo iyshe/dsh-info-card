@@ -225,12 +225,32 @@ test('a value that does not fit the display form is an error', async () => {
   const metrics = await demo.read([
     scriptDef('badText', 'async function (ctx) { return 42 }'),
     scriptDef('badBar', 'async function (ctx) { return 1.5 }', { display: { type: 'bar' } }),
+    scriptDef('badGauge', 'async function (ctx) { return "62%" }', { display: { type: 'gauge' } }),
     scriptDef('badSwitch', 'async function (ctx) { return "yes" }', { display: { type: 'switch' } }),
   ], env)
-  for (const id of ['badText', 'badBar', 'badSwitch']) {
+  for (const id of ['badText', 'badBar', 'badGauge', 'badSwitch']) {
     assert.equal(metrics.get(id).status, 'error')
     assert.equal(metrics.get(id).error.code, 'invalid-result')
   }
+})
+
+test('a gauge value uses the same finite 0..1 ratio contract as a bar and carries its display size', async () => {
+  const env = envWith()
+  const metrics = await demo.read([
+    scriptDef('gauge', 'async function (ctx) { return 0.62 }', { display: { type: 'gauge' } }),
+    scriptDef('largeGauge', 'async function (ctx) { return 0.62 }', { display: { type: 'gauge', size: 'large' } }),
+    scriptDef('over', 'async function (ctx) { return 1.2 }', { display: { type: 'gauge' } }),
+  ], env)
+  assert.equal(metrics.get('gauge').status, 'ok')
+  assert.equal(metrics.get('gauge').value, 0.62)
+  assert.equal(metrics.get('gauge').display.type, 'gauge')
+  assert.equal(metrics.get('gauge').display.size, 'small')
+  assert.equal(metrics.get('largeGauge').status, 'ok')
+  assert.equal(metrics.get('largeGauge').value, 0.62)
+  assert.equal(metrics.get('largeGauge').display.type, 'gauge')
+  assert.equal(metrics.get('largeGauge').display.size, 'large')
+  assert.equal(metrics.get('over').status, 'error')
+  assert.equal(metrics.get('over').error.code, 'invalid-result')
 })
 
 test('live built-in entries render without executing a script', async () => {

@@ -18,6 +18,8 @@ export const SYSTEM_FIELD_KEYS = [
   'home',
   'uptime',
   'memory',
+  'cpuUsage',
+  'memoryUsage',
   'node',
   'electron',
   'locale',
@@ -204,6 +206,8 @@ export function createScriptHost({ env, platform, resolver, owner, signal }) {
     if (field === 'ip') return callFunction('getIp', [])
     if (field === 'location') return callFunction('ipToLocation', [])
     if (field === 'locale') return env.locale
+    if (field === 'cpuUsage') return callFunction('systemUsage', ['cpu'])
+    if (field === 'memoryUsage') return callFunction('systemUsage', ['memory'])
     if (['hostname', 'localIp', 'os', 'timezone', 'version', 'profile', 'home', 'uptime', 'memory', 'node', 'electron'].includes(field)) {
       return callFunction('hostInfo', [field])
     }
