@@ -97,6 +97,9 @@ function harness(t) {
 
 const OVERLAY = { left: 0, top: 0, right: 1000, bottom: 800, width: 1000, height: 800 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const bottomSlot = (width = 1000) => ({
+  left: 0, top: 700, right: width, bottom: 800, width, height: 100,
+})
 
 /** Mirrors a browser DOMRect: every layout field lives on the prototype, not as an own key. */
 class DOMRectLike {
@@ -859,4 +862,223 @@ test('a card on a container 8px inset sorts vertically and docks left only after
   assert.equal(drag.snap.vertical, null)
   h.up(52, 575)
   assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, { kind: 'edge', edge: 'left', y: 550 })
+})
+
+test('a visible right-edge snap keeps priority when the pointer enters a full-width slot', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [freeCard('c1', 300, 300, 100, 100)],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(),
+    source: { kind: 'free' },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(990, 500)
+  assert.equal(h.store.getSnapshot().drag.snap.horizontal, 'right')
+
+  h.move(990, 700)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap.horizontal, 'right')
+  assert.equal(drag.snap.vertical, null, 'the bottom edge is not in range yet')
+  assert.equal(drag.target, undefined, 'the slot is no longer the active drop target')
+  assert.ok(drag.rects['shell.bottom'], 'slot targets remain available while the dock wins')
+  h.up(990, 700)
+  assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, { kind: 'edge', edge: 'right', y: 650 })
+})
+
+test('a visible right snap still joins a new bottom edge ahead of a slot', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [freeCard('c1', 300, 300, 100, 100)],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(),
+    source: { kind: 'free' },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(990, 400)
+  assert.equal(h.store.getSnapshot().drag.snap.horizontal, 'right')
+
+  h.move(990, 790)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap.horizontal, 'right')
+  assert.equal(drag.snap.vertical, 'bottom')
+  assert.equal(drag.target, undefined)
+  h.up(990, 790)
+  assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, {
+    kind: 'floating', zone: 'bottom-right',
+  })
+})
+
+test('a first simultaneous dock and slot hit keeps slot priority', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [freeCard('c1', 300, 300, 100, 100)],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(200),
+    source: { kind: 'free' },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(150, 784)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap, null, 'the first snap candidate must not take the slot')
+  assert.equal(drag.target, 'shell.bottom')
+  h.up(150, 784)
+  assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, {
+    kind: 'slot', slot: 'shell.bottom', order: 0, fallback: 'hide',
+  })
+})
+
+test('entering a slot after a snap was displayed keeps dock priority', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [freeCard('c1', 300, 300, 100, 100)],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(200),
+    source: { kind: 'free' },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(350, 784)
+  assert.equal(h.store.getSnapshot().drag.snap.vertical, 'bottom')
+
+  h.move(150, 784)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap.vertical, 'bottom')
+  h.up(150, 784)
+  assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, { kind: 'edge', edge: 'bottom', x: 100 })
+})
+
+test('the slot takes priority again after a visible snap is fully released', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [freeCard('c1', 300, 300, 100, 100)],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(),
+    source: { kind: 'free' },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(990, 500)
+  assert.equal(h.store.getSnapshot().drag.snap.horizontal, 'right')
+
+  h.move(800, 500)
+  assert.equal(h.store.getSnapshot().drag.snap, null, 'pulling inward past the release distance drops the snap')
+
+  h.move(610, 790)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap, null, 'a released snap no longer gives dock priority')
+  assert.equal(drag.target, 'shell.bottom')
+})
+
+test('a single-edge docked source starts the drag with a visible snap', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [{ id: 'c1', zone: 'top-right', rows, anchor: { kind: 'edge', edge: 'right', y: 200 } }],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(200, 50, 884, 100),
+    bottomRect: bottomSlot(),
+    source: { kind: 'edge', edge: 'right' },
+  })
+  await h.store.loadLayout()
+
+  h.down(900, 210)
+  h.move(950, 730)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap.horizontal, 'right')
+  assert.equal(drag.snap.vertical, null)
+  assert.equal(drag.target, undefined)
+  h.up(950, 730)
+  assert.deepEqual(h.store.getSnapshot().layout.cards[0].anchor, { kind: 'edge', edge: 'right', y: 720 })
+})
+
+test('a corner stack source does not start with dock priority', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [{ id: 'c1', zone: 'top-left', rows, anchor: { kind: 'floating', zone: 'top-left' } }],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(16, 100, 16, 100),
+    bottomRect: bottomSlot(),
+    source: { kind: 'floating', zone: 'top-left' },
+  })
+  await h.store.loadLayout()
+
+  h.down(50, 50)
+  h.move(990, 790)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap, null, 'the corner old edges are not inherited by the drag')
+  assert.equal(drag.target, 'shell.bottom')
+  h.key('Escape')
+})
+
+test('a slot source does not start with dock priority', async (t) => {
+  const layout = {
+    version: 2, revision: 1, zones: {},
+    cards: [{
+      id: 'c1', zone: 'top-right', rows,
+      anchor: { kind: 'slot', slot: 'sidebar.footer.action', order: 0, fallback: 'hide' },
+    }],
+  }
+  const container = {
+    getBoundingClientRect: () => rect(300, 300, 0, 800),
+    querySelectorAll: () => [],
+  }
+  const h = dockHarness(t, {
+    layout,
+    cardId: 'c1',
+    cardRect: rect(300, 100, 300, 100),
+    bottomRect: bottomSlot(),
+    source: {
+      kind: 'slot', slot: 'sidebar.footer.action', axis: 'column', ids: ['c1'], container,
+    },
+  })
+  await h.store.loadLayout()
+
+  h.down(350, 350)
+  h.move(610, 790)
+  const drag = h.store.getSnapshot().drag
+  assert.equal(drag.mode, 'pin')
+  assert.equal(drag.snap, null)
+  assert.equal(drag.target, 'shell.bottom')
+  h.key('Escape')
 })

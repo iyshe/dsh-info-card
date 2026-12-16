@@ -429,6 +429,9 @@ export function createStore(ctx: any): any {
     const cardWidth = cardRect?.width ?? (cardRect?.right - cardRect?.left)
     const cardHeight = cardRect?.height ?? (cardRect?.bottom - cardRect?.top)
     let dockState = dockStateOf(effectiveAnchor(card, state.slotLive))
+    // Only a snap that the user actually saw may give docking priority over a
+    // slot. Candidate dockState survives a slot win, so it is not a safe flag.
+    let visibleSnap = source?.kind === 'edge'
     let active = false
     let ghost
     const ensureGhost = () => {
@@ -502,28 +505,33 @@ export function createStore(ctx: any): any {
         source?.kind === 'floating'
         || (axis === 'row' ? snap.vertical !== null : snap.horizontal !== null)
       )
-      // A slot target under the pointer wins over edge docking: the ghost keeps
-      // following the pointer and the release pins to the slot instead of the edge.
-      const pinSnap = otherSlot ? null : snap
+      // A slot target wins over a new dock candidate. A visible snap already
+      // shown during this drag keeps priority instead, so the card does not
+      // lose its dock preview when the pointer crosses a slot target.
+      const pinSnap = otherSlot && !visibleSnap ? null : snap
+      const pinTarget = pinSnap !== null ? undefined : target
+      let next
       if (edgeWins) {
-        return { rects, target, mode: 'pin', snap: pinSnap, sort: null }
-      }
-      if (valid && withinBuffer && (!otherSlot || inside)) {
-        return {
+        next = { rects, target: pinTarget, mode: 'pin', snap: pinSnap, sort: null }
+      } else if (valid && withinBuffer && (!otherSlot || inside)) {
+        next = {
           rects,
           target,
           mode: 'sort',
           snap: null,
           sort: previewOrder(card.id, sourceIds, entries, { x, y }, axis),
         }
+      } else {
+        next = {
+          rects,
+          target: pinTarget,
+          mode: 'pin',
+          snap: pinSnap,
+          sort: null,
+        }
       }
-      return {
-        rects,
-        target,
-        mode: 'pin',
-        snap: pinSnap,
-        sort: null,
-      }
+      visibleSnap = next.snap !== null
+      return next
     }
     const onMoveEvent = moveEvent => {
       if (!active && Math.hypot(moveEvent.clientX - start.x, moveEvent.clientY - start.y) < 5) return
