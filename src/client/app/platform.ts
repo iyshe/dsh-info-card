@@ -80,6 +80,28 @@ export function newPlatformDraft(id = undefined) {
   }
 }
 
+const PLATFORM_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/**
+ * First available platform id, keeping the template's suggestion when it is
+ * free and otherwise appending -2, -3, ... within the 32-character id limit.
+ * @param {string} base @param {Iterable<string> | Set<string>} [used]
+ */
+export function availablePlatformId(base, used = []) {
+  const taken = used instanceof Set ? used : new Set(used ?? [])
+  const original = typeof base === 'string' ? base : ''
+  if (PLATFORM_ID.test(original) && !taken.has(original)) return original
+  let root = original.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^[^a-z0-9]+/, '')
+  if (root === '') root = 'platform'
+  root = root.slice(0, 32)
+  if (!taken.has(root)) return root
+  for (let index = 2; ; index += 1) {
+    const suffix = `-${index}`
+    const candidate = `${root.slice(0, 32 - suffix.length)}${suffix}`
+    if (!taken.has(candidate)) return candidate
+  }
+}
+
 export function platformDraftOf(platform, active) {
   if (platform === null || platform === undefined) return newPlatformDraft()
   return {
@@ -90,9 +112,10 @@ export function platformDraftOf(platform, active) {
 }
 
 /** Build an editable platform draft from a built-in template catalog entry. */
-export function templateDraftOf(template) {
+export function templateDraftOf(template, usedIds = undefined) {
   const platform = template?.platform ?? {}
-  const id = typeof platform.id === 'string' && platform.id !== '' ? platform.id : String(template?.id ?? '')
+  const suggested = typeof platform.id === 'string' && platform.id !== '' ? platform.id : String(template?.id ?? '')
+  const id = usedIds === undefined ? suggested : availablePlatformId(suggested, usedIds)
   const label = typeof platform.label === 'string' && platform.label !== ''
     ? platform.label
     : typeof template?.label === 'string' ? template.label : ''

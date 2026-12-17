@@ -22,7 +22,18 @@ export class StoreError extends Error {
 }
 
 function defaultState() {
-  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], builtinColors: {}, builtinGaugeSizes: {}, secretRefs: [], seeded: false, platformSeeded: false, balanceMigrated: false }
+  return { version: 7, settings: { ...DEFAULT_SETTINGS }, platforms: [], defs: [], builtinColors: {}, builtinGaugeSizes: {}, secretRefs: [], seeded: false, platformSeeded: false, balanceMigrated: false, appliedPresets: {} }
+}
+
+function normalizeAppliedPresets(value: any) {
+  const out = {}
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return out
+  for (const [id, entry] of Object.entries(value) as Array<[string, any]>) {
+    if (id === '' || entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
+    if (entry.outcome !== 'seeded' && entry.outcome !== 'existing') continue
+    out[id] = Number.isFinite(entry.at) ? { outcome: entry.outcome, at: entry.at } : { outcome: entry.outcome }
+  }
+  return out
 }
 
 function normalizeState(raw) {
@@ -64,6 +75,7 @@ function normalizeState(raw) {
     seeded: raw.seeded === true,
     platformSeeded: raw.platformSeeded === true,
     balanceMigrated: raw.balanceMigrated === true,
+    appliedPresets: normalizeAppliedPresets(raw.appliedPresets),
   }
   state.secretRefs = collectRefs(state)
   return state
@@ -164,6 +176,10 @@ export class MetricsStore {
 
   get balanceMigrated() {
     return this.load().balanceMigrated === true
+  }
+
+  get appliedPresets() {
+    return this.load().appliedPresets
   }
 
   persist() {
@@ -360,6 +376,61 @@ export class MetricsStore {
     return { removed: id }
   }
 
+  /**
+   * Record one preset as handled, atomically with the platform and metadata
+   * definitions when this install seeded it. An already recorded preset is a
+   * no-op and does not write. `seeded` without its complete payload is refused
+   * so a ledger entry never points at a half-written install.
+   * @param {string} presetId
+   * @param {{ outcome: 'seeded'|'existing', at?: number, platform?: Record<string, any>, defs?: Array<Record<string, any>> }} plan
+   */
+  applyPresetInstall(presetId, plan) {
+    const state = this.load()
+    if (typeof presetId !== 'string' || presetId === '') {
+      throw new StoreError('invalid-preset', 'preset', 'preset id is required')
+    }
+    if (Object.prototype.hasOwnProperty.call(state.appliedPresets, presetId)) return false
+    if (plan === null || typeof plan !== 'object' || (plan.outcome !== 'seeded' && plan.outcome !== 'existing')) {
+      throw new StoreError('invalid-preset', 'outcome', 'preset outcome must be seeded or existing')
+    }
+    let platforms = state.platforms
+    let defs = state.defs
+    if (plan.outcome === 'seeded') {
+      if (plan.platform === null || typeof plan.platform !== 'object' || Array.isArray(plan.platform) || !Array.isArray(plan.defs)) {
+        throw new StoreError('invalid-preset', 'preset', 'a seeded preset needs a platform and metadata definitions')
+      }
+      if (state.platforms.some(entry => entry?.id === plan.platform.id)) {
+        throw new StoreError('duplicate-id', 'platform.id', 'platform id already exists')
+      }
+      const ids = new Set(state.defs.map(entry => entry?.id))
+      if (plan.defs.some(def => ids.has(def?.id))) {
+        throw new StoreError('duplicate-id', 'defs', 'metadata id already exists')
+      }
+      platforms = [...state.platforms, plan.platform]
+      defs = [...state.defs, ...plan.defs]
+    }
+    const previous = this.state
+    this.state = {
+      ...state,
+      platforms,
+      defs,
+      appliedPresets: {
+        ...state.appliedPresets,
+        [presetId]: {
+          outcome: plan.outcome,
+          at: Number.isFinite(plan.at) ? plan.at : Date.now(),
+        },
+      },
+    }
+    try {
+      this.persist()
+    } catch (error) {
+      this.state = previous
+      throw error
+    }
+    return true
+  }
+
   /** @param {unknown} patch */
   setSettings(patch) {
     const state = this.load()
@@ -370,6 +441,6 @@ export class MetricsStore {
 
   toJSON() {
     const state = this.load()
-    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, builtinColors: state.builtinColors, builtinGaugeSizes: state.builtinGaugeSizes, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded, balanceMigrated: state.balanceMigrated }
+    return { version: state.version, settings: state.settings, platforms: state.platforms, defs: state.defs, builtinColors: state.builtinColors, builtinGaugeSizes: state.builtinGaugeSizes, secretRefs: state.secretRefs, seeded: state.seeded, platformSeeded: state.platformSeeded, balanceMigrated: state.balanceMigrated, appliedPresets: state.appliedPresets }
   }
 }

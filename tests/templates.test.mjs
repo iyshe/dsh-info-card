@@ -4,12 +4,14 @@ import {
   getTemplate,
   materializeDefsFromTemplate,
   materializeTemplateDefs,
+  presetTemplates,
   prepareTemplatePlatform,
   templateCatalog,
   templatePlatform,
 } from '../src/host/templates/index.ts'
 import { createPresets, presetCatalog } from '../src/host/presets/index.ts'
 import { validateDef, validatePlatform, validateScripts } from '../src/host/core/validate.ts'
+import { buildPlatform, templateDraftOf } from '../src/client/app/platform.ts'
 
 test('template catalog exposes the weather and Ark templates with localized copy', () => {
   const en = templateCatalog('en')
@@ -37,6 +39,13 @@ test('template catalog exposes the weather and Ark templates with localized copy
   ])
   assert.equal(ark.platform.params.find(param => param.key === 'secretAccessKey').ref, undefined)
   assert.deepEqual(ark.defs.map(def => def.id), ['ark-session', 'ark-weekly', 'ark-monthly'])
+  assert.equal('preset' in en[0], false, 'the internal preset marker is not part of the creation catalog')
+})
+
+test('only the weather template is marked as a preset', () => {
+  assert.deepEqual(presetTemplates().map(template => template.id), ['wttr'])
+  assert.equal(getTemplate('wttr').preset, true)
+  assert.equal(getTemplate('ark').preset, undefined)
 })
 
 test('template platform and metadata definitions pass save-time validation', () => {
@@ -129,4 +138,16 @@ test('template platform compatibility checks parameter keys and types', () => {
   }, 'en')
   assert.equal(wrongType.ok, false)
   assert.equal(wrongType.error.code, 'template-mismatch')
+})
+
+test('a preset occupying wttr makes the weather template suggest a free, valid id', () => {
+  const template = templateCatalog('zh-CN').find(entry => entry.id === 'wttr')
+  const draft = templateDraftOf(template, ['system', 'dsh', 'wttr'])
+  assert.equal(draft.id, 'wttr-2')
+  const built = buildPlatform(draft)
+  const checked = validatePlatform(built, { existing: [{ id: 'wttr' }], builtin: ['system', 'dsh'] })
+  assert.equal(checked.ok, true, checked.ok === false ? checked.error.message : '')
+  const duplicate = validatePlatform({ ...built, id: 'wttr' }, { existing: [{ id: 'wttr' }], builtin: ['system', 'dsh'] })
+  assert.equal(duplicate.ok, false)
+  assert.equal(duplicate.error.code, 'duplicate-id')
 })

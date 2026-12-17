@@ -11,6 +11,7 @@ import { normalizeLegacyScripts } from './host/core/script-legacy.ts'
 import { resolveDataDir } from './host/core/paths.ts'
 import { createSystemUsageSampler } from './host/core/functions.host.ts'
 import { createPresets } from './host/presets/index.ts'
+import { installPresetPlatforms } from './host/presets/install.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
 import { Scheduler } from './host/scheduler.ts'
 import { LayoutStore } from './host/stores/layout-store.ts'
@@ -23,7 +24,7 @@ import { MetricsStore } from './host/stores/metrics-store.ts'
  */
 export const inject = ['webServer', 'connection']
 
-export function apply(ctx: any, config: { dataDir?: string } = {}) {
+export async function apply(ctx: any, config: { dataDir?: string } = {}) {
   // The Host entry is built to lib/index.js, so the plugin root is two levels up.
   const pluginDir = dirname(dirname(fileURLToPath(import.meta.url)))
   const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8'))
@@ -57,6 +58,14 @@ store.seed(seedDefs())
   // Older accounts may still keep DeepSeek balance as a user metadata item
   // (often with a generated id); move it onto the built-in entry and remap cards.
   migrateBalanceDefinitions(store, layout)
+  // Bundled preset platforms are materialized once per installation, before
+  // the panel route becomes available. Failures write nothing and retry on
+  // the next startup without blocking the rest of the plugin.
+  try {
+    await installPresetPlatforms(store)
+  } catch (error) {
+    console.warn('[dsh-info-card] preset platform installation failed:', error?.message ?? error)
+  }
   const presets = () => createPresets(store.platforms)
   const scheduler = new Scheduler()
   const credentials = () => {

@@ -1,5 +1,6 @@
 {
   "id": "wttr",
+  "preset": true,
   "label": { "zh": "天气", "en": "Weather" },
   "description": { "zh": "wttr.in 天气", "en": "wttr.in weather" },
   "platform": {

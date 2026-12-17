@@ -93,8 +93,9 @@ export function PlatformModal({
     }
     const template = templates.find(entry => entry.id === id);
     if (template === undefined) return;
+    const occupied = (definitions?.platforms ?? []).map(entry => entry?.id).filter(id => typeof id === 'string');
     setTemplateId(id);
-    setDraft(templateDraftOf(template));
+    setDraft(templateDraftOf(template, occupied));
   };
   const setParam = (index, patch) => set({
     params: draft.params.map((param, position) => position === index ? { ...param, ...patch } : param),

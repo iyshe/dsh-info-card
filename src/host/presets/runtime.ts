@@ -12,6 +12,7 @@ export function createPlatformRuntime(platform) {
     id: platform.id,
     label: platform.label,
     builtin: platform.builtin === true,
+    ...(typeof platform.preset === 'string' && platform.preset !== '' ? { preset: platform.preset } : {}),
     params,
     sourceKey(def) {
       if (def?.live !== undefined) return 'live'

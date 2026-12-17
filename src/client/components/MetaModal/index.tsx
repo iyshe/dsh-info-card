@@ -188,7 +188,7 @@ export function MetaModal({
       </FieldGrid>
     </DialogSection>
     {live ? null : <DialogSection title={t('sectionRefreshMeta')}><FieldGrid>
-      <Field label={t('refreshInterval')} help={t('helpMetaRefresh')}><InputNumber size="small" style={{ width: 120 }} min={30} max={86400} step={30} value={draft.refresh?.intervalSec ?? 300} disabled={builtin} onChange={value => set({ refresh: { intervalSec: value } })} /></Field>
+      <Field label={t('refreshInterval')} help={t('helpMetaRefresh')}><InputNumber size="small" style={{ width: 120 }} min={5} max={86400} step={5} value={draft.refresh?.intervalSec ?? 300} disabled={builtin} onChange={value => set({ refresh: { intervalSec: value } })} /></Field>
     </FieldGrid></DialogSection>}
     <DialogSection title={t('preview')}><div className={css.preview}>{testMetric === null ? <span className={kit.hint}>{t('previewHint')}</span> : <span className={kit.chip}><MetricValue metric={testMetric} inline t={t} now={Date.now()} /></span>}</div></DialogSection>
     {errorText === '' ? null : <Alert type="error" content={errorText} />}

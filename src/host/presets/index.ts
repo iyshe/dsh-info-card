@@ -49,6 +49,7 @@ export function createPresets(platforms = []) {
       id: String(platform.id),
       label: typeof platform.label === 'string' ? platform.label : String(platform.id),
       builtin: false,
+      ...(typeof platform.preset === 'string' && platform.preset !== '' ? { preset: platform.preset } : {}),
       params: Array.isArray(platform.params) ? platform.params : [],
     }))
   return [
@@ -68,6 +69,7 @@ export function presetCatalog(presets, locale = 'en') {
     id: preset.id,
     label: localize(preset.label, locale),
     builtin: preset.builtin === true,
+    preset: preset.preset,
     params: (preset.params ?? []).map(param => ({
       key: param.key,
       label: localize(param.label, locale),

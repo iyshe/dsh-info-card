@@ -361,3 +361,94 @@ test('a literal built-in field survives a reload unchanged', () => {
   const reloaded = new MetricsStore(dir)
   assert.deepEqual(reloaded.defs[0].fields, { city: '北京' })
 })
+
+test('the applied preset ledger defaults empty, survives a reload and ignores malformed entries', () => {
+  const freshDir = tempDir()
+  const fresh = new MetricsStore(freshDir)
+  assert.deepEqual(fresh.appliedPresets, {})
+  assert.deepEqual(fresh.toJSON().appliedPresets, {})
+
+  const dir = tempDir()
+  writeFileSync(join(dir, 'metrics.json'), JSON.stringify({
+    version: 7,
+    settings: { timeoutMs: 6000 },
+    platforms: [{ id: 'demo', label: 'Demo', params: [] }],
+    defs: [],
+    appliedPresets: {
+      wttr: { outcome: 'seeded', at: 123 },
+      custom: { outcome: 'existing' },
+      broken: 'yes',
+      wrong: { outcome: 'maybe' },
+      badAt: { outcome: 'seeded', at: 'later' },
+      list: [],
+    },
+  }))
+  const store = new MetricsStore(dir)
+  assert.equal(store.settings.timeoutMs, 6000)
+  assert.deepEqual(store.platforms.map(platform => platform.id), ['demo'])
+  assert.deepEqual(store.appliedPresets, {
+    wttr: { outcome: 'seeded', at: 123 },
+    custom: { outcome: 'existing' },
+    badAt: { outcome: 'seeded' },
+  })
+  assert.deepEqual(store.toJSON().appliedPresets, store.appliedPresets)
+})
+
+test('a seeded preset writes its platform, definitions and ledger entry with one persist', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  let persistCalls = 0
+  const persist = store.persist.bind(store)
+  store.persist = () => {
+    persistCalls += 1
+    persist()
+  }
+  const platform = { id: 'demo', label: 'Demo', params: [] }
+  const defs = [{
+    id: 'demo-a', label: 'A', platform: 'demo', script: 'async function (ctx) { return 1 }',
+    display: { type: 'text' },
+  }]
+  assert.equal(store.applyPresetInstall('demo', { outcome: 'seeded', at: 100, platform, defs }), true)
+  assert.equal(persistCalls, 1)
+  const written = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
+  assert.deepEqual(written.appliedPresets, { demo: { outcome: 'seeded', at: 100 } })
+  assert.deepEqual(written.platforms, [platform])
+  assert.deepEqual(written.defs, defs)
+  const reloaded = new MetricsStore(dir)
+  assert.deepEqual(reloaded.appliedPresets, { demo: { outcome: 'seeded', at: 100 } })
+  assert.deepEqual(reloaded.platforms, [platform])
+  assert.deepEqual(reloaded.defs, defs)
+  assert.equal(store.applyPresetInstall('demo', { outcome: 'existing', at: 200 }), false)
+  assert.equal(persistCalls, 1, 'an already recorded preset does not write again')
+})
+
+test('an existing preset records only the ledger entry, and a failed write rolls back', () => {
+  const dir = tempDir()
+  const store = new MetricsStore(dir)
+  let persistCalls = 0
+  const persist = store.persist.bind(store)
+  store.persist = () => {
+    persistCalls += 1
+    persist()
+  }
+  assert.equal(store.applyPresetInstall('wttr', { outcome: 'existing', at: 7 }), true)
+  assert.equal(persistCalls, 1)
+  const written = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
+  assert.deepEqual(written.appliedPresets, { wttr: { outcome: 'existing', at: 7 } })
+  assert.deepEqual(written.platforms, [])
+  assert.deepEqual(written.defs, [])
+
+  const failedDir = tempDir()
+  const failed = new MetricsStore(failedDir)
+  failed.persist = () => {
+    throw new Error('disk full')
+  }
+  assert.throws(() => failed.applyPresetInstall('wttr', {
+    outcome: 'seeded',
+    platform: { id: 'wttr', label: 'Weather', params: [] },
+    defs: [],
+  }), /disk full/)
+  assert.deepEqual(failed.appliedPresets, {})
+  assert.deepEqual(failed.platforms, [])
+  assert.deepEqual(new MetricsStore(failedDir).appliedPresets, {})
+})

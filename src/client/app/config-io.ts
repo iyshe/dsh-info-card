@@ -51,9 +51,16 @@ function isBuiltinDef(def, builtinIds) {
   return builtinIds.has(def.id) || /^(sys|dsh)-/.test(def.id) || def.id === 'ds-balance'
 }
 
+function withoutPresetSource(platform) {
+  const { preset: _preset, ...rest } = platform
+  return rest
+}
+
 /** User configuration only: built-in platforms and metadata stay code-supplied. */
 export function exportConfig(definitions, state) {
-  const platforms = (definitions?.platforms ?? []).filter(platform => platform?.builtin !== true)
+  const platforms = (definitions?.platforms ?? [])
+    .filter(platform => platform?.builtin !== true)
+    .map(withoutPresetSource)
   const defs = (definitions?.defs ?? []).filter(def => def?.locked !== true)
   const builtinColors = builtinColorsOf(definitions)
   const builtinGaugeSizes = builtinGaugeSizesOf(definitions)
@@ -79,6 +86,7 @@ export function planImport(parsed, definitions) {
   const platforms = (Array.isArray(parsed?.platforms) ? parsed.platforms : [])
     .filter(platform => platform !== null && typeof platform === 'object' && !Array.isArray(platform))
     .filter(platform => !isBuiltinPlatform(platform, platformIds))
+    .map(withoutPresetSource)
   const defs = []
   const colors = new Map()
   const sizes = new Map()

@@ -45,3 +45,10 @@ test('user-facing copy never uses the retired interface term', () => {
     }
   }
 })
+
+test('the preset platform tag and editable hint are localized', () => {
+  assert.equal(DICT.zh.presetPlatform, '预置')
+  assert.equal(DICT.en.presetPlatform, 'Preset')
+  assert.match(DICT.zh.builtinPlatformHint, /预置平台随插件预先创建，可编辑、可删除/)
+  assert.match(DICT.en.builtinPlatformHint, /Preset platforms come with the plugin and stay editable and deletable/)
+})

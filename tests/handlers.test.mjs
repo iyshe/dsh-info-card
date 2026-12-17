@@ -289,6 +289,50 @@ test('platform CRUD reports affected metadata and never returns secrets', async 
   assert.equal(store.platforms.some(platform => platform.id === 'demo'), false)
 })
 
+test('platform creation ignores a submitted preset source, including the template path', async () => {
+  const { handler, store } = harness()
+  const forged = { ...demoPlatform, preset: 'wttr' }
+  const created = await handler('platform/define', { platform: forged }, undefined)
+  assert.equal(created.ok, true)
+  assert.equal('preset' in created.value.platform, false)
+  assert.equal('preset' in store.platforms.find(platform => platform.id === 'demo'), false)
+
+  const templatePayload = { ...templatePlatformPayload('wttr', 'weather-forged', 'en'), preset: 'wttr' }
+  const fromTemplate = await handler('platform/define', {
+    platform: templatePayload,
+    templateId: 'wttr',
+    locale: 'en',
+  }, undefined)
+  assert.equal(fromTemplate.ok, true)
+  assert.equal('preset' in fromTemplate.value.platform, false)
+  assert.equal('preset' in store.platforms.find(platform => platform.id === 'weather-forged'), false)
+})
+
+test('platform update preserves the stored preset source and ignores submitted changes', async () => {
+  const { handler, store } = harness()
+  store.definePlatform({ id: 'preset-demo', label: 'Preset', params: [], preset: 'wttr' })
+  const updated = await handler('platform/update', {
+    id: 'preset-demo',
+    platform: { id: 'preset-demo', label: 'Edited', params: [], preset: 'forged' },
+  }, undefined)
+  assert.equal(updated.ok, true)
+  assert.equal(updated.value.platform.label, 'Edited')
+  assert.equal(updated.value.platform.preset, 'wttr')
+  const storedPreset = store.platforms.find(platform => platform.id === 'preset-demo')
+  assert.equal(storedPreset.label, 'Edited')
+  assert.equal(storedPreset.preset, 'wttr')
+
+  const plain = await handler('platform/define', { platform: demoPlatform }, undefined)
+  assert.equal(plain.ok, true)
+  const plainUpdate = await handler('platform/update', {
+    id: 'demo',
+    platform: { ...demoPlatform, label: 'Demo 2', preset: 'wttr' },
+  }, undefined)
+  assert.equal(plainUpdate.ok, true)
+  assert.equal('preset' in plainUpdate.value.platform, false)
+  assert.equal('preset' in store.platforms.find(platform => platform.id === 'demo'), false)
+})
+
 test('platform preview resolves script parameters without saving the platform', async () => {
   const { handler } = harness()
   const preview = await handler('platform/preview', {

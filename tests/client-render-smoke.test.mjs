@@ -579,8 +579,9 @@ test('the metadata editor owns the refresh interval and renders the script edito
   const editor = collect(normal, element => element.type === ScriptEditor)[0]
   assert.ok(editor, 'the value function is editable')
   assert.match(editor.props.value, /ctx\.integration\.dsh\.balance/)
-  const interval = collect(normal, element => element.type === InputNumber && element.props?.min === 30)[0]
-  assert.ok(interval, 'the metadata editor keeps the 30-second minimum for user intervals')
+  const interval = collect(normal, element => element.type === InputNumber && element.props?.min === 5)[0]
+  assert.ok(interval, 'the metadata editor accepts the 5-second minimum for user intervals')
+  assert.equal(interval.props.step, 5)
   const live = MetaModal({
     ctx, store, t, active: 'en', definitions,
     def: { ...definitions.defs[0], live: 'time' },
@@ -818,6 +819,28 @@ test('a user platform row offers edit and remove', () => {
   const page = PlatformsPage({ ctx, store, definitions: { ...definitions, platforms: [user] }, state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop })
   const row = collect(page, element => element.type === List && element.props?.['data-row'] !== undefined)[0]
   assert.equal(collect(row, element => element.type === RowMenu).length, 1)
+})
+
+test('a preset platform row carries the Preset tag and keeps its edit and remove actions', () => {
+  const preset = {
+    id: 'wttr', label: '天气（wttr.in）', status: 'ready', builtin: false, preset: 'wttr',
+    params: [{ key: 'city', label: '城市', type: 'text', value: '' }],
+  }
+  const page = PlatformsPage({
+    ctx, store, definitions: { ...definitions, platforms: [definitions.platforms[0], preset] },
+    state, t, active: 'en', intent: null, onIntentHandled: noop, onError: noop,
+  })
+  const rows = collect(page, element => element.type === List && element.props?.['data-row'] !== undefined)
+  assert.equal(rows.length, 2)
+  const row = rows.find(entry => texts(entry).join(' ').includes('天气（wttr.in）'))
+  assert.ok(row)
+  const rowText = texts(row).join(' ')
+  assert.match(rowText, /Preset/)
+  assert.doesNotMatch(rowText, /Built-in/)
+  const menus = collect(row, element => element.type === RowMenu)
+  assert.equal(menus.length, 1)
+  assert.deepEqual(menus[0].props.items.map(item => item.key), ['edit', 'remove'])
+  assert.match(texts(page).join(' '), /Preset platforms come with the plugin and stay editable and deletable/)
 })
 
 test('card tiles show only the live card and its always-visible actions', () => {

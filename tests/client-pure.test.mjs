@@ -12,6 +12,7 @@ import {
 import { cardRows, cardTitle, cellCount, cellDisplayLabel, metricIdsOf } from '../src/client/app/cards.ts'
 import { addCell, addRow, isComplete, MAX_CELLS, MAX_ROWS, moveRow, removeRow, setCellLabel, setCellLayout, setCellMetric, totalCells, trimmedRows } from '../src/client/app/card-editor.ts'
 import {
+  availablePlatformId,
   buildPlatform,
   defaultParam,
   metadataSourceOf,
@@ -118,6 +119,24 @@ test('a template draft carries its suggested platform and parameter values', () 
   ])
   assert.equal(draft.params[0].optionsText, 'cn, us')
   assert.equal(draft.params[2].script, 'async function (ctx) { return await ctx.util.getIp() }')
+})
+
+test('an available template id stays unchanged when free and takes the next suffix when occupied', () => {
+  assert.equal(availablePlatformId('wttr', []), 'wttr')
+  assert.equal(availablePlatformId('wttr', ['wttr']), 'wttr-2')
+  assert.equal(availablePlatformId('wttr', new Set(['wttr', 'wttr-2'])), 'wttr-3')
+  const long = 'a'.repeat(32)
+  const next = availablePlatformId(long, [long, `${long.slice(0, 30)}-2`])
+  assert.equal(next.length <= 32, true)
+  assert.match(next, /^[a-z0-9][a-z0-9-]{0,31}$/)
+  assert.notEqual(next, long)
+  const template = {
+    id: 'wttr',
+    label: 'Weather',
+    platform: { id: 'wttr', label: 'Weather', params: [{ key: 'city', label: 'City', type: 'text', value: '' }] },
+  }
+  assert.equal(templateDraftOf(template).id, 'wttr')
+  assert.equal(templateDraftOf(template, ['system', 'dsh', 'wttr']).id, 'wttr-2')
 })
 
 test('platform save requests carry the template and locale only for template creation', () => {

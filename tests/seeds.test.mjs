@@ -39,13 +39,17 @@ test('seed card is a valid layout', () => {
   assert.equal(checked.ok, true)
 })
 
-test('a fresh startup creates no user metadata or platforms', () => {
+test('a fresh startup seeds only the preset weather platform and metadata', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'info-card-fresh-'))
-  apply({ get: () => undefined, inject: () => {} }, { dataDir: dir })
+  await apply({ get: () => undefined, inject: () => {} }, { dataDir: dir })
   const state = JSON.parse(readFileSync(join(dir, 'metrics.json'), 'utf8'))
   assert.equal(state.version, 7)
-  assert.deepEqual(state.platforms, [])
-  assert.deepEqual(state.defs, [])
+  assert.deepEqual(state.platforms.map(platform => platform.id), ['wttr'])
+  assert.equal(state.platforms[0].preset, 'wttr')
+  assert.equal(state.defs.length, 7)
+  assert.ok(state.defs.every(def => def.platform === 'wttr'))
+  assert.equal(state.defs.some(def => def.platform === 'ark'), false)
+  assert.equal(state.appliedPresets.wttr.outcome, 'seeded')
   assert.deepEqual(state.builtinColors, {})
   assert.equal(state.balanceMigrated, true)
   const layoutState = JSON.parse(readFileSync(join(dir, 'layout.json'), 'utf8'))

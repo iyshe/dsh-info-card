@@ -23,6 +23,7 @@
  * @property {string} id
  * @property {string | { en: string, zh: string }} label
  * @property {boolean} [builtin]
+ * @property {string} [preset] - stable preset id: the platform was installed by the preset installer
  * @property {PlatformParam[]} params
  *
  * @typedef {{ kind: 'expression', expression: string }
@@ -76,6 +77,7 @@
  * @property {string} id
  * @property {string | { en: string, zh: string }} label
  * @property {boolean} builtin
+ * @property {string} [preset] - stable preset id preserved from the stored platform record
  * @property {PlatformParam[]} params
  * @property {(def: MetadataDef) => string} sourceKey
  * @property {(defs: MetadataDef[], env: Record<string, any>, signal?: AbortSignal) => Promise<Map<string, any>>} read

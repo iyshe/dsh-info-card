@@ -63,7 +63,7 @@ export const DICT = {
 
 
     displayText: '文本', displayBar: '进度条', displayBadge: '徽章', displayGauge: '仪表盘', displaySwitch: '开关',
-    builtinPlatformHint: '内置平台只读；新建平台后，到元信息页新建元信息并定义它的取值函数。',
+    builtinPlatformHint: '内置平台只读；预置平台随插件预先创建，可编辑、可删除；新建平台后，到元信息页新建元信息并定义它的取值函数。',
     tabsLabel: '页签', rowActions: '更多操作',
     statusOk: '正常', statusUnconfigured: '未配置', statusError: '取数失败', statusIdle: '未取数',
     statusLoading: '取数中', saved: '已保存', dirtyHint: '有未保存的修改',
@@ -99,7 +99,7 @@ export const DICT = {
 
 
 
-    helpMetaRefresh: '多久重新取一次数；同一刷新波次内的相同请求只取一次。',
+    helpMetaRefresh: '多久重新取一次数（5 秒到 24 小时）；同一刷新波次内的相同请求只取一次。',
 
     helpDisplayType: '文本、徽章、进度条、仪表盘或开关。',
     helpGaugeSize: '仅在展示形式为仪表盘时显示，可选 mini、small、default、large，默认 small。',
@@ -130,7 +130,7 @@ export const DICT = {
     deletePlatformTitle: '删除平台', deletePlatformConfirm: '删除后引用它的元信息会显示「平台已失效」，确定删除？',
     platformParams: '平台参数', addParam: '添加参数', paramKey: '参数名', paramLabel: '显示名', paramValue: '参数值',
  platformId: '标识', choosePlatform: '选择平台', platformMissing: '平台已失效',
-    builtin: '内置', builtinReadonly: '内置平台只读',
+    builtin: '内置', builtinReadonly: '内置平台只读', presetPlatform: '预置',
 
 
 
@@ -226,7 +226,7 @@ export const DICT = {
 
 
     displayText: 'Text', displayBar: 'Bar', displayBadge: 'Badge', displayGauge: 'Gauge', displaySwitch: 'Switch',
-    builtinPlatformHint: 'Built-in platforms are read-only. After creating a platform, add a metadata item on the Metadata tab and define its value function.',
+    builtinPlatformHint: 'Built-in platforms are read-only. Preset platforms come with the plugin and stay editable and deletable. After creating a platform, add a metadata item on the Metadata tab and define its value function.',
     tabsLabel: 'Tabs', rowActions: 'More actions',
     statusOk: 'OK', statusUnconfigured: 'Not configured', statusError: 'Fetch failed', statusIdle: 'Not fetched',
     statusLoading: 'Fetching', saved: 'Saved', dirtyHint: 'Unsaved changes',
@@ -262,7 +262,7 @@ export const DICT = {
 
 
 
-    helpMetaRefresh: 'How often to refresh; identical requests in the same refresh wave are fetched once.',
+    helpMetaRefresh: 'How often to refresh (5 seconds to 24 hours); identical requests in the same refresh wave are fetched once.',
 
     helpDisplayType: 'Text, badge, bar, gauge or switch.',
     helpGaugeSize: 'Shown only for the gauge display: mini, small, default or large; the default is small.',
@@ -293,7 +293,7 @@ export const DICT = {
     deletePlatformTitle: 'Delete platform', deletePlatformConfirm: 'Metadata items using it will show "Platform is missing". Continue?',
     platformParams: 'Platform parameters', addParam: 'Add parameter', paramKey: 'Key', paramLabel: 'Label', paramValue: 'Value',
  platformId: 'ID', choosePlatform: 'Pick platform', platformMissing: 'Platform is missing',
-    builtin: 'Built-in', builtinReadonly: 'Built-in platforms are read-only',
+    builtin: 'Built-in', builtinReadonly: 'Built-in platforms are read-only', presetPlatform: 'Preset',
 
 
 

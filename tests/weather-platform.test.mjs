@@ -16,6 +16,7 @@ import { validateDef, validatePlatform, validateScripts } from '../src/host/core
 import { migrateDataV6 } from '../src/host/core/migrate.ts'
 import { functionSpec } from '../src/host/core/functions.ts'
 import { seedCard } from '../src/host/seeds.ts'
+import { installPresetPlatforms } from '../src/host/presets/install.ts'
 
 const WTTR_PAYLOAD = {
   current_condition: [{
@@ -95,11 +96,25 @@ test('weather- is not reserved while sys- and dsh- are', () => {
   assert.equal(isReservedId('ark-session'), false)
 })
 
-test('a fresh install has no wttr platform or weather metadata', () => {
+test('a fresh install has the preset wttr platform and weather metadata', async () => {
   const { store } = makeStore(false)
   store.seed(seedDefs())
+  const result = await installPresetPlatforms(store)
+  assert.deepEqual(result, [{ presetId: 'wttr', outcome: 'seeded' }])
+  assert.ok(wttrRuntime(store))
+  assert.equal(store.platforms[0].preset, 'wttr')
+  assert.equal(store.defs.length, 7)
+  assert.equal(store.appliedPresets.wttr.outcome, 'seeded')
+})
+
+test('a deleted preset platform stays deleted when the installer runs again', async () => {
+  const { store } = makeStore(false)
+  await installPresetPlatforms(store)
+  store.removePlatform('wttr')
+  assert.deepEqual(await installPresetPlatforms(store), [])
   assert.equal(wttrRuntime(store), undefined)
-  assert.deepEqual(store.defs, [])
+  assert.equal(store.defs.length, 7)
+  assert.equal(store.appliedPresets.wttr.outcome, 'seeded')
 })
 
 test('the seven seeded definitions pass save-time validation', () => {

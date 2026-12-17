@@ -33,6 +33,12 @@ function normalizeDef(def) {
   return stored
 }
 
+/** Preset provenance is server-managed; submitted platform payloads never set it. */
+function withoutPreset(platform) {
+  const { preset: _preset, ...rest } = platform
+  return rest
+}
+
 /**
  * Relabel built-in metrics for the locale of this request. Cached results carry
  * the label of the locale they were fetched under; the catalog is the source of
@@ -251,7 +257,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             if (!prepared.ok) return validationFailure(prepared.error)
             platformInput = prepared.platform
           }
-          const checked: any = validatePlatform(platformInput, {
+          const checked: any = validatePlatform(withoutPreset(platformInput), {
             existing: store.platforms,
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
@@ -296,7 +302,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!isRecord(payload.platform)) return failure('bad-request', 'platform', 'platform is required')
           if (payload.platform.id !== payload.id) return failure('id-mismatch', 'id', 'platform id must match the target id')
           if (!store.platforms.some(entry => entry.id === payload.id)) return failure('missing-id', 'id', 'platform does not exist')
-          const checked: any = validatePlatform(payload.platform, {
+          const previous = store.platforms.find(entry => entry.id === payload.id)
+          const checked: any = validatePlatform(withoutPreset(payload.platform), {
             existing: store.platforms.filter(entry => entry.id !== payload.id),
             builtin: builtinIds(),
             allowHttp: store.settings.allowHttp,
@@ -305,10 +312,12 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           if (!checked.ok) return validationFailure(checked.error)
           const platformScripts: any = await validatePlatformScripts(checked.platform)
           if (!platformScripts.ok) return validationFailure(platformScripts.error)
-          const previous = store.platforms.find(entry => entry.id === payload.id)
           for (const param of previous?.params ?? []) forgetObservedDependencies(`param:${payload.id}:${param.key}`)
-          store.updatePlatform(payload.id, payload.platform)
-          return ok({ platform: payload.platform })
+          const stored = typeof previous?.preset === 'string' && previous.preset !== ''
+            ? { ...checked.platform, preset: previous.preset }
+            : checked.platform
+          store.updatePlatform(payload.id, stored)
+          return ok({ platform: stored })
         }
 
         case 'platform/delete': {

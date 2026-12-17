@@ -63,12 +63,14 @@ export function PlatformsPage({
   }
   return <section className={chrome.pane}><List className={css.rows} split={false} bordered={false}>{platforms.map(platform => {
     const tone = platformStatusTone(platform.status);
-    return <List.Item key={platform.id} className={css.row} data-row=""><div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${labelOf(platform)} ${platform.builtin ? t('builtin') : t('modeEdit')}`} onClick={() => openEdit(platform)} onKeyDown={event => {
+    const preset = platform.builtin !== true && typeof platform.preset === 'string' && platform.preset !== '';
+    const tagLabel = platform.builtin ? t('builtin') : preset ? t('presetPlatform') : null;
+    return <List.Item key={platform.id} className={css.row} data-row=""><div role="button" tabIndex={0} className={css.rowbtn} aria-label={`${labelOf(platform)} ${tagLabel ?? t('modeEdit')}`} onClick={() => openEdit(platform)} onKeyDown={event => {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         openEdit(platform);
       }
-    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <Tag size="small" className={css.badge}>{t('builtin')}</Tag> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')} · ${(platform.params ?? []).length} ${t('platformParams')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
+    }}><StateDot tone={tone} /><span className={css.rowmain}><span className={css.rowtitle}>{labelOf(platform)}{platform.builtin ? <Tag size="small" className={css.badge}>{t('builtin')}</Tag> : preset ? <Tag size="small" className={css.badge}>{t('presetPlatform')}</Tag> : null}</span><span className={css.rowmeta}>{`${refs(platform.id)} ${t('summaryMetrics')} · ${(platform.params ?? []).length} ${t('platformParams')}`}</span></span><span className={css.rowstate} data-tone={tone}>{platformStatusLabel(t, platform.status)}</span></div>{platform.builtin ? null : <div className={css.rowactions}><RowMenu label={t('rowActions')} t={t} items={[{
       key: 'edit',
       label: t('modeEdit'),
       onSelect: () => openEdit(platform)

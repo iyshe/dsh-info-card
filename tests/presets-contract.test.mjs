@@ -41,6 +41,28 @@ test('the editor catalog omits secrets but keeps script parameters', () => {
   assert.match(ip.script, /ctx\.util\.getIp/)
 })
 
+test('a stored preset platform keeps its source and stays editable', () => {
+  const platform = {
+    id: 'wttr',
+    label: '天气（wttr.in）',
+    preset: 'wttr',
+    params: [{ key: 'city', label: '城市', type: 'text', value: '' }],
+  }
+  const presets = createPresets([platform])
+  const wttr = presets.find(preset => preset.id === 'wttr')
+  assert.equal(wttr.builtin, false)
+  assert.equal(wttr.preset, 'wttr')
+  assert.equal(typeof wttr.read, 'function')
+  assert.equal(typeof wttr.probe, 'function')
+  assert.equal(wttr.params[0].key, 'city')
+  const catalog = presetCatalog(presets, 'zh-CN')
+  const entry = catalog.find(item => item.id === 'wttr')
+  assert.equal(entry.builtin, false)
+  assert.equal(entry.preset, 'wttr')
+  assert.equal(entry.params[0].editable, true)
+  assert.equal(catalog.find(item => item.id === 'system').preset, undefined)
+})
+
 test('function catalog exposes typed inputs and outputs', () => {
   const functions = functionCatalog('zh')
   const sum = functions.find(entry => entry.id === 'sum')

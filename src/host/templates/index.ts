@@ -21,6 +21,11 @@ export function getTemplate(id) {
   return RAW_TEMPLATES.find(template => template.id === id)
 }
 
+/** Templates the plugin materializes once per installation. @returns {Array<Record<string, any>>} */
+export function presetTemplates() {
+  return RAW_TEMPLATES.filter((template: any) => template.preset === true)
+}
+
 /** @param {string} [locale] */
 export function templateCatalog(locale = 'en') {
   return RAW_TEMPLATES.map(template => ({
@@ -60,9 +65,8 @@ function localizedParams(template, locale) {
 }
 
 /** Suggested platform id, localized label and params, with valid per-platform secret refs. */
-export function templatePlatform(id, locale = 'en') {
-  const template = getTemplate(id)
-  if (template === undefined) return undefined
+export function platformFromTemplate(template, locale = 'en') {
+  if (template === undefined || template === null) return undefined
   const platformId = template.platform.id
   return {
     id: platformId,
@@ -71,6 +75,10 @@ export function templatePlatform(id, locale = 'en') {
       ? { ...param, ref: secretRefForParam(platformId, param.key) }
       : param),
   }
+}
+
+export function templatePlatform(id, locale = 'en') {
+  return platformFromTemplate(getTemplate(id), locale)
 }
 
 function uniqueDefId(base, used) {

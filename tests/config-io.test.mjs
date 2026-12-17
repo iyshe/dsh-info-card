@@ -114,3 +114,46 @@ test('applying an export sends gauge size overrides as display-only built-in upd
   assert.equal(calls.some(([endpoint]) => endpoint === 'define'), false)
   assert.ok(calls.some(([endpoint, payload]) => endpoint === 'loadSnapshot' && payload === 'snapshot'))
 })
+
+test('configuration export and import never carry a preset source or the preset ledger', async () => {
+  const preset = {
+    id: 'wttr', label: '天气（wttr.in）', builtin: false, preset: 'wttr',
+    params: [{ key: 'city', label: '城市', type: 'text', value: '' }],
+  }
+  const definitionsWithPreset = {
+    ...definitions,
+    platforms: [...definitions.platforms, preset],
+    appliedPresets: { wttr: { outcome: 'seeded', at: 1 } },
+  }
+  const exported = exportConfig(definitionsWithPreset, {
+    layout: { version: 2, revision: 1, cards: [] },
+    appliedPresets: { wttr: { outcome: 'seeded', at: 1 } },
+  })
+  assert.deepEqual(exported.platforms.map(platform => platform.id), ['demo', 'wttr'])
+  assert.equal('preset' in exported.platforms.find(platform => platform.id === 'wttr'), false)
+  assert.equal('appliedPresets' in exported, false)
+
+  const document = {
+    version: 2,
+    platforms: [{ ...preset, preset: 'wttr' }],
+    defs: [],
+    appliedPresets: { wttr: { outcome: 'seeded', at: 1 } },
+  }
+  const plan = planImport(document, definitions)
+  assert.deepEqual(plan.platforms.map(platform => platform.id), ['wttr'])
+  assert.equal('preset' in plan.platforms[0], false)
+  assert.equal('appliedPresets' in plan, false)
+
+  const calls = []
+  const store = {
+    async call(endpoint, payload) { calls.push([endpoint, payload]); return {} },
+    async loadDefinitions() {},
+    async loadSnapshot(endpoint) { calls.push(['loadSnapshot', endpoint]) },
+  }
+  await applyImport(store, document, { definitions, state: { revision: 1 } })
+  const define = calls.find(([endpoint]) => endpoint === 'platform/define')
+  assert.ok(define)
+  assert.equal(define[1].platform.id, 'wttr')
+  assert.equal('preset' in define[1].platform, false)
+  assert.equal(calls.some(([, payload]) => payload?.appliedPresets !== undefined), false)
+})

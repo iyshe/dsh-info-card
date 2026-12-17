@@ -48,9 +48,11 @@ test('gauge size accepts the four Arco sizes and only applies to gauge', () => {
 
 test('refresh is optional and bounded', () => {
   assert.equal(validateDef(validDef, { platforms }).ok, true)
+  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 5 } }, { platforms }).ok, true)
+  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 29 } }, { platforms }).ok, true)
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 30 } }, { platforms }).ok, true)
-  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 5 } }, { platforms }).error.code, 'invalid-refresh')
-  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 29 } }, { platforms }).error.code, 'invalid-refresh')
+  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 4 } }, { platforms }).error.code, 'invalid-refresh')
+  assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 4 } }, { platforms }).error.message, 'intervalSec must be an integer within 5..86400')
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 86401 } }, { platforms }).error.code, 'invalid-refresh')
   assert.equal(validateDef({ ...validDef, refresh: { intervalSec: 60.5 } }, { platforms }).error.code, 'invalid-refresh')
 })

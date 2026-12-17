@@ -121,8 +121,8 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   if (def.refresh !== undefined) {
     if (!isRecord(def.refresh)) return fail('invalid-refresh', 'refresh', 'refresh must be an object')
     const interval = def.refresh.intervalSec
-    if (!Number.isInteger(interval) || interval < 30 || interval > 86_400) {
-      return fail('invalid-refresh', 'refresh.intervalSec', 'intervalSec must be an integer within 30..86400')
+    if (!Number.isInteger(interval) || interval < 5 || interval > 86_400) {
+      return fail('invalid-refresh', 'refresh.intervalSec', 'intervalSec must be an integer within 5..86400')
     }
   }
   const platform = platforms.find(entry => entry.id === def.platform)
