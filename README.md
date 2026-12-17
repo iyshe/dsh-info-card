@@ -176,7 +176,7 @@ async function (value, ctx) {
 
 ### 安装步骤
 
-
+1.打开deepseek harness，添加插件，输入 `https://github.com/iyshe/dsh-info-card.git`
 
 ## 使用教程
 
