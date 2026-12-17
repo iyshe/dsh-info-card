@@ -1,0 +1,25 @@
+# 依赖
+node_modules/
+
+# 运行期数据（首次运行由 src/host/seeds.ts 生成默认内容）
+data/
+
+# 日志与缓存
+logs/
+*.log
+.cache/
+.eslintcache
+*.tsbuildinfo
+
+# 环境变量与本地配置
+.env
+.env.*
+!.env.example
+
+# 编辑器与系统文件
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+desktop.ini
