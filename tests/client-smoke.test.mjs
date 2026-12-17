@@ -94,7 +94,7 @@ test('the client module loads and registers its three slots', () => {
   let cleanup = () => {}
   try {
     new Function(source)()
-    assert.equal(captured.id, '@local/dsh-info-card')
+    assert.equal(captured.id, '@rookie123456/dsh-info-card')
 
     const react = stubReact()
     const module = captured.factory(() => react)
@@ -130,11 +130,11 @@ test('the client module loads and registers its three slots', () => {
     assert.equal(existsSync(join(here, '..', 'lib', 'client.css')), false, 'no separate client.css is emitted')
     const vendorTag = styleTag(tags, '/vendor/arco.css')
     assert.ok(vendorTag, 'the vendored component stylesheet is injected once')
-    assert.equal(vendorTag.dataset.plugin, '@local/dsh-info-card')
+    assert.equal(vendorTag.dataset.plugin, '@rookie123456/dsh-info-card')
     assert.match(vendorTag.textContent, /\.arco-modal/)
     assert.doesNotMatch(vendorTag.textContent, /(^|[},])body\{/, 'vendor styles never target the document body')
     for (const tag of tags) {
-      assert.equal(tag.dataset.plugin, '@local/dsh-info-card')
+      assert.equal(tag.dataset.plugin, '@rookie123456/dsh-info-card')
       assert.equal(typeof tag.dataset.pluginCss, 'string')
     }
     const tagIds = tags.map(tag => tag.dataset.pluginCss)

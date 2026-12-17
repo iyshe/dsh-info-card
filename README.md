@@ -176,7 +176,9 @@ async function (value, ctx) {
 
 ### 安装步骤
 
-1.打开deepseek harness，添加插件，输入 `https://github.com/iyshe/dsh-info-card.git`
+1. 在 DeepSeek Harness 中打开「添加插件」。
+2. 安装源选择「npm 官方源」或「中国大陆镜像源」，输入包名 `@rookie123456/dsh-info-card` 并安装。镜像源会自动同步 npm 官方源，刚发布时可能需要等待几分钟。
+3. 也可以继续通过 Git 仓库安装：输入 `https://github.com/iyshe/dsh-info-card.git`。
 
 ## 使用教程
 

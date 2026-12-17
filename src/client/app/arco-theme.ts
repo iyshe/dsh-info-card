@@ -114,7 +114,7 @@ function scopeTargets(): HTMLElement[] {
  * Inject the bridge stylesheet once and keep the palette in step with the
  * host theme, which may change while the plugin stays mounted.
  */
-export function injectArcoTheme(ctx: any, pluginName = '@local/dsh-info-card'): void {
+export function injectArcoTheme(ctx: any, pluginName = '@rookie123456/dsh-info-card'): void {
   ctx.effect(() => {
     if (typeof document === 'undefined' || document.head === undefined) return () => {}
     const tagId = `${pluginName}/app/arco-theme.css`

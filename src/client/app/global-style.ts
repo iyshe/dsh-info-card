@@ -2,7 +2,7 @@
 import globalCss from './global.css'
 import { PLACEMENT_TOKENS } from './placement-presets.ts'
 
-export function injectGlobalStyle(ctx: any, pluginName = '@local/dsh-info-card'): void {
+export function injectGlobalStyle(ctx: any, pluginName = '@rookie123456/dsh-info-card'): void {
   ctx.effect(() => {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function' || document.head === undefined) {
       return () => {}

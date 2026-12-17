@@ -1,4 +1,4 @@
 - insert:
     - id: info-card
-      name: '@local/dsh-info-card'
+      name: '@rookie123456/dsh-info-card'
       config: {}

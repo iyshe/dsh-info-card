@@ -1,6 +1,6 @@
 /** Shared placement constants and anchor helpers (no React or DOM access). */
 
-export const PACKAGE = '@local/dsh-info-card'
+export const PACKAGE = '@rookie123456/dsh-info-card'
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const CORNERS = ZONES.filter(zone => zone !== 'composer-dock')
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
