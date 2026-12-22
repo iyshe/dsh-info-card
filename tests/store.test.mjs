@@ -452,3 +452,77 @@ test('an existing preset records only the ledger entry, and a failed write rolls
   assert.deepEqual(failed.platforms, [])
   assert.deepEqual(new MetricsStore(failedDir).appliedPresets, {})
 })
+
+test('the client store reloads definitions when snapshot catalogRevision changes and shows new cards', async () => {
+  const original = {
+    fetch: globalThis.fetch,
+    document: globalThis.document,
+    window: globalThis.window,
+  }
+  let layoutState = { version: 2, revision: 1, zones: {}, cards: [] }
+  let catalogRevision = 1
+  let definitionsCalls = 0
+  const reply = value => ({ status: 200, ok: true, async json() { return { ok: true, value } } })
+  globalThis.document = {
+    visibilityState: 'visible',
+    addEventListener() {},
+    removeEventListener() {},
+    querySelector() { return null },
+  }
+  globalThis.window = { addEventListener() {}, removeEventListener() {} }
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith('/layout')) {
+      return reply({ layout: layoutState, revision: layoutState.revision })
+    }
+    if (String(url).endsWith('/definitions')) {
+      definitionsCalls += 1
+      return reply({
+        catalogRevision,
+        defs: [
+          { id: 'demo-a', label: 'A' },
+          ...(catalogRevision >= 2 ? [{ id: 'demo-b', label: 'B' }] : []),
+        ],
+        platforms: [],
+        templates: [],
+      })
+    }
+    if (String(url).endsWith('/refresh')) {
+      return reply({
+        metrics: [],
+        sources: [],
+        nextDueAt: Date.now() + 60_000,
+        revision: layoutState.revision,
+        catalogRevision,
+      })
+    }
+    return reply({})
+  }
+  try {
+    const store = createStore({ locale: { getSnapshot: () => ({ active: 'en' }) } })
+    await store.loadLayout()
+    await store.loadDefinitions()
+    assert.equal(definitionsCalls, 1)
+
+    await store.loadSnapshot('refresh', {})
+    assert.equal(definitionsCalls, 1, 'an unchanged catalogRevision does not refetch definitions')
+
+    catalogRevision = 2
+    await store.loadSnapshot('refresh', {})
+    assert.equal(definitionsCalls, 2, 'a changed catalogRevision refetches definitions')
+    assert.ok(store.getSnapshot().definitions.defs.some(def => def.id === 'demo-b'))
+
+    layoutState = {
+      ...layoutState,
+      revision: 2,
+      cards: [{ id: 'agent-card', zone: 'top-right', rows: [{ cells: [{ metric: 'demo-b' }] }] }],
+    }
+    catalogRevision = 3
+    await store.loadSnapshot('refresh', {})
+    assert.equal(store.getSnapshot().layout.cards.some(card => card.id === 'agent-card'), true)
+    assert.equal(definitionsCalls, 3)
+  } finally {
+    globalThis.fetch = original.fetch
+    globalThis.document = original.document
+    globalThis.window = original.window
+  }
+})

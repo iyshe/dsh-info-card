@@ -92,6 +92,8 @@ export function createStore(ctx: any): any {
   let pendingMutation: any = null
   let retries = 0
   let suppressClickUntil = 0
+  let definitionsRevision: any = undefined
+  let definitionsInFlight: Promise<any> | null = null
   const notify = () => { for (const listener of [...listeners]) listener() }
   const set = (patch: Record<string, any>) => { state = { ...state, ...patch }; notify() }
 
@@ -130,14 +132,23 @@ export function createStore(ctx: any): any {
     if (value.revision !== undefined && value.revision !== state.revision) {
       await loadLayout()
     }
+    if (value.catalogRevision !== undefined && value.catalogRevision !== definitionsRevision) {
+      await loadDefinitions()
+    }
     return value
   }
 
-  const loadDefinitions = async () => {
+  const loadDefinitions = () => {
+    if (definitionsInFlight !== null) return definitionsInFlight
     // The locale matters: built-in catalog labels are resolved on the Host.
-    const value = await call('definitions', { locale: locale() })
-    set({ definitions: value })
-    return value
+    definitionsInFlight = (async () => {
+      const value = await call('definitions', { locale: locale() })
+      definitionsRevision = value.catalogRevision
+      set({ definitions: value })
+      return value
+    })()
+    definitionsInFlight = definitionsInFlight.finally(() => { definitionsInFlight = null })
+    return definitionsInFlight
   }
 
   const flush = async () => {

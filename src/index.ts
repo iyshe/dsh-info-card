@@ -12,6 +12,8 @@ import { resolveDataDir } from './host/core/paths.ts'
 import { createSystemUsageSampler } from './host/core/functions.host.ts'
 import { createPresets } from './host/presets/index.ts'
 import { installPresetPlatforms } from './host/presets/install.ts'
+import { installAgentSurface } from './host/agent/tools.ts'
+import { createManagement } from './host/management.ts'
 import { seedCard, seedDefs } from './host/seeds.ts'
 import { Scheduler } from './host/scheduler.ts'
 import { LayoutStore } from './host/stores/layout-store.ts'
@@ -108,6 +110,15 @@ store.seed(seedDefs())
     },
   })
 
+  const management = createManagement({
+    store,
+    layout,
+    scheduler,
+    presets,
+    buildEnv,
+    dataDir: { path: dataDir.dir, source: dataDir.source, reasons: dataDir.reasons },
+  })
+
   const handler = createHandlers({
     store,
     layout,
@@ -116,9 +127,11 @@ store.seed(seedDefs())
     buildEnv,
     credentials,
     dataDir: { path: dataDir.dir, source: dataDir.source, reasons: dataDir.reasons },
+    management,
   })
 
   ctx.inject(['webServer', 'connection'], (sub: any) => {
     registerInfoCardRoute(sub, handler)
+    installAgentSurface(sub, management)
   })
 }

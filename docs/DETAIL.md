@@ -254,6 +254,20 @@ Rollback is manual and includes the code: stop the plugin, copy `metrics.pre-pla
 - The route requires the owner principal; cross-origin and unauthenticated requests are refused.
 - Logs record only metadata ids and failure codes, never amounts or secrets.
 
+## Agent tools
+
+When the Host context exposes the `tools` service, dsh-info-card registers five Host tools through `ctx.tools.register`: `info_card_catalog` (compact overview; `kind` + `id` detail; `reference: true` script API and guidance), `info_card_test_metadata` (validate and probe a draft without saving), and `info_card_platform` / `info_card_metadata` / `info_card_card` with `create` / `update` / `delete` actions. An optional runtime skill, `manage-info-cards`, is registered through the `skills` service when present. Missing `tools` or `skills` services leave the panel fully usable.
+
+All tools call the same `src/host/management.ts` management layer as the `/info-card` channel: directory summaries, object detail, validation, probes, deletion impact and persistence are not duplicated. The management layer serializes panel and tool writes per Host instance; card writes re-read the layout and retry once on a revision conflict (then report a conflict rather than overwrite). Create and update use the whole resource object (read it with `catalog` first). Card ids are server-generated when omitted, and omitted size/position defaults are `auto` and a top-right floating anchor. Tools reject card cells whose metadata id does not exist.
+
+User permissions and secrets stay at the Host boundary:
+
+- Delete actions call `ctx.approval.request` before touching a store. The prompt names the object and impact (affected metadata items, cross-platform parameter references, cards/cells). Only `allowed-once` proceeds; rejected, cancelled, unavailable or `never` outcomes fail closed. After approval the target and impact are rechecked inside the serialized write; changed state returns a `conflict`. Deletion never cascades: metadata stays after a platform deletion, card cells stay after a metadata deletion.
+- A value or color function declaring the `node` parameter is identified with `scriptRuntimeOf`; structural/script validation runs first, then the user approves each probe or save. Without approval the script does not run and nothing is written. QuickJS probes and saves do not request Node approval.
+- `secret` parameters expose their type and credential `ref` only. Agent tools reject a secret parameter carrying a literal `value`, never echo it, and can derive a new ref with `secretRefForParam` when one is omitted. The user sets the value through the existing credential UI; no credential, settings, template application or import/export tool is registered.
+
+For an open panel, `snapshot` and `definitions` both include an in-memory `catalogRevision`. The client reloads definitions once when a `snapshot` reports a changed revision (the latest of the existing 5–60 second refresh cadence); layout changes already reload on their existing layout revision. Agent changes therefore become visible without a page reload or plugin restart. `catalogRevision` is not persisted, so no file-format migration is needed.
+
 ## Limitations
 
 - Built-in definitions are read-only and are not exported with the configuration; only their color-function and gauge-size overrides travel with it. They follow the plugin version, so a downgrade can leave a card pointing at an id that no longer exists.
@@ -268,10 +282,12 @@ Rollback is manual and includes the code: stop the plugin, copy `metrics.pre-pla
 - **Scripts can read any platform parameter, including secrets**: `ctx.params` and `ctx.platforms` expose them, and the resolver evaluates them on demand per wave. This version deliberately adds no interception or masking for secret values that a user chooses to display; secrets never appear in the data file or logs.
 - Auto-sized cards follow their placement preset, so moving one can change that axis; explicit px/% sizes never change. An explicit width wider than the sidebar produces a horizontal scroll there rather than being clipped.
 - Placement is persisted and applied immediately, but a browser refresh is needed to load a new client bundle after an upgrade.
+- Agent tools exist only in DSH sessions whose Host exposes the `tools` service; there is no standalone MCP server or HTTP API for external agents in this change.
 
 ## Verification
 
 - `node --test tests/*.test.mjs`: the Host entry smoke test, template catalog and instantiation tests (localized parameters and metadata, validation, per-instance secret refs and unique ids), fresh-install preset installation and ledger tests, the weather-platform suite (script compilation, the `text/plain` opt-in, one-fetch grouping and the version 6 migration), the script runtime/context/request/dependency tests, and the version 7 migration suite with backup, idempotence and display-semantics checks.
+- `tests/management.test.mjs`, `tests/agent-tools.test.mjs` and `tests/agent-approval.test.mjs` cover the shared management layer, the five Host tools, secret masking, Node/delete approvals, deletion impact, serialized card writes and client catalog revision reloads.
 - Route probe without browser credentials: `POST /info-card/ping` returns 403.
 - Slot inspection: `shell.overlay` contains the `info-card` occupant.
 - Visual acceptance on Desktop and `dsh web` (five zones, themes, locales, drag, popover, placement presets, sidebar wide/rail, explicit oversize scrolling) remains manual; see the change tasks.
