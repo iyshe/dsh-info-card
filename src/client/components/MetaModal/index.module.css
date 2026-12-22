@@ -10,8 +10,6 @@
 
 .testresult pre{margin:0;max-height:180px;overflow:auto;padding:8px;border-radius:8px;background:var(--dsw-alias-bg-base);font-size:11.5px;line-height:16px;white-space:pre-wrap;word-break:break-word}
 
-.fieldstack{display:flex;flex-direction:column;gap:6px;min-width:0}
+.fieldstack{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%}
 
 .fieldnote{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-tertiary)}
-
-.fieldnote[data-tone="warn"]{color:var(--dsw-alias-state-warn-primary)}

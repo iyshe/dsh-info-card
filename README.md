@@ -4,7 +4,7 @@
 
 `dsh-info-card` 是 **DeepSeek Harness** 的插件。它把分散在系统、Harness 和第三方接口中的只读信息，统一做成悬浮或停靠的卡片：DeepSeek 余额与今日用量、时间日期、公网 IP、主机资源、DSH 版本、天气、GitHub 仓库统计、火山方舟 Coding Plan 额度，以及你自己接入的 HTTP JSON 数据。
 
-它不是一组写死的挂件。**平台**声明参数，**元信息**用一小段运行在 Host 沙箱中的 JavaScript 函数取值，**卡片**负责把选中的元信息按行与格展示出来。三者都可以在界面里维护，不需要为了接入一个新接口而修改或重新构建插件。
+它不是一组写死的挂件。**平台**声明参数，**元信息**用一小段运行在 Host 中的 JavaScript 函数取值（函数签名不含 `node` 参数时在 QuickJS 沙箱内，含 `node` 参数时使用完整 Node 运行时），**卡片**负责把选中的元信息按行与格展示出来。三者都可以在界面里维护，不需要为了接入一个新接口而修改或重新构建插件。
 
 ![效果1](./images/1.png)![效果2](./images/2.png)
 
@@ -28,15 +28,15 @@
 - **开箱即用**：内置 23 条元信息（系统 11 条、DSH 12 条），涵盖时钟、日期、星期、公网 IP、主机名、本地 IP、系统、时区、公网 IP 所在城市、CPU/内存使用率，以及 DSH 版本、运行 profile、安装目录、运行时长、内存、Node/Electron 版本、DeepSeek 余额和今日消费/Tokens。新安装还会带一张默认卡片（时间、DeepSeek 余额、公网 IP）。
 - **天气预置**：首次启动时一次性创建 `wttr` 天气平台及 7 条可编辑的天气元信息（当前温度、体感、湿度、风、天气状况、今日与明日高低温）。删除后不会在下次启动时自动重建。
 - **平台模板**：新建平台时可以从「天气」或「火山方舟」模板创建一整套平台与关联元信息，也可以从空白平台开始手动声明参数。
-- **函数式数据源**：每条元信息由 JavaScript 函数表达式取值，支持 `async/await`，通过 `ctx` 使用白名单能力；无需安装 npm 包、无需改插件源码。Host 用 QuickJS 执行脚本，不直接暴露 Node.js、文件系统或 `fetch`。
+- **函数式数据源**：每条元信息由 JavaScript 函数表达式取值，支持 `async/await`。函数签名不含 `node` 参数时用 QuickJS 执行，只能通过 `ctx` 使用白名单能力，不暴露 Node.js、文件系统或 `fetch`；包含 `node` 参数时在独立 Node 子进程中执行，可使用完整 Node 原生能力和已安装的兼容 npm 包。新建元信息的默认模板已直接包含 `node` 参数。
 - **五种展示形式**：文本、徽章、进度条、仪表盘、开关；进度条和仪表盘的取值统一为 `0..1` 的比例，仪表盘支持四种尺寸。
 - **可选取色函数**：根据值动态返回主题语义色或十六进制颜色；取色失败只影响颜色，不影响显示值。
 - **灵活的卡片结构**：卡片由 1–4 行、每行 1–4 格、合计最多 8 个格子组成；每格可选一条元信息、覆盖显示名，并切换左右或上下布局。卡片标题、宽高、背景色、文字色、隐藏背景和紧凑模式都可配置。
 - **自由摆放与停靠**：支持四角悬浮、窗口四边吸附、自由坐标、底栏、输入框上方、输入框下方、侧栏底部；在条带内可以拖拽排序，位置在宿主窗口尺寸变化时仍保持可用。
 - **主题与双语**：跟随 DSH 的明暗主题；界面提供简体中文和英文；颜色使用宿主主题 token，卡片默认是半透明的玻璃层样式。
 - **按元信息刷新**：每条元信息有自己的刷新间隔（5 秒–24 小时，默认 300 秒）；同一轮刷新中，相同的请求会合并，同一平台上的相同脚本只求值一次；窗口隐藏时暂停轮询，重新可见时追平；失败时保留旧值并标记过期，按退避策略重试。
-- **带辅助的脚本编辑器**：CodeMirror 6 提供 JavaScript 高亮、`ctx` 成员补全、悬停说明、签名提示和「格式化」；「试取」使用与正式刷新相同的取值链路，原始响应不会离开 Host。
-- **可控的外部访问**：默认只允许 HTTPS 公网地址；拒绝回环、内网、链路本地和元数据地址；不跟随重定向；校验 JSON 响应；有超时与响应体大小上限。
+- **带辅助的脚本编辑器**：CodeMirror 6 提供 JavaScript 高亮、`ctx` 与 `node` 成员补全、悬停说明、签名提示和「格式化」，「试取」使用与正式刷新相同的取值链路，原始响应不会离开 Host。
+- **可控的 `ctx` 外部访问**：`ctx.request` 默认只允许 HTTPS 公网地址，拒绝回环、内网、链路本地和元数据地址，不跟随重定向，校验 JSON 响应并有超时与大小上限。Node 模式直接使用 `fetch`、`http`、`fs` 或子进程时不受这些规则限制。
 - **方便备份迁移**：设置页可以导出/导入配置 JSON；写盘采用临时文件 + 原子重命名并保留 `.bak` 备份。
 
 ## 基础概念
@@ -82,8 +82,8 @@
 
 - 所属平台 `platform`；
 - 显示名称 `label`；
-- **取值函数** `script`：接收 `ctx`，返回当前展示形式要求的值；
-- 可选**颜色函数** `colorScript`：接收 `(value, ctx)`，返回颜色名或十六进制颜色；
+- **取值函数** `script`：接收 `ctx`，返回当前展示形式要求的值；声明第二个参数 `node`（`async function (ctx, node)`）时改用完整 Node 运行时；
+- 可选**颜色函数** `colorScript`：接收 `(value, ctx)`，或声明第三个参数 `node`（`async function (value, ctx, node)`）使用 Node；返回颜色名或十六进制颜色；
 - **展示形式** `display`：`text`、`badge`、`bar`、`gauge` 或 `switch`；
 - **刷新间隔** `refresh.intervalSec`：用户元信息允许 5 秒到 24 小时，缺省 300 秒；
 - 仪表盘可额外选择尺寸：`mini`、`small`（默认）、`default`、`large`。
@@ -140,6 +140,44 @@ async function (value, ctx) {
 
 颜色函数可以返回主题语义色 `default`、`primary`、`secondary`、`danger`、`warn`、`success`，或 `#rgb` / `#rrggbb` 等十六进制颜色。`error` 是 `danger` 的别名，`warning` 是 `warn` 的别名。颜色函数可用于各种展示形式：进度条和仪表盘用它设置填充色与读数色，文本和徽章用它设置文字色，开关用它设置强调色。颜色函数失败或返回不认识的值时，只回退到默认颜色，不会改变取值结果。
 
+### Node 模式（完整 Node 运行时）
+
+函数签名决定执行模式，不需要额外的模式开关，也不会把模式写入配置：
+
+- `async function (ctx)`：QuickJS 沙箱；
+- `async function (ctx, node)`：完整 Node 运行时，新建元信息的默认取值函数使用此签名；
+- `async function (value, ctx)`：QuickJS 颜色函数；
+- `async function (value, ctx, node)`：Node 颜色函数，新建元信息的默认颜色函数使用此签名。
+
+平台参数函数本期仍只支持 QuickJS，即使声明了 `node` 参数也不会进入 Node 模式。Node 函数每次求值都在新的独立 Node 子进程中运行，收到 `ctx` 和 `node`；可以使用标准 Node 全局对象、全部内置模块，以及安装在**有效数据目录的 `node/` 子目录**中的兼容 npm 包。`node` 参数是显式的 Node 能力入口：
+
+- `node.require(id)`：同步加载 CommonJS 模块或内置模块（例如 `node.require('node:os')`）；
+- `node.import(id)`：按 Node 的 ESM 规则加载模块（例如 `await node.import('node:fs/promises')`）；
+- `node.process`、`node.Buffer`、`node.fetch` 等：当前 Node 运行时标准全局的实时视图；
+- 同样的模块也可以直接用函数体内的动态 `import()` 或 `require()` 加载，解析基准仍是那个 `node/` 目录。
+
+例如，在取值函数中调用 CLI：
+
+```js
+async function (ctx, node) {
+  const { execFile } = node.require('node:child_process')
+  const { promisify } = node.require('node:util')
+  const run = promisify(execFile)
+  const { stdout } = await run('git', ['--version'], {
+    encoding: 'utf8',
+    timeout: 5000,
+    windowsHide: true,
+  })
+  return stdout.trim()
+}
+```
+
+源码仍然是函数表达式，因此不支持顶层静态 `import`；请使用 `node.require`、`node.import` 或函数体内的动态 `import()`。npm 包不会由插件自动安装；把依赖装到上述 `node/` 目录即可。带原生 `.node` 扩展的包还必须与当前 Electron/Node 的 ABI 匹配。
+
+Node 模式是**可信代码**，不是沙箱：脚本拥有和插件宿主相同的操作系统用户权限，可以读写本机文件、启动进程、读取环境变量和直接访问网络。Node 原生的 `fetch`/`http` 不受 `ctx.request` 的地址、大小或共享规则保护；只有通过 `ctx.request` 发出的请求才沿用防护。导入含 Node 函数的配置前会要求确认。
+
+Node 模式与 QuickJS 共用展示值和颜色的校验/错误语义；颜色函数失败仍只回退默认色。它使用独立的限额：墙钟时限约 30 秒、V8 堆上限 256 MiB、最多同时运行 2 个 Node 子进程，源码和结果大小仍受限。内存和时限是可靠性约束，不限制脚本派生并脱离的子孙进程；CPU 也没有 QuickJS 那样的 1 秒中断限制。全局变量和模块缓存不会跨刷新保留。
+
 ### 刷新与快照
 
 - 刷新间隔属于**元信息**，不是平台或全局设置。用户元信息默认 300 秒，允许 5 秒–24 小时；内置项的间隔由插件决定（例如 CPU/内存使用率 5 秒，公网 IP 300 秒，位置 1 小时，时间/日期/星期由浏览器每秒渲染）。
@@ -172,7 +210,7 @@ async function (value, ctx) {
 
 - 支持插件的 DeepSeek Harness，且当前界面为 Web/Desktop 的 DSH Web 界面（Client 半注册的是 `web` 平台槽位）。
 - 运行插件需要 DSH Host 提供 `webServer` 和 `connection` 服务；`credentials`、`deepseekAccount` 服务不存在时插件仍能加载，相关账号能力会以「未配置」降级。
-- 作为使用者，**不需要**自行构建：仓库已包含构建好的 `lib/index.js`（Host）和 `lib/client.js`（Client）。只有修改 `src/` 后才需要重新构建。
+- 作为使用者，**不需要**自行构建：仓库已包含构建好的 `lib/index.js`（Host）、`lib/client.js`（Client）和 `lib/node-runner.js`（Node 模式子进程）。只有修改 `src/` 后才需要重新构建。
 
 ### 安装步骤
 
@@ -299,15 +337,15 @@ async function (value, ctx) {
 「设置」页只有两部分：
 
 - **刷新策略**：请求超时时间（毫秒）和「允许 HTTP」开关。刷新间隔不在这里设置，而是在每条元信息里设置。默认不允许 HTTP。
-- **配置**：显示当前生效的数据目录和来源；「导出」会把配置 JSON 填入下方文本框，「导入」读取文本框里的 JSON 并应用。
+- **配置**：显示当前生效的数据目录和来源；「导出」会把配置 JSON 填入下方文本框，「导入」读取文本框里的 JSON 并应用。如果待导入内容含 Node 函数，会先单独提示完整宿主权限，取消则不会写入任何部分。
 
-导出内容包括用户平台、用户元信息、内置颜色的覆盖、内置仪表盘尺寸的覆盖以及卡片布局；不包含内置平台/内置元信息的定义，也不包含预置安装记录 `appliedPresets`。导入会跳过旧导出里可能携带的内置条目，按平台/元信息 ID 创建或覆盖已有项；如果导入的 JSON 带有 `layout`，还会整体替换当前布局。导入文件里没有的既有条目不会被删除。
+导出内容包括用户平台、用户元信息、内置颜色的覆盖、内置仪表盘尺寸的覆盖以及卡片布局；不包含内置平台/内置元信息的定义，也不包含预置安装记录 `appliedPresets`，也不新增运行模式字段。导入会跳过旧导出里可能携带的内置条目，按平台/元信息 ID 创建或覆盖已有项；如果导入的 JSON 带有 `layout`，还会整体替换当前布局。导入文件里没有的既有条目不会被删除。
 
 > 导入会覆盖同 ID 的配置和现有布局。导入前建议先导出备份。
 
 ## 脚本 API 速查
 
-所有取值函数、颜色函数和「函数」类型参数都接收 `ctx`。下面列出常用能力；编辑器会对这些成员提供补全和悬停说明。
+所有取值函数、颜色函数和「函数」类型参数都接收 `ctx`。下面列出常用能力；编辑器会对这些成员提供补全和悬停说明。声明 `node` 参数的取值函数/颜色函数还会额外接收一个 `node` 参数，完整 Node 能力见下文。
 
 | 成员 | 说明 | 用法示例 |
 |---|---|---|
@@ -320,6 +358,19 @@ async function (value, ctx) {
 | `ctx.integration.*` | 插件提供的集成函数：GitHub、DeepSeek 余额/用量、方舟额度 | `await ctx.integration.github.stars('owner/repo')` |
 
 `ctx.system` 可用字段：`ip`、`location`、`hostname`、`localIp`、`os`、`timezone`、`version`、`profile`、`home`、`uptime`、`memory`、`cpuUsage`、`memoryUsage`、`node`、`electron`、`locale`。其中 `cpuUsage`、`memoryUsage` 是 `0..1` 比例；`locale` 是界面当前语言代码。取不到的系统事实会显示缺失值（如 `—`）或失败状态，不会伪造为 0。
+
+### `node` 能力（Node 模式）
+
+Node 函数可使用 `node` 参数以及真实 Node 全局。常用入口：
+
+| 成员 | 说明 | 用法示例 |
+|---|---|---|
+| `node.require(id)` | 从数据目录的 `node/` 解析并同步加载模块 | `node.require('node:child_process')` |
+| `node.import(id)` | 以 ESM 规则加载模块，返回 Promise | `await node.import('node:fs/promises')` |
+| `node.process`、`node.Buffer`、`node.fetch` 等 | 当前 Node 标准全局的实时视图 | `node.process.version` |
+| `await import('./local.mjs')` | 函数体内的动态导入，基准为 `node/` 目录 | `await import('./local.mjs')` |
+
+Node 标准全局（`process`、`Buffer`、`fetch`、`console`、定时器等）也直接可用。`node.require`/`node.import` 与动态 `import()` 的解析基准是有效数据目录下的 `node/` 子目录；把 `npm install` 的包放在这里即可加载，无需改插件源码。插件不自动安装包，也不自动重建原生模块。为了使用完整 Node 能力，Node 模式没有 `ctx.request` 的地址/大小保护，且不受 DSH 工具的文件沙箱或审批规则约束。
 
 ### `ctx.request(options)`
 
@@ -376,14 +427,16 @@ dsh-info-card/
 ├─ locale/                      中英文插件标题、描述和详情页入口
 ├─ docs/
 │  ├─ DETAIL.md                 功能、设计与数据模型的详细说明
+│  ├─ NODE-RUNTIME-VERIFICATION.md  Node 运行时与宿主验证记录
 │  └─ PLATFORM-VERIFICATION.md  外部接口验证记录
 ├─ src/
 │  ├─ index.ts                  Host 入口：迁移、预置安装、路由
-│  ├─ host/                     存储、校验、调度、QuickJS 沙箱、请求守护、集成、模板
+│  ├─ host/                     存储、校验、调度、QuickJS/Node 运行时、请求守护、集成、模板
 │  └─ client/                   Web 界面入口、页面、编辑器、卡片渲染、样式与 i18n
 ├─ lib/
 │  ├─ index.js                  构建后的 Host 产物
-│  └─ client.js                 构建后的 Client 产物
+│  ├─ client.js                 构建后的 Client 产物
+│  └─ node-runner.js            构建后的 Node 子进程入口
 ├─ data/                        运行时数据目录（metrics.json、layout.json 及备份）
 ├─ scripts/                     构建与辅助脚本
 └─ tests/                       Node 测试与 fixtures

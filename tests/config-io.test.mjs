@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyImport, exportConfig, planImport } from '../src/client/app/config-io.ts'
+import { applyImport, exportConfig, importConfigWithConfirmation, nodeScriptsInImport, planImport } from '../src/client/app/config-io.ts'
 
 const colorScript = 'async function (value, ctx) { return "success" }'
 const definitions = {
@@ -156,4 +156,105 @@ test('configuration export and import never carry a preset source or the preset 
   assert.equal(define[1].platform.id, 'wttr')
   assert.equal('preset' in define[1].platform, false)
   assert.equal(calls.some(([, payload]) => payload?.appliedPresets !== undefined), false)
+})
+
+function nodeAnalysisStore(calls) {
+  return {
+    async call(endpoint, payload) {
+      calls.push([endpoint, payload])
+      if (endpoint === 'script/analyze') {
+        return { runtime: payload.source.includes('node') ? 'node' : 'quickjs' }
+      }
+      return {}
+    },
+    async loadLayout() { calls.push(['loadLayout']) },
+    async loadDefinitions() { calls.push(['loadDefinitions']) },
+    async loadSnapshot(endpoint) { calls.push(['loadSnapshot', endpoint]) },
+  }
+}
+
+test('import preflight finds Node value, color and built-in override functions', async () => {
+  const calls = []
+  const parsed = {
+    version: 2,
+    defs: [{
+      id: 'node-import',
+      label: 'Node import',
+      platform: 'demo',
+      script: 'async function (ctx, node) { return process.version }',
+      colorScript: 'async function (value, ctx, node) { return "success" }',
+      display: { type: 'text' },
+    }],
+    builtinColors: {
+      'sys-clock': 'async function (value, ctx, node) { return "default" }',
+    },
+  }
+  const found = await nodeScriptsInImport(nodeAnalysisStore(calls), parsed, definitions)
+  assert.deepEqual(found, [
+    { id: 'node-import', field: 'script', kind: 'value' },
+    { id: 'node-import', field: 'colorScript', kind: 'color' },
+    { id: 'sys-clock', field: 'colorScript', kind: 'color' },
+  ])
+})
+
+test('cancelling a Node import writes nothing, while confirmation applies the import', async () => {
+  const parsed = {
+    version: 2,
+    defs: [{
+      id: 'node-import', label: 'Node import', platform: 'demo',
+      script: 'async function (ctx, node) { return process.version }',
+      display: { type: 'text' },
+    }],
+    builtinColors: {
+      'sys-clock': 'async function (value, ctx, node) { return "default" }',
+    },
+    layout: { version: 2, revision: 1, cards: [] },
+  }
+  const cancelledCalls = []
+  let prompts = 0
+  const cancelled = await importConfigWithConfirmation(nodeAnalysisStore(cancelledCalls), parsed, {
+    definitions,
+    state: { revision: 1 },
+    confirm: async found => {
+      prompts += 1
+      assert.equal(found.length, 2)
+      return false
+    },
+  })
+  assert.equal(prompts, 1)
+  assert.equal(cancelled.applied, false)
+  assert.deepEqual(cancelledCalls.filter(([endpoint]) => endpoint !== 'script/analyze'), [])
+
+  const acceptedCalls = []
+  const accepted = await importConfigWithConfirmation(nodeAnalysisStore(acceptedCalls), parsed, {
+    definitions,
+    state: { revision: 1 },
+    confirm: async () => true,
+  })
+  assert.equal(accepted.applied, true)
+  assert.ok(acceptedCalls.some(([endpoint]) => endpoint === 'define'))
+  assert.ok(acceptedCalls.some(([endpoint]) => endpoint === 'update'))
+  assert.ok(acceptedCalls.some(([endpoint]) => endpoint === 'layout/save'))
+})
+
+test('an import without Node functions does not ask for Node confirmation', async () => {
+  const calls = []
+  let prompts = 0
+  const result = await importConfigWithConfirmation(nodeAnalysisStore(calls), {
+    version: 2,
+    defs: [{
+      id: 'quick-import', label: 'Quick import', platform: 'demo',
+      script: 'async function (ctx) { return "ok" }',
+      display: { type: 'text' },
+    }],
+  }, {
+    definitions,
+    state: { revision: 1 },
+    confirm: async () => {
+      prompts += 1
+      return true
+    },
+  })
+  assert.equal(prompts, 0)
+  assert.equal(result.applied, true)
 })

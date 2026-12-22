@@ -1,9 +1,9 @@
 /** Settings page: request policy and configuration, each as a quiet section. */
 import * as React from 'react';
 import { useEffect, useState } from 'react';
-import { Button, Checkbox, Form, Input, InputNumber, Typography } from '../../ui/arco.tsx';
+import { Button, Checkbox, Form, Input, InputNumber, Modal, Typography, popupProps } from '../../ui/arco.tsx';
 import { settingsDirty } from '../../app/format.ts';
-import { applyImport, exportConfig } from '../../app/config-io.ts';
+import { exportConfig, importConfigWithConfirmation } from '../../app/config-io.ts';
 import css from './index.module.css';
 import chrome from '../../components/PageParts/index.module.css';
 export function SettingsPage({
@@ -43,7 +43,24 @@ export function SettingsPage({
   const importConfig = async () => {
     try {
       const parsed = JSON.parse(io);
-      await applyImport(store, parsed, { definitions, state });
+      const confirmNodeAccess = nodeScripts => new Promise(resolve => {
+        let settled = false;
+        const finish = accepted => {
+          if (settled) return;
+          settled = true;
+          resolve(accepted);
+        };
+        Modal.confirm({
+          title: t('nodeImportTitle'),
+          content: t('nodeImportWarning'),
+          okText: t('nodeImportOk'),
+          cancelText: t('cancel'),
+          onOk: () => finish(true),
+          onCancel: () => finish(false),
+          ...popupProps(),
+        });
+      });
+      await importConfigWithConfirmation(store, parsed, { definitions, state, confirm: confirmNodeAccess });
       setFormError(null);
     } catch (error) {
       setFormError(error);

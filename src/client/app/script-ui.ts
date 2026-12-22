@@ -229,6 +229,16 @@ function prefixAt(text, pos) {
 
 export function completionAt(text, pos, model) {
   if (model === null || model === undefined) return null
+  const before = text.slice(0, pos)
+  const nodeModuleCall = /(?:^|[^A-Za-z0-9_$])node\s*\.\s*(?:require|import)\s*\(\s*(["'])([^"']*)$/.exec(before)
+  if (nodeModuleCall !== null) {
+    const prefix = nodeModuleCall[2]
+    const from = pos - prefix.length
+    const items = (model?.scriptApi?.nodeModules ?? [])
+      .filter(entry => typeof entry?.name === 'string' && entry.name.startsWith(prefix))
+      .map(entry => item(entry.name, entry.detail, 'module'))
+    return items.length === 0 ? null : { from, items }
+  }
   const bracket = /ctx\s*\.\s*platforms\s*\[\s*(["'])([^"']*)$/.exec(text.slice(0, pos))
   if (bracket !== null) {
     const quote = bracket[1]
@@ -300,6 +310,12 @@ export function completionAt(text, pos, model) {
   }
   if (new RegExp(`${tail}ctx\\s*\\.\\s*$`).test(base)) {
     return namespaceCompletion(model, ['ctx'], prefix, start)
+  }
+  if (new RegExp(`${tail}node\\s*\\.\\s*$`).test(base)) {
+    const items = (model?.scriptApi?.nodeCapabilities ?? [])
+      .filter(entry => typeof entry?.name === 'string' && entry.name.startsWith(prefix))
+      .map(entry => item(entry.name, entry.detail, entry.kind === 'function' ? 'function' : 'member'))
+    return items.length === 0 ? null : { from: start, items }
   }
   const local = localMemberItems(text, pos, base, prefix, start)
   if (local !== null) return local
@@ -409,6 +425,22 @@ export function hoverAt(text, pos, model) {
     const doc = hoverForPath(segments, model)
     if (doc === undefined) return undefined
     return { ...doc, from: expressionStart, to: expressionEnd }
+  }
+  const nodeExpression = /(^|[^A-Za-z0-9_$])(node(?:\s*\.\s*[A-Za-z_$][\w$]*)+)/g
+  for (const match of text.matchAll(nodeExpression)) {
+    const expressionStart = (match.index ?? 0) + match[1].length
+    const expressionEnd = expressionStart + match[2].length
+    if (pos < expressionStart || pos > expressionEnd) continue
+    const name = match[2].split('.').map(part => part.trim()).filter(Boolean)[1]
+    const capability = (model?.scriptApi?.nodeCapabilities ?? []).find(entry => entry.name === name)
+    if (capability === undefined) return undefined
+    return {
+      title: `node.${name}`,
+      signature: capability.kind === 'function' ? capability.detail : '',
+      docs: capability.detail,
+      from: expressionStart,
+      to: expressionEnd,
+    }
   }
   return undefined
 }

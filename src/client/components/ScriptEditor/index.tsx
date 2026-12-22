@@ -265,8 +265,9 @@ export function ScriptEditor({
   const activeIndex = signature?.args?.length
     ? Math.min(Math.max(signature.activeIndex ?? 0, 0), signature.args.length - 1)
     : -1;
+  const showFormat = typeof onFormat === 'function' && !readOnly;
   return <div className={css.wrap}>
-    {typeof onFormat === 'function' && !readOnly ? <div className={css.toolbar}>
+    {showFormat ? <div className={css.toolbar}>
       <button type="button" className={css.formatButton} onClick={() => { void runFormat(); }} disabled={formatting} title={t('formatScript')} aria-label={t('formatScript')}>
         {formatting ? t('formatting') : t('formatScript')}
       </button>

@@ -604,6 +604,49 @@ test('new metadata and color scripts start with editable function stubs', () => 
   const editors = collect(tree, element => element.type === ScriptEditor)
   assert.ok(editors.some(editor => editor.props.value === DEFAULT_VALUE_SCRIPT), 'the value function is prefilled')
   assert.ok(editors.some(editor => editor.props.value === DEFAULT_COLOR_SCRIPT), 'the color function is prefilled')
+  assert.match(editors.find(editor => editor.props.value === DEFAULT_VALUE_SCRIPT).props.value, /ctx, node/)
+  assert.match(editors.find(editor => editor.props.value === DEFAULT_COLOR_SCRIPT).props.value, /value, ctx, node/)
+  assert.equal(editors[0].props.runtime, undefined)
+  assert.equal(editors[1].props.runtime, undefined)
+  assert.doesNotMatch(texts(expandLayout(tree)).join(' '), /Node mode can read and write local files/)
+})
+
+test('the metadata editor does not inline runtime labels or permission warnings', () => {
+  const nodeDef = {
+    id: 'node-ui', label: 'Node UI', platform: 'dsh',
+    script: 'async function (ctx, node) { return process.version }',
+    colorScript: 'async function (value, ctx, node) { return "default" }',
+    display: { type: 'text' },
+  }
+  const nodeTree = MetaModal({
+    ctx, store, t, active: 'en',
+    definitions: {
+      ...definitions,
+      defs: [nodeDef],
+      scriptRuntimes: { 'node-ui': { script: 'node', colorScript: 'node' } },
+      nodeModuleDir: 'C:\\example\\node',
+    },
+    def: nodeDef, onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const nodeEditors = collect(nodeTree, element => element.type === ScriptEditor)
+  assert.equal(nodeEditors[0].props.runtime, undefined)
+  assert.equal(nodeEditors[1].props.runtime, undefined)
+  const nodeText = texts(expandLayout(nodeTree)).join(' ')
+  assert.doesNotMatch(nodeText, /QuickJS/)
+  assert.doesNotMatch(nodeText, /Node\.js|Node mode can read|Node module directory/)
+  assert.equal(collect(nodeTree, element => element.type === Button && texts(element).join('') === 'Use Node value example').length, 1)
+
+  const quickTree = MetaModal({
+    ctx, store, t, active: 'en', definitions,
+    def: { ...definitions.defs[0], colorScript: 'async function (value, ctx) { return "success" }' },
+    onClose: noop, onSaved: noop, onError: noop, error: null,
+  })
+  const quickEditors = collect(quickTree, element => element.type === ScriptEditor)
+  assert.equal(quickEditors[0].props.runtime, undefined)
+  assert.equal(quickEditors[1].props.runtime, undefined)
+  assert.match(texts(expandLayout(quickTree)).join(' '), /Use Node value example/)
+  assert.doesNotMatch(texts(expandLayout(quickTree)).join(' '), /QuickJS|Node\.js|Node mode can read|Node module directory/)
+  assert.doesNotMatch(t('helpScriptLabel'), /QuickJS/)
 })
 
 test('the platform editor shows a namespace name and its parameters', () => {
@@ -1783,6 +1826,17 @@ test('a script editor exposes a labelled host and wires the format action', asyn
   formatButton.props.onClick()
   await Promise.resolve()
   assert.equal(requested, source)
+})
+
+test('the script editor does not render runtime labels or permission warnings', () => {
+  const model = { functions: [], platforms: [], scriptApi: {} }
+  const node = ScriptEditor({
+    value: 'async function (ctx, node) { return 1 }',
+    onChange: noop, model, label: 'Value function', t, onFormat: async value => value,
+  })
+  const labelText = texts(node).join(' ')
+  assert.doesNotMatch(labelText, /QuickJS|Node\.js|permission warning/i)
+  assert.equal(collect(node, element => element.type === 'button').length, 1)
 })
 
 test('an unconfigured metric explains its reason without a link', () => {

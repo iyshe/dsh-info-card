@@ -38,3 +38,16 @@ test('the script API catalog is localized and never carries values or secrets', 
     assert.equal(Object.prototype.hasOwnProperty.call(entry, 'secret'), false)
   }
 })
+
+test('the script API catalog documents Node capabilities and built-in modules', () => {
+  const en = scriptApiCatalog('en-US')
+  const zh = scriptApiCatalog('zh-CN')
+  assert.deepEqual(en.nodeCapabilities.slice(0, 2).map(entry => entry.name), ['require', 'import'])
+  assert.ok(en.nodeCapabilities.some(entry => entry.name === 'process'))
+  assert.ok(en.nodeCapabilities.some(entry => entry.name === 'fetch'))
+  assert.ok(en.nodeModules.some(entry => entry.name === 'node:fs/promises'))
+  assert.match(zh.nodeCapabilities.find(entry => entry.name === 'require').detail, /加载模块/)
+  for (const entry of [...zh.nodeCapabilities, ...zh.nodeModules]) {
+    assert.equal(Object.prototype.hasOwnProperty.call(entry, 'value'), false)
+  }
+})

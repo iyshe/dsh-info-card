@@ -110,6 +110,29 @@ test('the definitions payload carries the template catalog in the active locale'
   assert.equal(en.value.templates.find(template => template.id === 'ark').defs.length, 3)
 })
 
+test('definitions and script analysis derive the Node runtime from the signature', async () => {
+  const { handler } = harness()
+  const result = await handler('definitions', { locale: 'en' }, undefined)
+  assert.equal(result.ok, true)
+  assert.equal(result.value.scriptRuntimes['sys-ip'].script, 'quickjs')
+  assert.match(result.value.nodeModuleDir, /node$/)
+  const node = await handler('script/analyze', {
+    source: 'async function (ctx, node) { return process.version }',
+    kind: 'value',
+  }, undefined)
+  assert.deepEqual(node, { ok: true, value: { runtime: 'node' } })
+  const quick = await handler('script/analyze', {
+    source: 'async function (ctx) { return 1 }',
+    kind: 'value',
+  }, undefined)
+  assert.deepEqual(quick, { ok: true, value: { runtime: 'quickjs' } })
+  const color = await handler('script/analyze', {
+    source: 'async function (value, ctx, node) { return "success" }',
+    kind: 'color',
+  }, undefined)
+  assert.deepEqual(color, { ok: true, value: { runtime: 'node' } })
+})
+
 test('three Ark usage windows share one fetch and stay available', async () => {
   let calls = 0
   const { handler, vault } = harness({
@@ -645,4 +668,54 @@ test('deleting a platform reports cross-platform references and leaves consumers
   const snapshot = await handler('refresh', { force: true }, undefined)
   const metric = snapshot.value.metrics.find(entry => entry.id === 'cross')
   assert.equal(metric.status, 'unconfigured')
+})
+
+test('Node value definitions save, test and refresh through the normal handlers', async () => {
+  const { handler, store } = harness()
+  const draft = {
+    id: 'node-version', label: 'Node version', platform: 'system',
+    script: 'async function (ctx, node) { return process.version }',
+    display: { type: 'text' }, refresh: { intervalSec: 300 },
+  }
+  const defined = await handler('define', { def: draft }, undefined)
+  assert.equal(defined.ok, true)
+  assert.equal(Object.prototype.hasOwnProperty.call(store.defs.at(-1), 'scriptRuntime'), false)
+  const tested = await handler('test', { def: draft }, undefined)
+  assert.equal(tested.ok, true)
+  assert.equal(tested.value.status, 'ok')
+  assert.match(tested.value.values[0].value, /^v\d+\.\d+\.\d+/)
+  const refreshed = await handler('refresh', { force: true, metrics: [draft.id] }, undefined)
+  assert.equal(refreshed.ok, true)
+  const metric = refreshed.value.metrics.find(entry => entry.id === draft.id)
+  assert.equal(metric.status, 'ok')
+  assert.match(metric.value, /^v\d+\.\d+\.\d+/)
+})
+
+test('invalid Node syntax is rejected before a definition is stored', async () => {
+  const { handler, store } = harness()
+  const failed = await handler('define', {
+    def: {
+      id: 'node-bad', label: 'Bad Node', platform: 'system',
+      script: 'async function (ctx, node) { return ( }',
+      display: { type: 'text' },
+    },
+  }, undefined)
+  assert.equal(failed.ok, false)
+  assert.equal(failed.error.details.field, 'script')
+  assert.equal(store.defs.some(def => def.id === 'node-bad'), false)
+})
+
+test('a built-in color override can use the node argument without a schema field', async () => {
+  const { handler, store } = harness()
+  const colorScript = 'async function (value, ctx, node) { return typeof node.process === "object" ? "success" : "default" }'
+  const updated = await handler('update', {
+    id: 'dsh-node',
+    def: { id: 'dsh-node', colorScript },
+  }, undefined)
+  assert.equal(updated.ok, true)
+  assert.equal(store.builtinColors['dsh-node'], colorScript)
+  const refreshed = await handler('refresh', { force: true, metrics: ['dsh-node'] }, undefined)
+  const metric = refreshed.value.metrics.find(entry => entry.id === 'dsh-node')
+  assert.equal(metric.status, 'ok')
+  assert.equal(metric.color, 'success')
 })

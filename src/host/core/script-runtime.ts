@@ -9,8 +9,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { newQuickJSWASMModuleFromVariant } from 'quickjs-emscripten-core'
 import variant from '@jitl/quickjs-singlefile-mjs-release-sync'
 import { SCRIPT_LIMITS } from './script-limits.ts'
+import { normalizeScriptSource } from './script-mode.ts'
 
 export { SCRIPT_LIMITS }
+export { normalizeScriptSource }
 
 const REGEX_NUMBER_SOURCE = '(?<![A-Za-z0-9_.])[+-]?(?:(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?|(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?'
 const REGEX_ESCAPE_SOURCE = '[.*+?^${}()|[\\]\\\\]'
@@ -28,11 +30,6 @@ function scriptError(code: string, message: string, extra: Record<string, unknow
 function truncateMessage(message: unknown) {
   const text = message === undefined || message === null ? '' : String(message)
   return text.length > 2000 ? `${text.slice(0, 2000)}…` : text
-}
-
-/** Remove outer whitespace and trailing semicolons; scripts are function expressions. */
-export function normalizeScriptSource(source: unknown) {
-  return typeof source === 'string' ? source.trim().replace(/;+\s*$/, '') : ''
 }
 
 export interface ScriptHost {

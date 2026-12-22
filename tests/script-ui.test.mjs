@@ -202,3 +202,36 @@ test('call signatures track the active positional argument', () => {
   assert.equal(regex.args[0].name, 'text')
   assert.match(regex.description, /number\[\]/)
 })
+
+test('node completions cover the capability view and built-in module names', () => {
+  const nodeModel = buildScriptModel({
+    definitions: {
+      ...definitions,
+      scriptApi: {
+        ...definitions.scriptApi,
+        nodeCapabilities: [
+          { name: 'require', kind: 'function', detail: 'require(id) → module' },
+          { name: 'import', kind: 'function', detail: 'import(id) → Promise' },
+          { name: 'process', kind: 'property', detail: 'The live Node process object' },
+        ],
+        nodeModules: [
+          { name: 'node:fs/promises', detail: 'File system promises' },
+          { name: 'node:os', detail: 'Operating system facts' },
+        ],
+      },
+    },
+    platformId: 'demo',
+  })
+  const text = 'async function (ctx, node) { node.'
+  const members = completionAt(text, text.length, nodeModel)
+  assert.ok(members.items.some(entry => entry.label === 'require' && entry.kind === 'function'))
+  assert.ok(members.items.some(entry => entry.label === 'process'))
+  const moduleText = "async function (ctx, node) { node.require('node:o"
+  const modules = completionAt(moduleText, moduleText.length, nodeModel)
+  assert.deepEqual(modules.items.map(entry => entry.label), ['node:os'])
+  const hover = hoverAt('async function (ctx, node) { node.require("node:fs") }', 30, nodeModel)
+  assert.equal(hover.title, 'node.require')
+  assert.match(hover.docs, /require\(id\)/)
+  const processHover = hoverAt('async function (ctx, node) { node.process }', 30, nodeModel)
+  assert.equal(processHover.title, 'node.process')
+})

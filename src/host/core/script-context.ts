@@ -2,8 +2,10 @@
 import { functionSpec, invokeFunction, normalizeArgs } from './functions.ts'
 import { FUNCTION_API_PATHS } from './function-api.ts'
 import { isAssignable } from './expression.ts'
-import { formatCompact, formatCurrency, formatPercent, toNumber } from './format.ts'
+import { formatHelper } from './script-format-helpers.ts'
+import { runNodeScript } from './node-script-runtime.ts'
 import { requestScript } from './script-request.ts'
+import { scriptRuntimeOf } from './script-mode.ts'
 import { runScript } from './script-runtime.ts'
 
 export const SYSTEM_FIELD_KEYS = [
@@ -113,41 +115,6 @@ function validateCallArgs(spec, args) {
   return normalized
 }
 
-function formatHelper(kind, args) {
-  const value = args[0]
-  if (kind === 'currency') {
-    const symbol = typeof args[1] === 'string' && args[1] !== '' ? args[1] : '¥'
-    const formatted = formatCurrency(toNumber(value), symbol)
-    if (formatted === undefined) throw fail('invalid-value', 'value', 'currency value must be numeric')
-    return formatted
-  }
-  if (kind === 'compact') {
-    const number = toNumber(value)
-    if (number === undefined) throw fail('invalid-value', 'value', 'compact value must be numeric')
-    return formatCompact(number)
-  }
-  if (kind === 'percent') {
-    const number = toNumber(value)
-    if (number === undefined) throw fail('invalid-value', 'value', 'percent value must be numeric')
-    return formatPercent(number, typeof args[1] === 'number' ? args[1] : 0)
-  }
-  if (kind === 'template') {
-    const template = typeof args[0] === 'string' ? args[0] : ''
-    const fields = args[1] !== null && typeof args[1] === 'object' ? args[1] : {}
-    if (!template.includes('{value}')) throw fail('invalid-format', 'template', 'template needs a {value} slot')
-    const leftover = template.replace(/\{value\}/g, '').replace(/\{limit\}/g, '')
-    if (leftover.includes('{') || leftover.includes('}') || template.length > 64) {
-      throw fail('invalid-format', 'template', 'template has an unknown placeholder')
-    }
-    return template.replace(/\{(value|limit)\}/g, (_match, key) => {
-      const entry = fields[key]
-      if (entry === undefined || entry === null) throw fail('invalid-value', key, `template needs ${key}`)
-      return String(entry)
-    })
-  }
-  throw fail('invalid-format', 'kind', `unknown format helper: ${String(kind)}`)
-}
-
 /**
  * @param {{
  *   env: Record<string, any>,
@@ -214,6 +181,14 @@ export function createScriptHost({ env, platform, resolver, owner, signal }) {
     return undefined
   }
 
+  const envSnapshot = () => {
+    const snapshot = {}
+    for (const [name, value] of Object.entries(processEnv)) {
+      if (typeof value === 'string') snapshot[name] = value
+    }
+    return snapshot
+  }
+
   return {
     platformId,
     platformIds,
@@ -229,12 +204,17 @@ export function createScriptHost({ env, platform, resolver, owner, signal }) {
     request: options => requestScript(env, options, signal),
     callFunction,
     format: (kind, args) => formatHelper(kind, Array.isArray(args) ? args : []),
+    nodeModuleDir: typeof env?.nodeModuleDir === 'string' ? env.nodeModuleDir : undefined,
+    getEnvSnapshot: envSnapshot,
   }
 }
 
 export async function runDefScript({ def, kind, value = undefined, env, platform, resolver, signal }) {
   const source = kind === 'color' ? def.colorScript : def.script
   const host = createScriptHost({ env, platform, resolver, owner: `def:${def.id}`, signal })
+  if (scriptRuntimeOf(source, kind) === 'node') {
+    return runNodeScript({ source, kind, value, host, signal })
+  }
   return runScript({ source, kind, value, host, signal })
 }
 

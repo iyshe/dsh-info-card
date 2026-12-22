@@ -17,12 +17,14 @@
 
 .toolbar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   min-height: 22px;
 }
 
 .formatButton {
   height: 22px;
+  margin-left: auto;
   padding: 0 8px;
   border: 0.5px solid var(--dsw-alias-border-l2);
   border-radius: var(--dsw-radius-xs, 4px);

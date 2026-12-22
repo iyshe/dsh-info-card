@@ -18,9 +18,11 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const packagePath = join(root, 'package.json')
 const hostEntry = join(root, 'src', 'index.ts')
 const clientEntry = join(root, 'src', 'client', 'index.tsx')
+const nodeRunnerEntry = join(root, 'src', 'host', 'node-runner.ts')
 const libDir = join(root, 'lib')
 const hostOut = join(libDir, 'index.js')
 const clientOut = join(libDir, 'client.js')
+const nodeRunnerOut = join(libDir, 'node-runner.js')
 const srcDir = join(root, 'src')
 
 const args = new Set(process.argv.slice(2))
@@ -193,18 +195,32 @@ window.__ModuleLoader__.load({
       },
       footer: { js: CLIENT_FOOTER },
     },
+    {
+      absWorkingDir: root,
+      entryPoints: [nodeRunnerEntry],
+      outfile: nodeRunnerOut,
+      bundle: true,
+      write: false,
+      platform: 'node',
+      format: 'esm',
+      target: ['node22'],
+      legalComments: 'none',
+      logLevel: 'silent',
+      sourcemap: false,
+    },
   ]
 }
 
-/** Build both artifacts in memory and return their final text. */
+/** Build all artifacts in memory and return their final text. */
 async function generateAll() {
   const pkg = JSON.parse(await readFile(packagePath, 'utf8'))
   const vendorState = { files: new Map() }
-  const [host, client] = configs(pkg, vendorState)
-  const [hostResult, clientResult] = await Promise.all([build(host), build(client)])
+  const [host, client, nodeRunner] = configs(pkg, vendorState)
+  const [hostResult, clientResult, nodeRunnerResult] = await Promise.all([build(host), build(client), build(nodeRunner)])
   return {
     host: hostResult.outputFiles[0].text,
     client: injectVendorStyles(pkg.name, clientResult.outputFiles[0].text, vendorState.files),
+    nodeRunner: nodeRunnerResult.outputFiles[0].text,
   }
 }
 
@@ -214,8 +230,9 @@ async function writeAll() {
   await Promise.all([
     writeFile(hostOut, generated.host),
     writeFile(clientOut, generated.client),
+    writeFile(nodeRunnerOut, generated.nodeRunner),
   ])
-  console.log(`built lib/index.js (${generated.host.length} bytes) and lib/client.js (${generated.client.length} bytes)`)
+  console.log(`built lib/index.js (${generated.host.length} bytes), lib/client.js (${generated.client.length} bytes), and lib/node-runner.js (${generated.nodeRunner.length} bytes)`)
 }
 
 async function checkAll() {
@@ -224,6 +241,7 @@ async function checkAll() {
   await Promise.all([
     ['lib/index.js', hostOut, generated.host],
     ['lib/client.js', clientOut, generated.client],
+    ['lib/node-runner.js', nodeRunnerOut, generated.nodeRunner],
   ].map(async ([label, file, expected]) => {
     let current
     try {
@@ -242,7 +260,7 @@ async function checkAll() {
     process.exitCode = 1
     return
   }
-  console.log('lib/index.js and lib/client.js are up to date')
+  console.log('lib/index.js, lib/client.js and lib/node-runner.js are up to date')
 }
 
 const isCli = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)

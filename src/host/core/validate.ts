@@ -3,6 +3,7 @@ import { isReservedId } from '../catalog.ts'
 import { DISPLAY_TYPES, isGaugeSize } from './display.ts'
 import { isRecord } from './path.ts'
 import { SCRIPT_LIMITS } from './script-limits.ts'
+import { scriptRuntimeOf } from './script-mode.ts'
 
 export const ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'composer-dock']
 export const FLOATING_ZONES = ['top-left', 'top-right', 'bottom-left', 'bottom-right']
@@ -157,10 +158,15 @@ export function validateDef(raw, { platforms, existing = [], isCreate = true, al
   return { ok: true, def }
 }
 
-async function compileScript(source, field) {
+async function compileScript(source, field, kind: 'value' | 'color' | 'param') {
   try {
-    const { validateScriptSource } = await import('./script-runtime.ts')
-    await validateScriptSource(source)
+    if (scriptRuntimeOf(source, kind) === 'node') {
+      const { validateNodeScriptSource } = await import('./node-script-runtime.ts')
+      await validateNodeScriptSource(source)
+    } else {
+      const { validateScriptSource } = await import('./script-runtime.ts')
+      await validateScriptSource(source)
+    }
     return undefined
   } catch (error) {
     return fail(error?.code ?? 'invalid-script', field, error?.message ?? 'invalid script')
@@ -170,11 +176,11 @@ async function compileScript(source, field) {
 /** Async script compilation checks for one metadata definition. */
 export async function validateScripts(def) {
   if (typeof def?.script === 'string') {
-    const problem = await compileScript(def.script, 'script')
+    const problem = await compileScript(def.script, 'script', 'value')
     if (problem !== undefined) return problem
   }
   if (def?.colorScript !== undefined) {
-    const problem = await compileScript(def.colorScript, 'colorScript')
+    const problem = await compileScript(def.colorScript, 'colorScript', 'color')
     if (problem !== undefined) return problem
   }
   return { ok: true }
@@ -184,7 +190,7 @@ export async function validateScripts(def) {
 export async function validatePlatformScripts(platform) {
   for (const param of Array.isArray(platform?.params) ? platform.params : []) {
     if (param?.type !== 'script') continue
-    const problem = await compileScript(param.script, `params.${param.key}.script`)
+    const problem = await compileScript(param.script, `params.${param.key}.script`, 'param')
     if (problem !== undefined) return problem
   }
   return { ok: true }

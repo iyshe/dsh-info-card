@@ -1,4 +1,5 @@
 /** Private panel channel handlers: definitions, platforms, layout, settings, snapshot, test. */
+import { join } from 'node:path'
 import { mergedDefs } from '../catalog.ts'
 import { DEFAULT_GAUGE_SIZE, isGaugeSize } from '../core/display.ts'
 import { validateDef, validateLayout, validatePlatform, validatePlatformScripts, validateScripts } from '../core/validate.ts'
@@ -9,6 +10,7 @@ import { scriptApiCatalog } from '../core/script-api.ts'
 import { collectScriptDependencies } from '../core/script-deps.ts'
 import { forgetObservedDependencies } from '../core/script-context.ts'
 import { formatScriptSource } from '../core/script-format.ts'
+import { scriptRuntimeOf } from '../core/script-mode.ts'
 import { createPlatformRuntime } from '../presets/runtime.ts'
 import { functionCatalog, presetCatalog, signerCatalog } from '../presets/index.ts'
 import { getTemplate, materializeTemplateDefs, prepareTemplatePlatform, templateCatalog } from '../templates/index.ts'
@@ -85,6 +87,7 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
     try {
       const locale = isRecord(payload) && typeof payload.locale === 'string' ? payload.locale : 'en'
       const env = buildEnv(locale)
+      env.nodeModuleDir = join(dataDir.path, 'node')
       const current = presetList()
       const byId = new Map(current.map(preset => [preset.id, preset]))
       env.runtimesById = byId
@@ -178,6 +181,10 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             const status = runtime?.statusHook !== undefined ? await runtime.statusHook(env) : 'ready'
             return { ...entry, status }
           }))
+          const scriptRuntimes = Object.fromEntries(defs.map(def => [def.id, {
+            ...(typeof def.script === 'string' ? { script: scriptRuntimeOf(def.script, 'value') } : {}),
+            ...(typeof def.colorScript === 'string' ? { colorScript: scriptRuntimeOf(def.colorScript, 'color') } : {}),
+          }]))
           return ok({
             platforms,
             functions,
@@ -191,6 +198,8 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
             builtinGaugeSizes: store.builtinGaugeSizes ?? {},
             secretRefs: store.load().secretRefs,
             dataDir,
+            nodeModuleDir: env.nodeModuleDir,
+            scriptRuntimes,
             corrupt: { metrics: store.corruptPath ?? null, layout: layout.corruptPath ?? null },
           })
         }
@@ -485,6 +494,12 @@ export function createHandlers({ store, layout, scheduler, presets, buildEnv, da
           } catch (error) {
             return failure(error?.code ?? 'invalid-script', error?.field ?? 'source', error?.message ?? 'the script is not valid JavaScript')
           }
+        }
+
+        case 'script/analyze': {
+          if (!isRecord(payload) || typeof payload.source !== 'string') return failure('bad-request', 'source', 'source is required')
+          if (payload.kind !== 'value' && payload.kind !== 'color') return failure('bad-request', 'kind', 'kind must be value or color')
+          return ok({ runtime: scriptRuntimeOf(payload.source, payload.kind) })
         }
 
         default:

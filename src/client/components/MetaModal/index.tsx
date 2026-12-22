@@ -8,7 +8,7 @@ import { MetricValue } from '../Metric/index.tsx';
 import { ScriptEditor } from '../ScriptEditor/index.tsx';
 import { localized } from '../../app/platform.ts';
 import { buildScriptModel } from '../../app/script-ui.ts';
-import { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT } from '../../app/script-defaults.ts';
+import { DEFAULT_COLOR_SCRIPT, DEFAULT_VALUE_SCRIPT, NODE_COLOR_SCRIPT, NODE_VALUE_SCRIPT } from '../../app/script-defaults.ts';
 import { DEFAULT_GAUGE_SIZE, GAUGE_SIZES, gaugeSizeOf } from '../../app/format.ts';
 import css from './index.module.css';
 import kit from '../CardKit/kit.module.css';
@@ -170,7 +170,10 @@ export function MetaModal({
           <Select size="small" value={draft.platform} disabled={builtin} onChange={value => set({ platform: value })} options={platformOptions} placeholder={t('choosePlatform')} />
         </Field>
         <Field label={t('scriptLabel')} wide help={t('helpScriptLabel')}>
-          <ScriptEditor value={draft.script} onChange={value => set({ script: value })} model={model} label={t('scriptLabel')} placeholder="async function (ctx) { ... }" readOnly={builtin} t={t} onFormat={formatScript} />
+          <div className={css.fieldstack}>
+            <ScriptEditor value={draft.script} onChange={value => set({ script: value })} model={model} label={t('scriptLabel')} placeholder="async function (ctx) { ... }" readOnly={builtin} t={t} onFormat={formatScript} />
+            {!builtin ? <div className={css.fieldnote}><Button size="small" type="secondary" onClick={() => set({ script: NODE_VALUE_SCRIPT })}>{t('useNodeValueExample')}</Button></div> : null}
+          </div>
         </Field>
       </FieldGrid>
     </DialogSection>
@@ -183,7 +186,10 @@ export function MetaModal({
           <Select size="small" value={gaugeSizeOf(draft.display)} onChange={value => set({ display: { type: 'gauge', size: value } })} options={GAUGE_SIZES.map(value => ({ value, label: value }))} />
         </Field> : null}
         <Field label={t('colorScriptLabel')} wide help={t('helpColorScriptLabel')}>
-          <ScriptEditor value={draft.colorScript} onChange={value => set({ colorScript: value })} model={model} label={t('colorScriptLabel')} placeholder="async function (value, ctx) { return &quot;success&quot; }" t={t} onFormat={formatScript} />
+          <div className={css.fieldstack}>
+            <ScriptEditor value={draft.colorScript} onChange={value => set({ colorScript: value })} model={model} label={t('colorScriptLabel')} placeholder="async function (value, ctx) { return &quot;success&quot; }" t={t} onFormat={formatScript} />
+            <div className={css.fieldnote}><Button size="small" type="secondary" onClick={() => set({ colorScript: NODE_COLOR_SCRIPT })}>{t('useNodeColorExample')}</Button></div>
+          </div>
         </Field>
       </FieldGrid>
     </DialogSection>

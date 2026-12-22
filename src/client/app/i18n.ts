@@ -146,9 +146,14 @@ export const DICT = {
     paramType: '类型', typeText: '文本', typeBoolean: '布尔', typeSelect: '选项', typeSecret: '密钥', typeEnv: '环境变量', typeScript: '函数',
     scriptLabel: '取值函数', colorScriptLabel: '颜色函数（可选）', previewHint: '点击“试取”查看当前展示形式的结果。',
     formatScript: '格式化', formatting: '格式化中…', formatFailed: '格式化失败',
-    helpScriptLabel: 'JavaScript 函数源码，接收 ctx，返回当前展示形式需要的值；可写 async function (ctx) { ... }。',
-    helpColorScriptLabel: '可选函数 async function (value, ctx) { ... }，返回主题色名（default、primary、secondary、danger、warn、success）或 #hex；函数失败或返回其他值时回退默认色。',
+    helpScriptLabel: 'JavaScript 函数源码，接收 ctx，返回当前展示形式需要的值；默认函数 async function (ctx, node) { ... } 使用完整 Node 运行时，移除 node 参数则改用沙箱。',
+    helpColorScriptLabel: '可选函数：默认 async function (value, ctx, node) { ... } 使用完整 Node 运行时，移除 node 参数则改用沙箱；返回主题色名（default、primary、secondary、danger、warn、success）或 #hex，失败时回退默认色。',
     helpParamScript: 'JavaScript 函数源码，参数为 ctx；可读取其它平台参数、环境变量或调用内置函数。',
+    useNodeValueExample: '填入 Node 取值示例',
+    useNodeColorExample: '填入 Node 颜色示例',
+    nodeImportTitle: '导入包含 Node 函数',
+    nodeImportWarning: '配置中的函数将以 Node 模式运行，可读写本机文件、启动进程并直接访问网络，等同插件宿主权限。确定继续导入？',
+    nodeImportOk: '导入并允许 Node',
 
 
 
@@ -309,9 +314,14 @@ export const DICT = {
     paramType: 'Type', typeText: 'Text', typeBoolean: 'Boolean', typeSelect: 'Select', typeSecret: 'Secret', typeEnv: 'Environment', typeScript: 'Function',
     scriptLabel: 'Value function', colorScriptLabel: 'Color function (optional)', previewHint: 'Click Test to preview the current display form.',
     formatScript: 'Format', formatting: 'Formatting…', formatFailed: 'Format failed',
-    helpScriptLabel: 'JavaScript function source receiving ctx and returning the value required by the display form; async function (ctx) { ... } is supported.',
-    helpColorScriptLabel: 'Optional function async function (value, ctx) { ... } returning a theme color name (default, primary, secondary, danger, warn, success) or #hex; failures or other values fall back to the default color.',
+    helpScriptLabel: 'JavaScript function source receiving ctx and returning the value required by the display form. The default async function (ctx, node) { ... } uses the full Node runtime; removing the node parameter uses the sandbox.',
+    helpColorScriptLabel: 'Optional function: the default async function (value, ctx, node) { ... } uses the full Node runtime; removing the node parameter uses the sandbox. Return a theme color name (default, primary, secondary, danger, warn, success) or #hex; failures fall back to the default color.',
     helpParamScript: 'JavaScript function source receiving ctx; it can read other platform parameters, environment variables or call built-in functions.',
+    useNodeValueExample: 'Use Node value example',
+    useNodeColorExample: 'Use Node color example',
+    nodeImportTitle: 'Import contains Node functions',
+    nodeImportWarning: 'Functions in this configuration will run in Node mode with local file, process and network access and the same permissions as the plugin host. Continue importing?',
+    nodeImportOk: 'Import with Node access',
 
 
 

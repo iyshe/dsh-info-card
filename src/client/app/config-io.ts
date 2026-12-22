@@ -154,3 +154,45 @@ export async function applyImport(store, parsed, { definitions, state }) {
   await store.loadDefinitions()
   await store.loadSnapshot('snapshot')
 }
+
+/**
+ * Return the value/color functions in an import plan that would select the
+ * Node runtime. The host analyzer is authoritative; no browser-side guess is
+ * made from source substrings.
+ */
+export async function nodeScriptsInImport(store, parsed, definitions) {
+  const plan = planImport(parsed, definitions)
+  const candidates = []
+  for (const def of plan.defs) {
+    if (typeof def.script === 'string' && def.script.trim() !== '') {
+      candidates.push({ id: def.id, field: 'script', kind: 'value', source: def.script })
+    }
+    if (typeof def.colorScript === 'string' && def.colorScript.trim() !== '') {
+      candidates.push({ id: def.id, field: 'colorScript', kind: 'color', source: def.colorScript })
+    }
+  }
+  for (const { id, colorScript } of plan.builtinColors) {
+    candidates.push({ id, field: 'colorScript', kind: 'color', source: colorScript })
+  }
+  const found = []
+  for (const candidate of candidates) {
+    const result = await store.call('script/analyze', { source: candidate.source, kind: candidate.kind })
+    if (result?.runtime === 'node') found.push({ id: candidate.id, field: candidate.field, kind: candidate.kind })
+  }
+  return found
+}
+
+/**
+ * Run an import only after the caller confirms any Node functions. The
+ * confirmation happens before the first write, so cancelling leaves every
+ * definition, layout and override untouched.
+ */
+export async function importConfigWithConfirmation(store, parsed, { definitions, state, confirm }) {
+  const nodeScripts = await nodeScriptsInImport(store, parsed, definitions)
+  if (nodeScripts.length > 0) {
+    const accepted = await confirm(nodeScripts)
+    if (accepted !== true) return { applied: false, nodeScripts }
+  }
+  await applyImport(store, parsed, { definitions, state })
+  return { applied: true, nodeScripts }
+}

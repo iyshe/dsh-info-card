@@ -72,9 +72,10 @@ test('a new platform draft is just a label and parameters', () => {
 
 test('new script fields start with usable function stubs', () => {
   assert.equal(defaultParam('script').script, DEFAULT_PARAM_SCRIPT)
+  assert.match(DEFAULT_PARAM_SCRIPT, /^async function \(ctx\) \{\n  return "";\n\}$/)
   assert.equal(defaultParam('text').script, '')
-  assert.match(DEFAULT_VALUE_SCRIPT, /^async function \(ctx\) \{\n  return "";\n\}$/)
-  assert.match(DEFAULT_COLOR_SCRIPT, /^async function \(value, ctx\) \{\n  return null;\n\}$/)
+  assert.match(DEFAULT_VALUE_SCRIPT, /^async function \(ctx, node\) \{\n  return "";\n\}$/)
+  assert.match(DEFAULT_COLOR_SCRIPT, /^async function \(value, ctx, node\) \{\n  return null;\n\}$/)
 })
 
 test('a stored platform round-trips through parameter drafts', () => {

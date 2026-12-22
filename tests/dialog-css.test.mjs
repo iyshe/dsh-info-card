@@ -32,3 +32,7 @@ test('dialog fields use the component form layout and stack on narrow windows', 
   assert.match(formLayout, /\.grid :global\(\.arco-form-label-item > label\)\{font-size:12px/)
   assert.match(formLayout, /@media \(max-width:640px\)\{[\s\S]*flex-direction:column !important/, 'narrow forms stack labels above controls')
 })
+
+test('wide script editor fields take the full form control width', () => {
+  assert.match(modules.meta, /\.fieldstack\{[^}]*width:100%/, 'the script editor wrapper fills the form control')
+})
